@@ -1,0 +1,140 @@
+# PigFarmAI
+
+Website quản lý trang trại heo thịt sử dụng ASP.NET Core MVC, .NET 10, Entity Framework Core, SQL Server và ASP.NET Core Identity. Có tích hợp OpenAI API cho hỏi đáp kiến thức chung.
+
+## Yêu cầu
+
+- .NET 10 SDK; VS Code hoặc IDE hỗ trợ .NET.
+- SQL Server có thể truy cập từ máy chạy web.
+- Git để cộng tác. API key OpenAI chỉ cần khi dùng trợ lý AI.
+- macOS: dùng SDK Arm64 cho Apple Silicon, x64 cho Intel; SQL Server có thể đặt trên Windows/server từ xa. Code hiện dùng SQL Server và các lệnh khóa riêng của SQL Server, không thể chỉ đổi connection string sang SQLite/PostgreSQL.
+
+## Lấy code
+
+```bash
+git clone https://github.com/pqvinh2108/PigFarmAI.git
+cd PigFarmAI
+```
+
+Nếu repository Private, chủ repo phải mời tài khoản GitHub của bạn vào Collaborators trước. Có thể dùng Download ZIP để lấy source nhưng Git thuận tiện hơn khi gửi thay đổi.
+
+## Chạy lần đầu
+
+Các lệnh dưới đây chạy từ thư mục gốc project. Không dùng database production cho lần thiết lập thử nghiệm.
+
+### 1. Khôi phục và build
+
+```bash
+dotnet restore
+dotnet tool restore
+dotnet build
+```
+
+### 2. Cấu hình database trên máy của bạn
+
+Windows với SQL Server Express và Windows Authentication:
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost\SQLEXPRESS;Database=PigFarmAI;Trusted_Connection=True;TrustServerCertificate=True" --project src/PigFarmAI.Web
+```
+
+macOS hoặc SQL Authentication (thay IP, cổng, tài khoản và mật khẩu):
+
+```bash
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" 'Server=IP_SQL_SERVER,1433;Database=PigFarmAI;User Id=TAI_KHOAN_SQL;Password=MAT_KHAU_SQL;Encrypt=True;TrustServerCertificate=True' --project src/PigFarmAI.Web
+```
+
+Đây là cấu hình phát triển. Server SQL phải cho phép kết nối TCP và tài khoản có đủ quyền tạo/cập nhật database thử nghiệm. User Secrets nằm ngoài source và không được tải lên GitHub.
+
+### 3. Tạo schema từ migrations
+
+Tool manifest nằm tại `.config/dotnet-tools.json`; chạy từ thư mục gốc:
+
+```bash
+dotnet ef database update --project src/PigFarmAI.Web
+```
+
+Lệnh này cập nhật database được cấu hình trên máy bạn. GitHub chứa migrations, không chứa dữ liệu, tài khoản hoặc mật khẩu từ database của người phát triển trước.
+
+### 4. Khởi tạo tài khoản thử nghiệm
+
+Chỉ trên database phát triển mới, đặt mật khẩu mạnh do bạn tự chọn:
+
+```bash
+dotnet user-secrets set "SeedData:DefaultPassword" "THAY_BANG_MAT_KHAU_MANH_CUA_BAN" --project src/PigFarmAI.Web
+```
+
+Khi khởi động, hệ thống tạo các tài khoản chưa tồn tại:
+
+| Vai trò | Email |
+|---|---|
+| Quản trị viên | admin@pigfarm.vn |
+| Chủ trại | chutrai@pigfarm.vn |
+| Quản lý | quanly@pigfarm.vn |
+| Nhân viên | nhanvien@pigfarm.vn |
+
+Mật khẩu là giá trị bạn đặt ở bước trên. Seed không đặt lại mật khẩu tài khoản đã tồn tại. Chủ trại có thể tạo chuồng/lô và phân công; quản lý/nhân viên chỉ xem lô được phân công. Admin quản lý tài khoản, không mặc nhiên xem dữ liệu chăn nuôi.
+
+Có thể tắt seed bằng cấu hình `SeedData:Enabled=false`; khi đó vai trò/tài khoản cần có sẵn. Không dùng các tài khoản mẫu làm tài khoản production.
+
+### 5. Chạy web
+
+```bash
+dotnet run --project src/PigFarmAI.Web --launch-profile http
+```
+
+Mở http://localhost:5148 và giữ Terminal chạy. Nhấn Ctrl+C để dừng. Nếu không mở được, kiểm tra log `Now listening on` và lỗi database trong Terminal.
+
+### 6. OpenAI (không bắt buộc)
+
+```bash
+dotnet user-secrets set "OpenAI:ApiKey" "THAY_BANG_KEY_THAT" --project src/PigFarmAI.Web
+```
+
+Khởi động lại web, mở `/TroLyAI`. Không có key thì các nghiệp vụ quản lý vẫn dùng được, AI hiển thị chưa cấu hình. Xem [hướng dẫn OpenAI](docs/OPENAI_SETUP.md).
+
+## Kiểm tra
+
+```bash
+dotnet build PigFarmAI.slnx
+dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj
+```
+
+Bộ kiểm tra gồm bất biến số đàn theo thời gian và adapter OpenAI dùng HTTP giả lập. Không gọi API tính phí, không kết nối database. Chưa thay thế kiểm thử tích hợp SQL Server, phân quyền và giao dịch đồng thời.
+
+## Chức năng hiện có
+
+- Tài khoản/vai trò, chuồng, lô nuôi, phân công và bàn giao.
+- Phiếu mở đàn/chăm sóc, duyệt/trả lại/hủy/gửi duyệt.
+- Sổ phát sinh số đàn, nhật ký kiểm tra và chốt ngày.
+- Dashboard theo phạm vi phân công; giao diện xanh lá–trắng, tìm/lọc/phân trang danh sách.
+- OpenAI Responses API cho hỏi đáp kiến thức, chưa truy cập dữ liệu trang trại.
+
+## Cần làm tiếp
+
+- Cân mẫu, kiểm đếm, xuất bán, điều chỉnh và bút toán đảo, khóa kỳ.
+- Nhập/xuất Excel, chứng từ, tiêm phòng/điều trị.
+- Sửa phiếu bị trả lại, quy trình kết thúc/mở lại lô.
+- Tra cứu dữ liệu bằng AI theo quyền và nguồn chứng minh.
+- Kiểm thử tích hợp SQL Server, truy cập lịch sử phân công, concurrency và hiệu năng danh sách lớn.
+
+Một số trang trong `Views/Placeholder` chỉ là mô phỏng, không phải nghiệp vụ hoàn chỉnh.
+
+## Cấu trúc
+
+```text
+src/PigFarmAI.Web/     Web MVC, Identity, EF Core, migrations, CSS/JS
+tests/PigFarmAI.Checks/ Kiểm tra độc lập
+docs/                  Đặc tả và hướng dẫn
+PigFarmAI.slnx          Solution
+.config/dotnet-tools.json Local tool manifest EF Core
+```
+
+## Tài liệu và cộng tác
+
+- [Đặc tả nghiệp vụ](docs/DAC_TA_HE_THONG.md)
+- [Bàn giao cho người phát triển tiếp](CONTRIBUTING.md)
+- [Cập nhật giao diện và giới hạn](docs/CAP_NHAT_GIAO_DIEN.md)
+- [Kết nối OpenAI](docs/OPENAI_SETUP.md)
+
+Các tài liệu tiến độ cũ có thể mô tả kế hoạch trước khi thay đổi giao diện và OpenAI; ưu tiên README này và mã nguồn hiện tại. Chưa có giấy phép nguồn mở; quyền sử dụng/phân phối cần thống nhất với chủ dự án.

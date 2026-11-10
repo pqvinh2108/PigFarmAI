@@ -1,0 +1,257 @@
+using Microsoft.EntityFrameworkCore;
+using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models.Constants;
+using PigFarmAI.Web.Models.Entities;
+using PigFarmAI.Web.Models.ViewModels;
+
+namespace PigFarmAI.Web.Services;
+
+public interface ISoPhatSinhService
+{
+    Task<int> GetCurrentStockAsync(long loId);
+    Task<int> GetStockAtTimeAsync(long loId, DateTime atTime);
+    Task<List<SoPhatSinhHistoryItemViewModel>> GetLedgerHistoryAsync(long loId);
+    Task<(bool Success, string? ErrorMessage)> PostApprovedPhieuAsync(long phieuId, string userId);
+    Task<(bool IsValid, string? ErrorMessage)> ValidateStockTimelineAsync(long loId, DateTime atTime, int deltaSoCon);
+    Task AddAuditLogAsync(string userId, long? phieuId, string hanhDong, string? noiDung, string? truocJson = null, string? sauJson = null);
+}
+
+public class SoPhatSinhService : ISoPhatSinhService
+{
+    private readonly ApplicationDbContext _context;
+
+    public SoPhatSinhService(ApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<int> GetCurrentStockAsync(long loId)
+    {
+        return await GetStockAtTimeAsync(loId, DateTime.MaxValue);
+    }
+
+    public async Task<int> GetStockAtTimeAsync(long loId, DateTime atTime)
+    {
+        var entries = await _context.SoPhatSinhs
+            .Include(s => s.ChiTietNguon)
+            .Include(s => s.DaoButToan)
+                .ThenInclude(d => d!.ChiTietNguon)
+            .Where(s => s.PhieuCanCu!.LoId == loId && (s.ChiTietNguon != null ? s.ChiTietNguon.PhatSinhLuc : s.GhiSoLuc) <= atTime)
+            .ToListAsync();
+
+        int stock = 0;
+        foreach (var s in entries)
+        {
+            if (s.ChiTietNguon != null)
+            {
+                int count = s.ChiTietNguon.SoCon ?? 0;
+                switch (s.ChiTietNguon.LoaiGhiNhan)
+                {
+                    case LoaiGhiNhanConstants.MoDan:
+                        stock += count;
+                        break;
+                    case LoaiGhiNhanConstants.Chet:
+                    case LoaiGhiNhanConstants.XuatDan:
+                        stock -= count;
+                        break;
+                }
+            }
+            else if (s.DaoButToan?.ChiTietNguon != null)
+            {
+                int count = s.DaoButToan.ChiTietNguon.SoCon ?? 0;
+                switch (s.DaoButToan.ChiTietNguon.LoaiGhiNhan)
+                {
+                    case LoaiGhiNhanConstants.MoDan:
+                        stock -= count;
+                        break;
+                    case LoaiGhiNhanConstants.Chet:
+                    case LoaiGhiNhanConstants.XuatDan:
+                        stock += count;
+                        break;
+                }
+            }
+        }
+
+        return stock;
+    }
+
+    public async Task<(bool IsValid, string? ErrorMessage)> ValidateStockTimelineAsync(long loId, DateTime atTime, int deltaSoCon)
+    {
+        var history = await GetLedgerHistoryAsync(loId);
+        var movements = history.Select(h => new StockMovement(h.PhatSinhLuc, h.BienDong))
+            .Append(new StockMovement(atTime, deltaSoCon));
+        return StockTimeline.IsNonNegative(movements)
+            ? (true, null)
+            : (false, "Biến động làm âm số đàn tại một thời điểm. Vui lòng kiểm tra thời điểm phát sinh và số lượng.");
+    }
+    public async Task<List<SoPhatSinhHistoryItemViewModel>> GetLedgerHistoryAsync(long loId)
+    {
+        var entries = await _context.SoPhatSinhs
+            .Include(s => s.PhieuCanCu)
+            .Include(s => s.ChiTietNguon)
+            .Include(s => s.DaoButToan)
+                .ThenInclude(d => d!.ChiTietNguon)
+            .Where(s => s.PhieuCanCu!.LoId == loId)
+            .OrderBy(s => s.ChiTietNguon != null ? s.ChiTietNguon.PhatSinhLuc : s.GhiSoLuc)
+            .ThenBy(s => s.ButToanId)
+            .ToListAsync();
+
+        var history = new List<SoPhatSinhHistoryItemViewModel>();
+        int runningBalance = 0;
+
+        foreach (var s in entries)
+        {
+            string loaiBienDong = "";
+            int change = 0;
+            string noiDung = "";
+            DateTime phatSinhLuc = s.ChiTietNguon?.PhatSinhLuc ?? s.GhiSoLuc;
+
+            if (s.ChiTietNguon != null)
+            {
+                int count = s.ChiTietNguon.SoCon ?? 0;
+                noiDung = s.ChiTietNguon.NoiDung ?? "";
+                switch (s.ChiTietNguon.LoaiGhiNhan)
+                {
+                    case LoaiGhiNhanConstants.MoDan:
+                        loaiBienDong = "Mở đàn (+) ban đầu";
+                        change = count;
+                        break;
+                    case LoaiGhiNhanConstants.Chet:
+                        loaiBienDong = "Heo chết (-)";
+                        change = -count;
+                        break;
+                    case LoaiGhiNhanConstants.XuatDan:
+                        loaiBienDong = "Xuất bán (-)";
+                        change = -count;
+                        break;
+                }
+            }
+            else if (s.DaoButToan?.ChiTietNguon != null)
+            {
+                int count = s.DaoButToan.ChiTietNguon.SoCon ?? 0;
+                noiDung = $"Đảo bút toán #{s.DaoButToanId}";
+                switch (s.DaoButToan.ChiTietNguon.LoaiGhiNhan)
+                {
+                    case LoaiGhiNhanConstants.MoDan:
+                        loaiBienDong = "Đảo mở đàn (-)";
+                        change = -count;
+                        break;
+                    case LoaiGhiNhanConstants.Chet:
+                        loaiBienDong = "Đảo heo chết (+)";
+                        change = count;
+                        break;
+                    case LoaiGhiNhanConstants.XuatDan:
+                        loaiBienDong = "Đảo xuất bán (+)";
+                        change = count;
+                        break;
+                }
+            }
+
+            runningBalance += change;
+
+            history.Add(new SoPhatSinhHistoryItemViewModel
+            {
+                ButToanId = s.ButToanId,
+                GhiSoLuc = s.GhiSoLuc,
+                PhatSinhLuc = phatSinhLuc,
+                MaPhieu = s.PhieuCanCu?.MaPhieu ?? "",
+                LoaiBienDong = loaiBienDong,
+                BienDong = change,
+                SoDanSauBienDong = runningBalance,
+                NoiDung = noiDung
+            });
+        }
+
+        return history;
+    }
+
+    public async Task<(bool Success, string? ErrorMessage)> PostApprovedPhieuAsync(long phieuId, string userId)
+    {
+        var phieu = await _context.PhieuNghiepVus
+            .Include(p => p.ChiTietGhiNhans)
+            .FirstOrDefaultAsync(p => p.PhieuId == phieuId);
+
+        if (phieu == null)
+        {
+            return (false, "Không tìm thấy phiếu nghiệp vụ.");
+        }
+
+        if (phieu.TrangThai != TrangThaiPhieuConstants.ChinhThuc)
+        {
+            return (false, "Phiếu chưa ở trạng thái Chính thức, không thể ghi vào sổ phát sinh.");
+        }
+
+        // Khóa hàng Lô nuôi ở mức SQL Server (Row Lock) chống tương tranh đồng thời
+        await _context.Database.ExecuteSqlRawAsync(
+            "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+
+        var eligibleDetails = phieu.ChiTietGhiNhans
+            .Where(ct => ct.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan ||
+                         ct.LoaiGhiNhan == LoaiGhiNhanConstants.Chet ||
+                         ct.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan)
+            .ToList();
+
+        if (eligibleDetails.Count == 0)
+        {
+            // Phiếu chỉ có Cám hoặc Quan sát -> Không ảnh hưởng số đàn, ghi audit log và kết thúc
+            await AddAuditLogAsync(userId, phieu.PhieuId, LichSuHanhDongConstants.GhiSo, 
+                $"Phiếu {phieu.MaPhieu} không có dòng biến động số đàn (chỉ ghi nhận cám/quan sát).");
+            await _context.SaveChangesAsync();
+            return (true, null);
+        }
+
+        // Kiểm tra xem tất cả các dòng đã được ghi sổ chưa (Idempotency)
+        var detailIds = eligibleDetails.Select(ct => ct.ChiTietId).ToList();
+        var existingPostedIds = await _context.SoPhatSinhs
+            .Where(s => s.ChiTietNguonId.HasValue && detailIds.Contains(s.ChiTietNguonId.Value))
+            .Select(s => s.ChiTietNguonId!.Value)
+            .ToListAsync();
+
+        var unpostedDetails = eligibleDetails.Where(ct => !existingPostedIds.Contains(ct.ChiTietId)).ToList();
+        if (unpostedDetails.Count == 0)
+        {
+            // Đã ghi sổ trước đó rồi -> Idempotent, không ghi trùng
+            return (true, null);
+        }
+
+        var history = await GetLedgerHistoryAsync(phieu.LoId);
+        var movements = history.Select(h => new StockMovement(h.PhatSinhLuc, h.BienDong))
+            .Concat(unpostedDetails.Select(ct => new StockMovement(ct.PhatSinhLuc,
+                ct.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan ? ct.SoCon ?? 0 : -(ct.SoCon ?? 0))));
+        if (!StockTimeline.IsNonNegative(movements))
+            return (false, "Không thể ghi sổ vì tổng biến động làm âm đàn tại một thời điểm phát sinh.");
+        // Ghi các bút toán vào sổ phát sinh
+        foreach (var ct in unpostedDetails)
+        {
+            var butToan = new SoPhatSinh
+            {
+                ChiTietNguonId = ct.ChiTietId,
+                PhieuCanCuId = phieu.PhieuId,
+                GhiSoLuc = DateTime.Now
+            };
+            _context.SoPhatSinhs.Add(butToan);
+        }
+
+        // Ghi nhật ký kiểm toán LichSuXuLy
+        await AddAuditLogAsync(userId, phieu.PhieuId, LichSuHanhDongConstants.GhiSo,
+            $"Ghi {unpostedDetails.Count} bút toán vào Sổ phát sinh số đàn từ phiếu chính thức {phieu.MaPhieu}.");
+
+        await _context.SaveChangesAsync();
+        return (true, null);
+    }
+
+    public async Task AddAuditLogAsync(string userId, long? phieuId, string hanhDong, string? noiDung, string? truocJson = null, string? sauJson = null)
+    {
+        var log = new LichSuXuLy
+        {
+            NguoiDungId = userId,
+            PhieuId = phieuId,
+            ThoiDiem = DateTime.Now,
+            HanhDong = hanhDong,
+            NoiDung = noiDung,
+            TruocJson = truocJson,
+            SauJson = sauJson
+        };
+        _context.LichSuXuLys.Add(log);
+    }
+}

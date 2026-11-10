@@ -1,0 +1,137 @@
+@{
+    ViewData["Title"] = "Quản lý xuất bán heo thương phẩm";
+}
+
+<div class="container-fluid p-0">
+    <div class="d-flex flex-wrap align-items-center justify-content-between mb-4 gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <h3 class="fw-bold mb-0 text-dark">
+                    <i class="bi bi-truck text-success me-2"></i>Quản Lý Xuất Bán Heo Thương Phẩm
+                </h3>
+                <span class="badge bg-light text-muted border">Chưa triển khai (Giai đoạn 2)</span>
+            </div>
+            <p class="text-muted small mb-0">
+                Lập kế hoạch xuất bán, ghi nhận hợp đồng thương lái, cân xe tổng tải trọng và tự động trừ số lượng trên Sổ phát sinh với kiểm soát chống âm đàn.
+            </p>
+        </div>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-farm-outline">
+            <i class="bi bi-arrow-left"></i> Về Tổng quan
+        </a>
+    </div>
+
+    <!-- Alert Prototype -->
+    <div class="alert alert-light border rounded-3 p-3 mb-4 d-flex align-items-center gap-3">
+        <div class="rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
+            <i class="bi bi-cone-striped fs-5"></i>
+        </div>
+        <div>
+            <div class="fw-bold text-dark">Tính năng thuộc phạm vi Giai đoạn 2 (Sau Module 1 & 2)</div>
+            <div class="text-muted small">
+                Giao diện mô phỏng quy trình tạo đơn xuất bán, phân bổ số lượng heo theo lô và xác nhận xuất chuồng an toàn không gây âm đàn.
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Mock Form Xuat Ban -->
+        <div class="col-lg-5">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-file-earmark-plus text-success"></i>
+                        <span>Lập phiếu xuất bán heo</span>
+                    </h5>
+                    <span class="badge-demo-data">Mô phỏng</span>
+                </div>
+                <div class="card-body-modern">
+                    <form onsubmit="event.preventDefault(); alert('Tính năng xuất bán đang được hoàn thiện trong Giai đoạn 2.');">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary small">Lô heo xuất bán</label>
+                            <select class="form-select" disabled>
+                                <option>Lô LO-2026-001 (Chuồng A1 - Khả dụng: 118 con)</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary small">Đối tác / Thương lái thu mua</label>
+                            <input type="text" class="form-control" value="Công ty TNHH Chế biến Thực phẩm An Phát" disabled>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold text-secondary small">Số lượng xuất (con)</label>
+                                <input type="number" class="form-control" value="50" disabled>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold text-secondary small">Tổng cân xe (kg)</label>
+                                <input type="number" class="form-control" value="5750" disabled>
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold text-secondary small">Đơn giá dự kiến (đ/kg)</label>
+                                <input type="text" class="form-control" value="64,500" disabled>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold text-secondary small">Thành tiền ước tính</label>
+                                <input type="text" class="form-control fw-bold text-success" value="370,875,000 đ" readonly>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary small">Biển số xe chuyên chở</label>
+                            <input type="text" class="form-control" value="61C-284.91 (Xe 5 tấn)" disabled>
+                        </div>
+                        <button type="submit" class="btn btn-farm-primary w-100 disabled">
+                            <i class="bi bi-truck"></i> Gửi duyệt phiếu xuất bán (Chưa kích hoạt)
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mock List -->
+        <div class="col-lg-7">
+            <div class="card-modern h-100">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-clock-history text-primary"></i>
+                        <span>Lịch sử các đợt xuất bán gần nhất</span>
+                    </h5>
+                    <span class="badge-demo-data">Dữ liệu minh họa</span>
+                </div>
+                <div class="table-responsive-modern">
+                    <table class="table-farm">
+                        <thead>
+                            <tr>
+                                <th>MÃ PHIẾU</th>
+                                <th>NGÀY XUẤT</th>
+                                <th>LÔ XUẤT</th>
+                                <th>SỐ CON</th>
+                                <th>TL BÌNH QUÂN</th>
+                                <th>TRẠNG THÁI</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="fw-bold">XB-2026-001</td>
+                                <td>28/08/2026</td>
+                                <td>LO-2026-PREV</td>
+                                <td>110 con</td>
+                                <td>116.5 kg</td>
+                                <td><span class="badge-status chinh-thuc">Đã xuất bán</span></td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">XB-2026-002</td>
+                                <td>15/09/2026</td>
+                                <td>LO-2026-PREV</td>
+                                <td>40 con</td>
+                                <td>114.2 kg</td>
+                                <td><span class="badge-status chinh-thuc">Đã xuất bán</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+

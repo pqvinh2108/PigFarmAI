@@ -1,0 +1,120 @@
+@model IEnumerable<PigFarmAI.Web.Models.ViewModels.LoNuoiViewModel>
+
+@{
+    ViewData["Title"] = "Quản lý Lô Nuôi";
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+    bool isQuanLy = ViewBag.IsQuanLy == true;
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-collection-fill text-success me-2"></i>Quản Lý Lô Heo Nuôi
+            </h3>
+            <p class="text-muted small mb-0">Theo dõi các đợt nuôi thịt theo chuồng, nhân sự phụ trách và vòng đời lô nuôi</p>
+        </div>
+        @if (isChuTrai)
+        {
+            <a asp-action="Create" class="btn btn-farm-primary shadow-sm">
+                <i class="bi bi-plus-lg"></i> Khởi Tạo Hồ Sơ Lô Mới
+            </a>
+        }
+    </div>
+
+    <!-- Filter & Search Toolbar -->
+    <div class="filter-toolbar">
+        <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
+            <i class="bi bi-search"></i>
+            <input type="text" class="form-control" placeholder="Tìm theo mã lô, tên chuồng..." data-table-search="tableLoNuoi">
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small">Tổng số: <strong>@Model.Count()</strong> lô</span>
+        </div>
+    </div>
+
+    <!-- Modern Data Table -->
+    <div class="card-modern">
+        <div class="table-responsive-modern">
+            <table class="table-farm" id="tableLoNuoi">
+                <thead>
+                    <tr>
+                        <th>MÃ LÔ</th>
+                        <th>CHUỒNG NUÔI</th>
+                        <th>NGÀY MỞ LÔ</th>
+                        <th class="text-center">NHÂN SỰ PHÂN CÔNG</th>
+                        <th class="text-center">TRẠNG THÁI</th>
+                        <th>GHI CHÚ</th>
+                        <th class="text-end">THAO TÁC</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
+                                Không có lô nuôi nào trong phạm vi quyền hạn của bạn.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var item in Model)
+                    {
+                        <tr data-status="@(item.DangHoatDong ? "Hoạt động" : "Ngừng hoạt động")">
+                            <td>
+                                <span class="fw-bold text-success">@item.MaLo</span>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark">@item.TenChuong</div>
+                                <small class="text-muted">Mã: @item.MaChuong</small>
+                            </td>
+                            <td>@item.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="text-center">
+                                <span class="badge bg-light text-primary border">
+                                    <i class="bi bi-people me-1"></i>@item.SoNhanSuPhanCong người
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                @if (item.DangHoatDong)
+                                {
+                                    <span class="badge-status active">
+                                        <i class="bi bi-check-circle-fill"></i> Đang nuôi
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge-status cancelled">
+                                        Đã kết thúc
+                                    </span>
+                                }
+                            </td>
+                            <td class="text-muted small" style="max-width: 250px;">
+                                @(string.IsNullOrWhiteSpace(item.GhiChu) ? "—" : item.GhiChu)
+                            </td>
+                            <td class="text-end">
+                                <div class="btn-group">
+                                    <a asp-action="Details" asp-route-id="@item.LoId" class="btn btn-sm btn-light border" title="Xem chi tiết">
+                                        <i class="bi bi-eye"></i> Chi tiết
+                                    </a>
+                                    <a asp-controller="PhanCong" asp-action="Index" asp-route-loId="@item.LoId" class="btn btn-sm btn-light border text-secondary" title="Phân công nhân sự">
+                                        <i class="bi bi-person-badge"></i> Phân công
+                                    </a>
+                                    <a asp-controller="SoPhatSinh" asp-action="Index" asp-route-loId="@item.LoId" class="btn btn-sm btn-light border text-success" title="Sổ biến động đàn">
+                                        <i class="bi bi-journal-bookmark"></i> Sổ đàn
+                                    </a>
+                                    @if (isChuTrai)
+                                    {
+                                        <a asp-action="Edit" asp-route-id="@item.LoId" class="btn btn-sm btn-light border text-primary" title="Sửa thông tin">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

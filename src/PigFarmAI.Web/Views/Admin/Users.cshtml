@@ -1,0 +1,134 @@
+@model IEnumerable<PigFarmAI.Web.Models.ViewModels.UserRoleViewModel>
+
+@{
+    ViewData["Title"] = "Quản lý Người Dùng & Phân Quyền";
+    var roles = ViewBag.AvailableRoles as string[] ?? [];
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-people-fill text-success me-2"></i>Quản Lý Người Dùng & Phân Quyền
+            </h3>
+            <p class="text-muted small mb-0">Cấp phát 4 vai trò hệ thống: ADMIN, CHUTRAI, QUANLY, NHANVIEN (Quy trình quản trị an toàn)</p>
+        </div>
+    </div>
+
+    <!-- Alert Security Guideline -->
+    <div class="alert alert-light border rounded-3 p-3 mb-4 d-flex align-items-center gap-3">
+        <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
+            <i class="bi bi-shield-check fs-5"></i>
+        </div>
+        <div>
+            <div class="fw-bold text-dark">Nguyên tắc phân quyền hệ thống PigFarmAI:</div>
+            <div class="text-muted small">
+                Người dùng đăng ký ban đầu sẽ <strong>chưa có quyền truy cập</strong> dữ liệu chăn nuôi. Quản trị viên (<code>ADMIN</code>) xem xét danh tính và gán vai trò tương ứng để bảo đảm nguyên tắc bảo mật thông tin trang trại.
+            </div>
+        </div>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="filter-toolbar">
+        <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
+            <i class="bi bi-search"></i>
+            <input type="text" class="form-control" placeholder="Tìm theo tên đăng nhập, họ tên, email..." data-table-search="tableUsers">
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small">Tổng cộng: <strong>@Model.Count()</strong> tài khoản</span>
+        </div>
+    </div>
+
+    <!-- Modern Data Table -->
+    <div class="card-modern">
+        <div class="table-responsive-modern">
+            <table class="table-farm" id="tableUsers">
+                <thead>
+                    <tr>
+                        <th>TÊN ĐĂNG NHẬP / EMAIL</th>
+                        <th>HỌ VÀ TÊN</th>
+                        <th class="text-center">TRẠNG THÁI</th>
+                        <th>VAI TRÒ HIỆN TẠI</th>
+                        <th class="text-end">CẤP PHÁT / ĐỔI VAI TRÒ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in Model)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-bold text-dark">@user.UserName</div>
+                                <small class="text-muted">@user.Email</small>
+                            </td>
+                            <td>
+                                <span class="fw-semibold">@user.HoTen</span>
+                            </td>
+                            <td class="text-center">
+                                @if (user.DangHoatDong)
+                                {
+                                    <span class="badge-status active">
+                                        <i class="bi bi-check-circle-fill"></i> Hoạt động
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge-status rejected">
+                                        <i class="bi bi-lock-fill"></i> Tạm khóa
+                                    </span>
+                                }
+                            </td>
+                            <td>
+                                @if (user.Roles.Any())
+                                {
+                                    foreach (var r in user.Roles)
+                                    {
+                                        var badgeColor = r switch {
+                                            "ADMIN" => "dark",
+                                            "CHUTRAI" => "success",
+                                            "QUANLY" => "primary",
+                                            "NHANVIEN" => "info",
+                                            _ => "secondary"
+                                        };
+                                        <span class="badge bg-@badgeColor text-white me-1">@r</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="badge bg-light text-muted border">Chưa cấp quyền</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex align-items-center gap-2">
+                                    <form asp-action="AssignRole" method="post" class="d-inline-flex align-items-center gap-1">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="userId" value="@user.UserId" />
+                                        <select name="roleName" class="form-select form-select-sm" style="width: auto;">
+                                            @foreach (var role in roles)
+                                            {
+                                                <option value="@role" selected="@(user.Roles.Contains(role))">@role</option>
+                                            }
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-light border text-primary" title="Lưu vai trò">
+                                            <i class="bi bi-check-lg"></i> Gán
+                                        </button>
+                                    </form>
+
+                                    <form asp-action="ToggleUserStatus" method="post" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="userId" value="@user.UserId" />
+                                        <button type="submit" class="btn btn-sm btn-light border @(user.DangHoatDong ? "text-danger" : "text-success")" 
+                                                title="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
+                                                onclick="return confirm('Bạn có chắc chắn muốn thay đổi trạng thái hoạt động của người dùng này?');">
+                                            <i class="bi @(user.DangHoatDong ? "bi-lock" : "bi-unlock")"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

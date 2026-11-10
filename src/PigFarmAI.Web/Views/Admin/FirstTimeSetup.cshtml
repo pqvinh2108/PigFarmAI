@@ -1,0 +1,51 @@
+@model PigFarmAI.Web.Models.ApplicationUser
+
+@{
+    ViewData["Title"] = "Khởi tạo Quản trị viên đầu tiên";
+}
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card shadow border-0">
+                <div class="card-header bg-dark text-white text-center py-3">
+                    <h4 class="mb-0">Khởi Tạo Quản Trị Viên (First-Time Setup)</h4>
+                </div>
+                <div class="card-body p-4">
+                    <div class="alert alert-info">
+                        <strong>Quy trình bảo mật an toàn:</strong>
+                        <p class="mb-1">Hệ thống PigFarmAI không sử dụng mật khẩu hardcode sẵn trong mã nguồn. Bạn vừa đăng ký tài khoản thành công với mật khẩu tự chọn.</p>
+                        <p class="mb-0">Vì cơ sở dữ liệu hiện tại chưa có Quản trị viên nào, bạn có thể thiết lập tài khoản hiện tại trở thành <code>ADMIN</code> đầu tiên.</p>
+                    </div>
+
+                    <table class="table table-bordered my-3">
+                        <tr>
+                            <th style="width: 40%;">Tài khoản đăng nhập:</th>
+                            <td><strong>@Model?.UserName</strong></td>
+                        </tr>
+                        <tr>
+                            <th>Email:</th>
+                            <td>@Model?.Email</td>
+                        </tr>
+                        <tr>
+                            <th>Vai trò đề xuất:</th>
+                            <td><span class="badge bg-danger">ADMIN (Quản trị viên)</span></td>
+                        </tr>
+                    </table>
+
+                    <form asp-action="ClaimFirstAdmin" method="post" class="mt-4 text-center">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-primary btn-lg w-100">
+                            Xác Nhận Kích Hoạt Quyền ADMIN Cho Tài Khoản Này
+                        </button>
+                    </form>
+
+                    <div class="text-center mt-3 text-muted small">
+                        <em>Sau khi có Admin đầu tiên, trang khởi tạo này sẽ bị khóa vĩnh viễn để bảo vệ an toàn hệ thống.</em>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+

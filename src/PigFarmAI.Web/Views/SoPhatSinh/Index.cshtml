@@ -1,0 +1,178 @@
+@model IEnumerable<PigFarmAI.Web.Models.ViewModels.SoPhatSinhHistoryItemViewModel>
+
+@{
+    ViewData["Title"] = "Sổ Phát Sinh Biến Động Số Đàn";
+    var loList = ViewBag.LoList as IEnumerable<PigFarmAI.Web.Models.Entities.LoNuoi> ?? [];
+    var selectedLo = ViewBag.SelectedLo as PigFarmAI.Web.Models.Entities.LoNuoi;
+    int currentStock = ViewBag.CurrentStock != null ? (int)ViewBag.CurrentStock : 0;
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+    bool isQuanLy = ViewBag.IsQuanLy == true;
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-journal-bookmark-fill text-success me-2"></i>Sổ Phát Sinh Biến Động Số Đàn
+            </h3>
+            <p class="text-muted small mb-0">Sổ cái kế toán đàn chỉ thêm (Append-only Ledger). Kiểm soát số dư lũy kế chính xác không nhập đè.</p>
+        </div>
+        <div class="d-flex gap-2">
+            @if (selectedLo != null)
+            {
+                <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@selectedLo.LoId" class="btn btn-farm-primary shadow-sm">
+                    <i class="bi bi-journal-plus"></i> Ghi Nhật Ký Chăm Sóc
+                </a>
+            }
+        </div>
+    </div>
+
+    <!-- Chọn Lô Nuôi Toolbar -->
+    <div class="filter-toolbar">
+        <form method="get" class="d-flex flex-wrap align-items-center gap-3 w-100">
+            <div class="d-flex align-items-center gap-2">
+                <label class="small fw-semibold text-secondary mb-0">
+                    <i class="bi bi-filter me-1"></i>Chọn lô nuôi:
+                </label>
+                <select name="loId" class="form-select form-select-sm" onchange="this.form.submit()" style="min-width: 280px;">
+                    @foreach (var l in loList)
+                    {
+                        <option value="@l.LoId" selected="@(selectedLo != null && selectedLo.LoId == l.LoId)">
+                            @l.MaLo — Chuồng @l.Chuong?.TenChuong
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="ms-auto">
+                <span class="badge-real-data">
+                    <i class="bi bi-shield-check"></i> Chống can thiệp số dư
+                </span>
+            </div>
+        </form>
+    </div>
+
+    <!-- Thẻ hiển thị Số đàn hiện có (Card Style Farm-Go / Ranchr) -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-4">
+            <div class="stat-card stat-card-farm h-100">
+                <div class="stat-header">
+                    <span class="stat-label">Số đàn hiện có theo sổ</span>
+                    <div class="stat-icon-wrapper">
+                        <i class="bi bi-piggy-bank"></i>
+                    </div>
+                </div>
+                <div class="stat-value">@currentStock <span class="fs-4 text-muted fw-normal">con</span></div>
+                <div class="stat-subtext">
+                    <span class="badge bg-white text-success border">Lô: @(selectedLo?.MaLo ?? "—")</span>
+                    <span class="text-muted ms-1">Chuồng: @(selectedLo?.Chuong?.TenChuong ?? "—")</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="card-modern h-100">
+                <div class="card-header-modern py-3">
+                    <h6 class="card-title-modern">
+                        <i class="bi bi-shield-lock-fill text-success"></i>
+                        <span>Nguyên lý Kiểm Soát Toàn Vẹn Số Đàn</span>
+                    </h6>
+                    <span class="badge bg-light text-muted border">Bảo mật giao dịch</span>
+                </div>
+                <div class="card-body-modern small text-secondary">
+                    <p class="mb-2">
+                        Hệ thống <strong>không lưu trữ trường số dư tĩnh</strong> trong bảng lô nuôi để loại bỏ hoàn toàn rủi ro ghi đè khi nhiều giao dịch đồng thời xảy ra.
+                    </p>
+                    <div class="row g-2 text-dark">
+                        <div class="col-sm-6">
+                            <i class="bi bi-check2 text-success me-1"></i><strong>Mở đàn (+):</strong> Ghi nhận đàn giống nhập vào
+                        </div>
+                        <div class="col-sm-6">
+                            <i class="bi bi-check2 text-danger me-1"></i><strong>Heo chết (-):</strong> Ghi giảm đàn có lý do
+                        </div>
+                        <div class="col-sm-6">
+                            <i class="bi bi-check2 text-primary me-1"></i><strong>Xuất bán (-):</strong> Giảm đàn khi bán thương phẩm
+                        </div>
+                        <div class="col-sm-6">
+                            <i class="bi bi-dash-circle text-muted me-1"></i><strong>Cám & Quan sát:</strong> Không đổi số đàn
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bảng danh sách bút toán Sổ phát sinh -->
+    <div class="card-modern">
+        <div class="card-header-modern">
+            <h5 class="card-title-modern">
+                <i class="bi bi-clock-history text-success"></i>
+                <span>Chi Tiết Bút Toán Phát Sinh</span>
+            </h5>
+            <span class="badge bg-light text-muted border">Tổng số: @Model.Count() dòng</span>
+        </div>
+        <div class="table-responsive-modern">
+            <table class="table-farm">
+                <thead>
+                    <tr>
+                        <th style="width: 90px;">BÚT TOÁN</th>
+                        <th>THỜI ĐIỂM GHI SỔ</th>
+                        <th>MÃ PHIẾU CĂN CỨ</th>
+                        <th>LOẠI BIẾN ĐỘNG</th>
+                        <th class="text-center">BIẾN ĐỘNG</th>
+                        <th class="text-center">SỐ THEO SỔ (LŨY KẾ)</th>
+                        <th>NỘI DUNG GỐC</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <i class="bi bi-journal-x fs-2 d-block mb-2 text-muted"></i>
+                                Chưa có bút toán phát sinh nào được ghi nhận cho lô nuôi này.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td>
+                                <span class="fw-bold text-muted">#@item.ButToanId</span>
+                            </td>
+                            <td>@item.GhiSoLuc.ToString("dd/MM/yyyy HH:mm:ss")</td>
+                            <td>
+                                <span class="badge bg-light text-dark border">@item.MaPhieu</span>
+                            </td>
+                            <td>
+                                @if (item.BienDong > 0)
+                                {
+                                    <span class="badge-status active">@item.LoaiBienDong</span>
+                                }
+                                else if (item.BienDong < 0)
+                                {
+                                    <span class="badge-status rejected">@item.LoaiBienDong</span>
+                                }
+                                else
+                                {
+                                    <span class="badge-status draft">@item.LoaiBienDong</span>
+                                }
+                            </td>
+                            <td class="text-center fw-bold @(item.BienDong > 0 ? "text-success" : "text-danger")">
+                                @(item.BienDong > 0 ? "+" + item.BienDong : item.BienDong.ToString()) con
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-light text-dark border fw-bold px-2 py-1 fs-6">
+                                    @item.SoDanSauBienDong con
+                                </span>
+                            </td>
+                            <td class="small text-muted" style="max-width: 250px;">
+                                @item.NoiDung
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

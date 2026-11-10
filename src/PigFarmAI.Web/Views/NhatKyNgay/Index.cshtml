@@ -1,0 +1,250 @@
+@model IEnumerable<PigFarmAI.Web.Models.ViewModels.NhatKyNgayViewModel>
+
+@{
+    ViewData["Title"] = "Bảng Theo Dõi Nhật Ký Ngày Theo Lô";
+    var loList = ViewBag.LoList as IEnumerable<PigFarmAI.Web.Models.Entities.LoNuoi> ?? [];
+    var selectedLo = ViewBag.SelectedLo as PigFarmAI.Web.Models.Entities.LoNuoi;
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+    bool isQuanLy = ViewBag.IsQuanLy == true;
+    bool isNhanVien = ViewBag.IsNhanVien == true;
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-calendar-check text-success me-2"></i>Bảng Kiểm Tra & Chốt Nhật Ký Ngày
+            </h3>
+            <p class="text-muted small mb-0">Theo dõi 3 cờ kiểm tra (Cám, Chết, Quan sát). Phân biệt chưa ghi với đã kiểm tra không có phát sinh.</p>
+        </div>
+        <div>
+            @if (selectedLo != null)
+            {
+                <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@selectedLo.LoId" class="btn btn-farm-primary shadow-sm">
+                    <i class="bi bi-journal-plus"></i> Ghi Nhật Ký Chăm Sóc
+                </a>
+            }
+        </div>
+    </div>
+
+    <!-- Chọn Lô Nuôi Toolbar -->
+    <div class="filter-toolbar">
+        <form method="get" class="d-flex flex-wrap align-items-center gap-3 w-100">
+            <div class="d-flex align-items-center gap-2">
+                <label class="small fw-semibold text-secondary mb-0">
+                    <i class="bi bi-filter me-1"></i>Chọn lô theo dõi:
+                </label>
+                <select name="loId" class="form-select form-select-sm" onchange="this.form.submit()" style="min-width: 280px;">
+                    @foreach (var l in loList)
+                    {
+                        <option value="@l.LoId" selected="@(selectedLo != null && selectedLo.LoId == l.LoId)">
+                            @l.MaLo — Chuồng @l.Chuong?.TenChuong
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="ms-auto text-muted small">
+                Nguyên tắc: Đủ <strong>3 cờ kiểm tra</strong> mới cho phép chốt sổ ngày
+            </div>
+        </form>
+    </div>
+
+    <!-- Alert Guideline -->
+    <div class="alert alert-light border rounded-3 p-3 mb-4 d-flex align-items-center gap-3">
+        <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
+            <i class="bi bi-card-checklist fs-5"></i>
+        </div>
+        <div>
+            <div class="fw-bold text-dark">Quy tắc 3 cờ kiểm tra hàng ngày:</div>
+            <div class="text-muted small">
+                Mỗi ngày cần hoàn tất đủ 3 nội dung: <strong>Cám cấp</strong>, <strong>Heo chết</strong> và <strong>Quan sát lâm sàng</strong>. Nếu ngày không có heo chết hoặc quan sát bình thường, bấm nút tương ứng để xác nhận đã kiểm tra thực tế (không tự ý gán 0 cho các ngày chưa ghi nhận).
+            </div>
+        </div>
+    </div>
+
+    <!-- Bảng nhật ký ngày -->
+    <div class="card-modern">
+        <div class="card-header-modern">
+            <h5 class="card-title-modern">
+                <i class="bi bi-table text-success"></i>
+                <span>Danh Sách Ngày Kiểm Tra</span>
+            </h5>
+            <span class="badge bg-light text-muted border">Tổng cộng: @Model.Count() ngày</span>
+        </div>
+        <div class="table-responsive-modern">
+            <table class="table-farm">
+                <thead>
+                    <tr>
+                        <th style="width: 120px;">NGÀY</th>
+                        <th class="text-center">1. CỜ CÁM CẤP</th>
+                        <th class="text-center">2. CỜ HEO CHẾT</th>
+                        <th class="text-center">3. CỜ QUAN SÁT</th>
+                        <th class="text-center">TRẠNG THÁI CHỐT</th>
+                        <th>GHI CHÚ KIỂM TRA THỰC TẾ</th>
+                        @if (isChuTrai || isQuanLy)
+                        {
+                            <th class="text-end">THAO TÁC CHỐT</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
+                                Chưa có dữ liệu nhật ký ngày nào cho lô nuôi này.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var item in Model)
+                    {
+                        bool du3Co = item.DaKiemTraCam && item.DaKiemTraChet && item.DaKiemTraQuanSat;
+                        <tr>
+                            <td>
+                                <span class="fw-bold text-dark">@item.Ngay.ToString("dd/MM/yyyy")</span>
+                            </td>
+
+                            <!-- 1. Cờ Cám -->
+                            <td class="text-center">
+                                @if (item.DaKiemTraCam)
+                                {
+                                    <span class="badge-status active">
+                                        <i class="bi bi-check-circle-fill"></i> Đã kiểm tra
+                                    </span>
+                                }
+                                else
+                                {
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <span class="badge-status draft">Chưa ghi</span>
+                                        @if (!item.DaChot)
+                                        {
+                                            <form asp-action="XacNhanKiemTra" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="nhatKyId" value="@item.NhatKyId" />
+                                                <input type="hidden" name="loaiKiemTra" value="CAM" />
+                                                <button type="submit" class="btn btn-sm btn-light border text-primary py-0 px-2" title="Xác nhận đã kiểm tra việc cấp cám">
+                                                    Xác nhận
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+                                }
+                            </td>
+
+                            <!-- 2. Cờ Chết -->
+                            <td class="text-center">
+                                @if (item.DaKiemTraChet)
+                                {
+                                    <span class="badge-status active">
+                                        <i class="bi bi-check-circle-fill"></i> Đã kiểm tra
+                                    </span>
+                                }
+                                else
+                                {
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <span class="badge-status cho-xac-nhan">Chưa kiểm tra</span>
+                                        @if (!item.DaChot)
+                                        {
+                                            <form asp-action="XacNhanKiemTra" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="nhatKyId" value="@item.NhatKyId" />
+                                                <input type="hidden" name="loaiKiemTra" value="CHET" />
+                                                <button type="submit" class="btn btn-sm btn-light border text-danger py-0 px-2" title="Xác nhận không phát sinh heo chết">
+                                                    Không chết
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+                                }
+                            </td>
+
+                            <!-- 3. Cờ Quan Sát -->
+                            <td class="text-center">
+                                @if (item.DaKiemTraQuanSat)
+                                {
+                                    <span class="badge-status active">
+                                        <i class="bi bi-check-circle-fill"></i> Đã kiểm tra
+                                    </span>
+                                }
+                                else
+                                {
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <span class="badge-status draft">Chưa ghi</span>
+                                        @if (!item.DaChot)
+                                        {
+                                            <form asp-action="XacNhanKiemTra" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="nhatKyId" value="@item.NhatKyId" />
+                                                <input type="hidden" name="loaiKiemTra" value="QUANSAT" />
+                                                <button type="submit" class="btn btn-sm btn-light border text-success py-0 px-2" title="Xác nhận đàn heo bình thường">
+                                                    Bình thường
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+                                }
+                            </td>
+
+                            <!-- Trạng thái chốt -->
+                            <td class="text-center">
+                                @if (item.DaChot)
+                                {
+                                    <span class="badge-status active">
+                                        <i class="bi bi-lock-fill"></i> Đã chốt ngày
+                                    </span>
+                                    <div class="small text-muted" style="font-size: 0.75rem;">
+                                        @item.NguoiChot (@(item.ChotLuc.HasValue ? item.ChotLuc.Value.ToString("HH:mm") : ""))
+                                    </div>
+                                }
+                                else
+                                {
+                                    if (du3Co)
+                                    {
+                                        <span class="badge-status cho-xac-nhan">
+                                            <i class="bi bi-check2"></i> Đủ 3 cờ (Chờ chốt)
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-muted border">Chưa đủ 3 cờ</span>
+                                    }
+                                }
+                            </td>
+
+                            <td class="small text-muted" style="max-width: 250px;">
+                                @(string.IsNullOrWhiteSpace(item.GhiChu) ? "—" : item.GhiChu)
+                            </td>
+
+                            @if (isChuTrai || isQuanLy)
+                            {
+                                <td class="text-end">
+                                    @if (!item.DaChot)
+                                    {
+                                        <form asp-action="ChotNgay" asp-route-id="@item.NhatKyId" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm @(du3Co ? "btn-farm-primary" : "btn-light border disabled")"
+                                                    title="@(du3Co ? "Chốt hoàn tất ngày này" : "Cần đủ cả 3 cờ kiểm tra mới được chốt")">
+                                                <i class="bi bi-lock"></i> Chốt Ngày
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <form asp-action="BoChotNgay" asp-route-id="@item.NhatKyId" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-light border text-warning" onclick="return confirm('Mở lại trạng thái chưa chốt cho ngày này?');">
+                                                <i class="bi bi-unlock"></i> Mở Chốt
+                                            </button>
+                                        </form>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,122 @@
+@model PigFarmAI.Web.Models.Entities.LoNuoi
+
+@{
+    ViewData["Title"] = $"Chi tiết lô {Model.MaLo}";
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+    bool isQuanLy = ViewBag.IsQuanLy == true;
+}
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2>Lô Nuôi: @Model.MaLo</h2>
+            <p class="text-muted mb-0">Thuộc chuồng: <strong>@Model.Chuong?.MaChuong - @Model.Chuong?.TenChuong</strong></p>
+        </div>
+        <div>
+            <a asp-action="Index" class="btn btn-outline-secondary">Quay lại danh sách</a>
+            @if (isChuTrai)
+            {
+                <a asp-action="Edit" asp-route-id="@Model.LoId" class="btn btn-primary ms-1">Sửa hồ sơ</a>
+            }
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4 mb-4">
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-header bg-light fw-bold">Thông Tin Hồ Sơ Lô</div>
+                <div class="card-body">
+                    <p class="mb-2"><strong>Mã lô:</strong> @Model.MaLo</p>
+                    <p class="mb-2"><strong>Chuồng nuôi:</strong> @Model.Chuong?.TenChuong (@Model.Chuong?.MaChuong)</p>
+                    <p class="mb-2"><strong>Sức chứa chuồng:</strong> @Model.Chuong?.SucChua con</p>
+                    <p class="mb-2"><strong>Ngày tạo hồ sơ:</strong> @Model.NgayTao.ToString("dd/MM/yyyy HH:mm")</p>
+                    <p class="mb-2">
+                        <strong>Trạng thái:</strong>
+                        @if (Model.DangHoatDong)
+                        {
+                            <span class="badge bg-success">Đang hoạt động / Đang nuôi</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Đã kết thúc đợt nuôi</span>
+                        }
+                    </p>
+                    <p class="mb-0"><strong>Ghi chú:</strong> @(string.IsNullOrEmpty(Model.GhiChu) ? "Không có" : Model.GhiChu)</p>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-light fw-bold">Quy Tắc Quản Trị Đàn</div>
+                <div class="card-body small text-muted">
+                    <ul class="ps-3 mb-0">
+                        <li>Hồ sơ lô chưa tạo biến động số đàn.</li>
+                        <li>Số lượng đàn chính thức sẽ phát sinh khi lập phiếu <code>MO_LO</code> (Mở lô) và được Chủ trại duyệt.</li>
+                        <li>Quản lý và Nhân viên chỉ thao tác được nếu có phân công hiệu lực.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-8 mb-4">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                    <span class="fw-bold">Nhân Sự Được Phân Công Phụ Trách Lô</span>
+                    @if (isChuTrai || isQuanLy)
+                    {
+                        <a asp-controller="PhanCong" asp-action="Create" asp-route-loId="@Model.LoId" class="btn btn-sm btn-outline-primary">
+                            + Thêm Phân Công
+                        </a>
+                    }
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Người Phụ Trách</th>
+                                    <th>Email</th>
+                                    <th>Thời Gian Bắt Đầu</th>
+                                    <th>Thời Gian Kết Thúc</th>
+                                    <th>Hiệu Lực</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!Model.PhanCongs.Any())
+                                {
+                                    <tr>
+                                        <td colspan="5" class="text-center py-3 text-muted">
+                                            Chưa có nhân sự nào được phân công phụ trách lô này.
+                                        </td>
+                                    </tr>
+                                }
+                                @foreach (var pc in Model.PhanCongs.OrderByDescending(p => p.TuLuc))
+                                {
+                                    bool dangHieuLuc = pc.DenLuc == null || pc.DenLuc > DateTime.Now;
+                                    <tr>
+                                        <td class="fw-bold">
+                                            @(!string.IsNullOrEmpty(pc.NguoiDung?.HoTen) ? pc.NguoiDung.HoTen : pc.NguoiDung?.UserName)
+                                        </td>
+                                        <td>@pc.NguoiDung?.Email</td>
+                                        <td>@pc.TuLuc.ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td>@(pc.DenLuc.HasValue ? pc.DenLuc.Value.ToString("dd/MM/yyyy HH:mm") : "Đang phụ trách")</td>
+                                        <td>
+                                            @if (dangHieuLuc)
+                                            {
+                                                <span class="badge bg-success">Đang hiệu lực</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary">Đã kết thúc</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+

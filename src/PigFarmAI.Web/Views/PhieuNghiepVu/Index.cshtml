@@ -1,0 +1,198 @@
+@model IEnumerable<PigFarmAI.Web.Models.ViewModels.PhieuNghiepVuListViewModel>
+
+@{
+    bool pendingOnly = ViewContext.RouteData.Values["action"]?.ToString() == "PendingApproval";
+    ViewData["Title"] = pendingOnly ? "Phiếu chờ phê duyệt" : "Quản lý Phiếu Nghiệp Vụ";
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+    bool isQuanLy = ViewBag.IsQuanLy == true;
+    bool isNhanVien = ViewBag.IsNhanVien == true;
+    long? currentLoId = ViewBag.LoId;
+    string currentLoai = ViewBag.LoaiPhieu as string ?? "";
+    string currentTrangThai = ViewBag.TrangThai as string ?? "";
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-journal-text text-success me-2"></i>@ViewData["Title"]
+            </h3>
+            <p class="text-muted small mb-0">Vòng đời phiếu chăn nuôi: Nháp &rarr; Chờ xác nhận &rarr; Chính thức / Trả lại / Hủy</p>
+        </div>
+        <div class="d-flex gap-2">
+            @if (isChuTrai || isQuanLy)
+            {
+                <a asp-action="CreateMoLo" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">
+                    <i class="bi bi-door-open text-success"></i> Mở Đàn Mới
+                </a>
+            }
+            <a asp-action="CreateChamSoc" asp-route-loId="@currentLoId" class="btn btn-farm-primary shadow-sm">
+                <i class="bi bi-journal-plus"></i> Ghi Nhật Ký Chăm Sóc
+            </a>
+        </div>
+    </div>
+
+    <!-- Filter & Search Toolbar -->
+    <div class="filter-toolbar">
+        <form asp-action="Index" method="get" class="d-flex flex-wrap align-items-center gap-3 w-100">
+            @if (currentLoId.HasValue)
+            {
+                <input type="hidden" name="loId" value="@currentLoId" />
+            }
+            <div class="search-input-wrapper flex-grow-1" style="max-width: 320px;">
+                <i class="bi bi-search"></i>
+                <input type="text" class="form-control" placeholder="Tìm mã phiếu, người lập..." data-table-search="tablePhieuNghiepVu">
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <label class="small fw-semibold text-secondary mb-0">Loại:</label>
+                <select name="loaiPhieu" class="form-select form-select-sm" onchange="this.form.submit()" style="width: 170px;">
+                    <option value="">-- Tất cả loại --</option>
+                    <option value="MO_LO" selected="@(currentLoai == "MO_LO")">Mở đàn (MO_LO)</option>
+                    <option value="CHAM_SOC" selected="@(currentLoai == "CHAM_SOC")">Chăm sóc (CHAM_SOC)</option>
+                </select>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <label class="small fw-semibold text-secondary mb-0">Trạng thái:</label>
+                <select name="trangThai" class="form-select form-select-sm" onchange="this.form.submit()" style="width: 170px;">
+                    <option value="">-- Tất cả trạng thái --</option>
+                    <option value="CHO_XAC_NHAN" selected="@(currentTrangThai == "CHO_XAC_NHAN")">Chờ xác nhận</option>
+                    <option value="CHINH_THUC" selected="@(currentTrangThai == "CHINH_THUC")">Chính thức</option>
+                    <option value="TRA_LAI" selected="@(currentTrangThai == "TRA_LAI")">Trả lại</option>
+                    <option value="NHAP" selected="@(currentTrangThai == "NHAP")">Nháp</option>
+                    <option value="HUY" selected="@(currentTrangThai == "HUY")">Hủy</option>
+                </select>
+            </div>
+
+            @if (!string.IsNullOrEmpty(currentLoai) || !string.IsNullOrEmpty(currentTrangThai))
+            {
+                <a asp-action="Index" asp-route-loId="@currentLoId" class="btn btn-sm btn-link text-decoration-none text-muted">
+                    <i class="bi bi-x-circle me-1"></i> Xóa lọc
+                </a>
+            }
+
+            <div class="ms-auto text-muted small">
+                Tổng cộng: <strong>@Model.Count()</strong> phiếu
+            </div>
+        </form>
+    </div>
+
+    <!-- Modern Data Table -->
+    <div class="card-modern">
+        <div class="table-responsive-modern">
+            <table class="table-farm" id="tablePhieuNghiepVu">
+                <thead>
+                    <tr>
+                        <th>MÃ PHIẾU</th>
+                        <th>LÔ NUÔI</th>
+                        <th>CHUỒNG</th>
+                        <th>LOẠI PHIẾU</th>
+                        <th class="text-center">TRẠNG THÁI</th>
+                        <th>NGƯỜI LẬP</th>
+                        <th>NGÀY LẬP</th>
+                        <th>NGƯỜI DUYỆT</th>
+                        <th class="text-end">THAO TÁC</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="9" class="text-center py-5 text-muted">
+                                <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
+                                Không có phiếu nghiệp vụ nào phù hợp với bộ lọc.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-action="Details" asp-route-id="@item.PhieuId" class="fw-bold text-success text-decoration-none">
+                                    @item.MaPhieu
+                                </a>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-dark border">@item.MaLo</span>
+                            </td>
+                            <td>@item.TenChuong</td>
+                            <td>
+                                @if (item.LoaiPhieu == "MO_LO")
+                                {
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                        <i class="bi bi-door-open me-1"></i> Mở đàn
+                                    </span>
+                                }
+                                else if (item.LoaiPhieu == "CHAM_SOC")
+                                {
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                        <i class="bi bi-journal-check me-1"></i> Chăm sóc
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">@item.LoaiPhieu</span>
+                                }
+                            </td>
+                            <td class="text-center">
+                                @switch (item.TrangThai)
+                                {
+                                    case "CHINH_THUC":
+                                        <span class="badge-status chinh-thuc">
+                                            <i class="bi bi-check-circle-fill"></i> Chính thức
+                                        </span>
+                                        break;
+                                    case "CHO_XAC_NHAN":
+                                        <span class="badge-status cho-xac-nhan">
+                                            <i class="bi bi-hourglass-split"></i> Chờ duyệt
+                                        </span>
+                                        break;
+                                    case "TRA_LAI":
+                                        <span class="badge-status tra-lai">
+                                            <i class="bi bi-exclamation-circle"></i> Trả lại
+                                        </span>
+                                        break;
+                                    case "NHAP":
+                                        <span class="badge-status nhap">
+                                            Nháp
+                                        </span>
+                                        break;
+                                    case "HUY":
+                                        <span class="badge-status huy">
+                                            Đã hủy
+                                        </span>
+                                        break;
+                                    default:
+                                        <span class="badge bg-light text-dark border">@item.TrangThai</span>
+                                        break;
+                                }
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark">@item.NguoiLap</div>
+                            </td>
+                            <td>@item.TaoLuc.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(item.NguoiXacNhan))
+                                {
+                                    <div class="fw-semibold text-dark">@item.NguoiXacNhan</div>
+                                    <small class="text-muted">@(item.XacNhanLuc.HasValue ? item.XacNhanLuc.Value.ToString("dd/MM/yyyy HH:mm") : "")</small>
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">—</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <a asp-action="Details" asp-route-id="@item.PhieuId" class="btn btn-sm btn-light border" title="Xem chi tiết & phê duyệt">
+                                    <i class="bi bi-eye"></i> Chi tiết
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,142 @@
+@model PigFarmAI.Web.Models.ViewModels.ChamSocCreateViewModel
+
+@{
+    ViewData["Title"] = "Ghi Nhật Ký Chăm Sóc Hằng Ngày";
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+    bool isQuanLy = ViewBag.IsQuanLy == true;
+}
+
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">Ghi Nhật Ký Chăm Sóc Hằng Ngày (CHAM_SOC)</h5>
+                </div>
+                <div class="card-body p-4">
+                    <div class="alert alert-warning small mb-3">
+                        <strong>Lưu ý nghiệp vụ:</strong>
+                        <ul class="mb-0 mt-1">
+                            <li>Thời điểm ghi nhận phải là <strong>thời gian thực tế</strong> diễn ra sự việc.</li>
+                            <li>Cám cấp tính theo <code>kg</code>, heo chết tính theo <code>số con nguyên</code>.</li>
+                            <li><strong>Quan sát sức khỏe chỉ mang tính ghi nhận lâm sàng của người chăm sóc, tuyệt đối không được coi là chẩn đoán bệnh.</strong></li>
+                            <li>Phân biệt rõ giữa <em>chưa ghi nhận</em> và <em>đã kiểm tra nhưng không phát sinh</em> (không tự biến dữ liệu thiếu thành 0).</li>
+                        </ul>
+                    </div>
+
+                    <form asp-action="CreateChamSoc" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="RequestKey" />
+                        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="LoId" class="form-label fw-bold"></label>
+                                <select asp-for="LoId" asp-items="ViewBag.LoList" class="form-select">
+                                    <option value="">-- Chọn lô nuôi --</option>
+                                </select>
+                                <span asp-validation-for="LoId" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="MaPhieu" class="form-label fw-bold"></label>
+                                <input asp-for="MaPhieu" class="form-control" />
+                                <span asp-validation-for="MaPhieu" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="PhatSinhLuc" class="form-label fw-bold"></label>
+                            <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                            <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
+                        </div>
+
+                        <!-- Mục 1: Cám cấp -->
+                        <div class="card mb-3 border-light bg-light">
+                            <div class="card-body py-3">
+                                <h6 class="fw-bold text-primary mb-2">1. Lượng thức ăn (Cám đã cấp)</h6>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <label asp-for="SoKgCam" class="form-label small"></label>
+                                        <div class="input-group">
+                                            <input asp-for="SoKgCam" type="number" step="0.1" min="0" class="form-control" placeholder="VD: 50.5" />
+                                            <span class="input-group-text">kg</span>
+                                        </div>
+                                        <span asp-validation-for="SoKgCam" class="text-danger small"></span>
+                                    </div>
+                                    <div class="col-md-6 d-flex align-items-center pt-3">
+                                        <span class="text-muted small">Cám cấp ghi nhận khối lượng thực tế đã xuất cho ô chuồng ăn trong ca/ngày.</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Mục 2: Heo chết -->
+                        <div class="card mb-3 border-light bg-light">
+                            <div class="card-body py-3">
+                                <h6 class="fw-bold text-danger mb-2">2. Biến động heo chết (Ghi giảm số đàn)</h6>
+                                <div class="row mb-2">
+                                    <div class="col-md-6">
+                                        <label asp-for="SoConChet" class="form-label small"></label>
+                                        <div class="input-group">
+                                            <input asp-for="SoConChet" type="number" min="0" class="form-control" placeholder="VD: 2" />
+                                            <span class="input-group-text">con</span>
+                                        </div>
+                                        <span asp-validation-for="SoConChet" class="text-danger small"></span>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label asp-for="NguyenNhanChet" class="form-label small"></label>
+                                        <input asp-for="NguyenNhanChet" class="form-control" placeholder="VD: Đè ngạt, tiêu chảy cấp..." />
+                                        <span asp-validation-for="NguyenNhanChet" class="text-danger small"></span>
+                                    </div>
+                                </div>
+                                <div class="form-check mt-2">
+                                    <input asp-for="DaKiemTraKhongChet" class="form-check-input" />
+                                    <label asp-for="DaKiemTraKhongChet" class="form-check-label small fw-semibold text-secondary"></label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Mục 3: Quan sát lâm sàng -->
+                        <div class="card mb-3 border-light bg-light">
+                            <div class="card-body py-3">
+                                <h6 class="fw-bold text-success mb-2">3. Quan sát sức khỏe lâm sàng</h6>
+                                <div class="mb-2">
+                                    <label asp-for="BieuHienQuanSat" class="form-label small"></label>
+                                    <textarea asp-for="BieuHienQuanSat" rows="2" class="form-control" placeholder="Ghi nhận triệu chứng quan sát: ho nhẹ, phân lỏng ô số 2, heo ăn uống bình thường..."></textarea>
+                                    <span asp-validation-for="BieuHienQuanSat" class="text-danger small"></span>
+                                </div>
+                                <div class="form-check">
+                                    <input asp-for="DaKiemTraKhongQuanSat" class="form-check-input" />
+                                    <label asp-for="DaKiemTraKhongQuanSat" class="form-check-label small fw-semibold text-secondary"></label>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if (isChuTrai || isQuanLy)
+                        {
+                            <div class="mb-3 form-check bg-light p-3 rounded border">
+                                <input asp-for="XacNhanNgay" class="form-check-input ms-0 me-2" />
+                                <label asp-for="XacNhanNgay" class="form-check-label fw-semibold text-primary"></label>
+                                <div class="text-muted small ms-4">
+                                    Quản lý hoặc Chủ trại ghi việc thường ngày có thể chọn xác nhận chính thức ngay để cập nhật sổ phát sinh và cờ nhật ký ngày.
+                                </div>
+                            </div>
+                        }
+
+                        <div class="d-flex justify-content-between mt-4">
+                            <a asp-action="Index" class="btn btn-outline-secondary">Quay lại danh sách</a>
+                            <button type="submit" class="btn btn-primary">
+                                @(isChuTrai || isQuanLy ? "Lưu Nhật Ký" : "Gửi Phiếu Cho Quản Lý")
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}
+

@@ -1,0 +1,116 @@
+@{
+    ViewData["Title"] = "Khóa kỳ sổ sách chăn nuôi";
+}
+
+<div class="container-fluid p-0">
+    <div class="d-flex flex-wrap align-items-center justify-content-between mb-4 gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <h3 class="fw-bold mb-0 text-dark">
+                    <i class="bi bi-lock-fill text-danger me-2"></i>Khóa Kỳ Sổ Sách Chăn Nuôi
+                </h3>
+                <span class="badge bg-light text-muted border">Chưa triển khai (Giai đoạn 2)</span>
+            </div>
+            <p class="text-muted small mb-0">
+                Đóng băng số liệu định kỳ (hàng tháng/quý) nhằm bảo đảm tính toàn vẹn của báo cáo tài chính chăn nuôi, ngăn chặn hồi tố dữ liệu quá khứ.
+            </p>
+        </div>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-farm-outline">
+            <i class="bi bi-arrow-left"></i> Về Tổng quan
+        </a>
+    </div>
+
+    <!-- Alert Prototype -->
+    <div class="alert alert-light border rounded-3 p-3 mb-4 d-flex align-items-center gap-3">
+        <div class="rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
+            <i class="bi bi-cone-striped fs-5"></i>
+        </div>
+        <div>
+            <div class="fw-bold text-dark">Tính năng thuộc phạm vi Giai đoạn 2 (Sau Module 1 & 2)</div>
+            <div class="text-muted small">
+                Giao diện mô phỏng quy trình chốt sổ kế toán đàn cuối tháng, ngăn ngừa can thiệp hoặc thêm mới phiếu vào các kỳ đã hoàn tất kiểm toán.
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-calendar-check text-success"></i>
+                        <span>Kỳ kế toán hiện tại</span>
+                    </h5>
+                    <span class="badge bg-success-subtle text-success">Đang mở</span>
+                </div>
+                <div class="card-body-modern">
+                    <div class="d-flex align-items-center justify-content-between p-3 rounded-3 bg-light border mb-3">
+                        <div>
+                            <div class="fw-bold text-dark fs-5">Tháng 11 / 2026</div>
+                            <small class="text-muted">Từ 01/11/2026 đến 30/11/2026</small>
+                        </div>
+                        <span class="badge bg-primary">Đang ghi nhận</span>
+                    </div>
+
+                    <div class="mb-3 small">
+                        <div class="d-flex justify-content-between py-1 border-bottom">
+                            <span class="text-muted">Số phiếu đã chính thức:</span>
+                            <strong>2 phiếu</strong>
+                        </div>
+                        <div class="d-flex justify-content-between py-1 border-bottom">
+                            <span class="text-muted">Số phiếu đang chờ duyệt:</span>
+                            <strong class="text-warning">0 phiếu</strong>
+                        </div>
+                        <div class="d-flex justify-content-between py-1">
+                            <span class="text-muted">Trạng thái khóa:</span>
+                            <span class="text-success fw-bold">Cho phép nhập liệu</span>
+                        </div>
+                    </div>
+
+                    <button class="btn btn-danger w-100 disabled" disabled>
+                        <i class="bi bi-lock me-1"></i> Khóa kỳ tháng 11/2026 (Chưa kích hoạt)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card-modern h-100">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-clock-history text-secondary"></i>
+                        <span>Lịch sử các kỳ đã khóa</span>
+                    </h5>
+                    <span class="badge-demo-data">Mô phỏng</span>
+                </div>
+                <div class="table-responsive-modern">
+                    <table class="table-farm">
+                        <thead>
+                            <tr>
+                                <th>KỲ SỔ SÁCH</th>
+                                <th>SỐ DƯ ĐÀN CUỐI KỲ</th>
+                                <th>NGÀY KHÓA</th>
+                                <th>NGƯỜI KHÓA</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="fw-bold">Tháng 10/2026</td>
+                                <td>120 con</td>
+                                <td>31/10/2026</td>
+                                <td>Nguyễn Văn An (Chủ trại)</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">Tháng 09/2026</td>
+                                <td>0 con (Trống chuồng)</td>
+                                <td>30/09/2026</td>
+                                <td>Nguyễn Văn An (Chủ trại)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+

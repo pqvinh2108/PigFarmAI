@@ -1,0 +1,90 @@
+@model PigFarmAI.Web.Models.ViewModels.MoLoCreateViewModel
+
+@{
+    ViewData["Title"] = "Lập Phiếu Mở Đàn / Mở Lô";
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+}
+
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-md-7">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-success text-white">
+                    <h5 class="mb-0">Lập Phiếu Mở Lô / Mở Đàn Mới (MO_LO)</h5>
+                </div>
+                <div class="card-body p-4">
+                    <div class="alert alert-info small mb-3">
+                        <strong>Quy tắc nghiệp vụ:</strong>
+                        <ul class="mb-0 mt-1">
+                            <li>Phiếu mở đàn là nguồn duy nhất ghi nhận tăng đàn ban đầu vào <strong>Sổ phát sinh</strong> sau khi được Chủ trại xác nhận.</li>
+                            <li>Hồ sơ lô đơn thuần không làm tăng đàn. Một lô chỉ mở đàn một lần duy nhất.</li>
+                            <li>Số lượng heo phải lớn hơn 0 và không vượt quá sức chứa thiết kế của chuồng.</li>
+                        </ul>
+                    </div>
+
+                    <form asp-action="CreateMoLo" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="RequestKey" />
+                        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+                        <div class="mb-3">
+                            <label asp-for="LoId" class="form-label fw-bold"></label>
+                            <select asp-for="LoId" asp-items="ViewBag.LoList" class="form-select">
+                                <option value="">-- Chọn lô nuôi cần mở đàn --</option>
+                            </select>
+                            <span asp-validation-for="LoId" class="text-danger small"></span>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="MaPhieu" class="form-label fw-bold"></label>
+                                <input asp-for="MaPhieu" class="form-control" />
+                                <span asp-validation-for="MaPhieu" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="SoLuongHeo" class="form-label fw-bold"></label>
+                                <input asp-for="SoLuongHeo" type="number" min="1" class="form-control" placeholder="VD: 120" />
+                                <span asp-validation-for="SoLuongHeo" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="PhatSinhLuc" class="form-label fw-bold"></label>
+                            <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                            <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="GhiChu" class="form-label fw-bold"></label>
+                            <textarea asp-for="GhiChu" rows="3" class="form-control" placeholder="Ghi chú về nguồn giống, đơn vị cung cấp heo con, phiếu kiểm dịch..."></textarea>
+                            <span asp-validation-for="GhiChu" class="text-danger small"></span>
+                        </div>
+
+                        @if (isChuTrai)
+                        {
+                            <div class="mb-3 form-check bg-light p-3 rounded border">
+                                <input asp-for="XacNhanNgay" class="form-check-input ms-0 me-2" />
+                                <label asp-for="XacNhanNgay" class="form-check-label fw-semibold text-primary"></label>
+                                <div class="text-muted small ms-4">
+                                    Khi chọn tùy chọn này, phiếu sẽ chuyển sang trạng thái <strong>Chính thức</strong> ngay lập tức và ghi tăng đàn vào Sổ phát sinh mà không cần qua bước Chờ xác nhận.
+                                </div>
+                            </div>
+                        }
+
+                        <div class="d-flex justify-content-between mt-4">
+                            <a asp-action="Index" class="btn btn-outline-secondary">Quay lại danh sách</a>
+                            <button type="submit" class="btn btn-success">
+                                @(isChuTrai ? "Lưu / Mở Đàn" : "Gửi Phiếu Chờ Duyệt")
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}
+

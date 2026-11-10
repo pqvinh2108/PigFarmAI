@@ -1,0 +1,27 @@
+@{ ViewData["Title"] = "Trợ lý AI"; bool configured = ViewBag.IsConfigured == true; }
+<div class="overview-heading"><div><div class="eyebrow">PIGFARM COPILOT</div><h1>Trợ lý chăn nuôi<span class="heading-dot">.</span></h1><p>Hỏi đáp kiến thức và cách vận hành trang trại.</p></div><span class="subtle-chip"><span class="status-dot" style="background:@(configured ? "#4b9256" : "#b68b45")"></span>@(configured ? "Đã cấu hình OpenAI" : "Chưa cấu hình API key")</span></div>
+@if (!configured)
+{
+    <div class="alert alert-warning" role="status"><strong>Trợ lý chưa được kích hoạt.</strong> Máy chủ chưa có OpenAI API key. Vui lòng liên hệ quản trị viên để cấu hình.
+    @if (User.IsInRole("ADMIN")) { <p class="mt-2 mb-0">Xem hướng dẫn tại <code>docs/OPENAI_SETUP.md</code>. Lưu key bằng User Secrets trên máy chủ, sau đó khởi động lại web.</p> }
+    </div>
+}
+<div class="ai-workspace">
+    <section class="surface-panel ai-chat" aria-label="Trò chuyện với trợ lý AI">
+        <div class="panel-title"><div><span class="eyebrow">HỎI ĐÁP KIẾN THỨC</span><h2><i class="bi bi-chat-square-text me-2 text-success"></i>PigFarm Copilot</h2></div><button id="newConversation" class="btn btn-sm btn-outline-success" type="button">Cuộc trò chuyện mới</button></div>
+        <div id="aiMessages" class="ai-messages" role="log" aria-live="polite" aria-relevant="additions text"><article class="ai-message"><span class="ai-speaker">PIGFARM COPILOT</span><p>Chào bạn! Tôi có thể giải thích kiến thức chăm sóc heo thịt và hỗ trợ tìm hiểu quy trình quản lý. Bạn muốn hỏi điều gì?</p></article></div>
+        <div id="aiError" class="alert alert-danger" role="alert" hidden></div>
+        <form id="aiForm" action="@Url.Action("Ask", "TroLyAI")" method="post" data-configured="@configured.ToString().ToLowerInvariant()">
+            @Html.AntiForgeryToken()
+            <label class="form-label" for="aiQuestion">Câu hỏi của bạn</label>
+            <textarea id="aiQuestion" class="form-control" maxlength="2000" rows="3" placeholder="Ví dụ: Cần ghi những gì vào nhật ký chăm sóc hằng ngày?" required disabled="@(!configured)"></textarea>
+            <div class="d-flex align-items-center justify-content-between gap-3 mt-3"><small class="text-muted"><span id="aiLength">0</span>/2000 ký tự</small><button id="aiSubmit" type="submit" class="btn btn-farm-primary" disabled="@(!configured)"><i class="bi bi-send me-2"></i>Gửi câu hỏi</button></div>
+        </form>
+    </section>
+    <aside class="surface-panel ai-guide"><span class="eyebrow">BẮT ĐẦU TỪ ĐÂU?</span><h2>Gợi ý câu hỏi</h2><div class="d-grid gap-2 my-4">
+        <button class="ai-suggestion" type="button" disabled="@(!configured)">Nhật ký chăm sóc hằng ngày nên ghi những thông tin nào?</button>
+        <button class="ai-suggestion" type="button" disabled="@(!configured)">Giải thích FCR và dữ liệu cần có để tính FCR.</button>
+        <button class="ai-suggestion" type="button" disabled="@(!configured)">Cần kiểm tra những gì trước khi mở đàn mới?</button>
+    </div><hr /><h3 class="fs-6">Phạm vi trợ lý</h3><p class="small text-muted">Hiện hỗ trợ kiến thức chung, chưa truy cập số đàn, nhật ký hoặc dữ liệu riêng của trang trại. Trợ lý không thực hiện thay đổi nghiệp vụ.</p><p class="small text-muted">Câu hỏi và một phần lịch sử hội thoại được gửi đến OpenAI để trả lời. Không nhập mật khẩu, API key hoặc thông tin bí mật.</p><p class="small text-muted mb-0">Hội thoại chỉ giữ trong trang đang mở; tải lại trang sẽ bắt đầu lại.</p></aside>
+</div>
+@section Scripts { <script src="~/js/ai-chat.js" asp-append-version="true"></script> }

@@ -1,0 +1,420 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
+using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models;
+using PigFarmAI.Web.Models.Constants;
+using PigFarmAI.Web.Models.Entities;
+using PigFarmAI.Web.Models.ViewModels;
+using PigFarmAI.Web.Services;
+
+namespace PigFarmAI.Web.Controllers;
+
+[Authorize]
+public class PhanCongController : Controller
+{
+    private readonly ApplicationDbContext _context;
+    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ILivestockAuthorizationService _authService;
+
+    public PhanCongController(
+        ApplicationDbContext context, 
+        UserManager<ApplicationUser> userManager,
+        ILivestockAuthorizationService authService)
+    {
+        _context = context;
+        _userManager = userManager;
+        _authService = authService;
+    }
+
+    // GET: PhanCong
+    public async Task<IActionResult> Index(long? loId)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _authService.CanManageBarnsAndBatchesAsync(User);
+        var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+
+        // Kiểm tra truy cập URL trực tiếp với loId
+        if (loId.HasValue)
+        {
+            var canAccess = await _authService.CanAccessLoAsync(User, loId.Value);
+            if (!canAccess)
+            {
+                return Forbid(); // Chặn truy cập URL trực tiếp vào lô ngoài quyền
+            }
+        }
+
+        IQueryable<PhanCong> query = _context.PhanCongs
+            .Include(p => p.LoNuoi)
+                .ThenInclude(l => l!.Chuong)
+            .Include(p => p.NguoiDung);
+
+        if (isChuTrai)
+        {
+            if (loId.HasValue)
+            {
+                query = query.Where(p => p.LoId == loId.Value);
+            }
+        }
+        else if (isQuanLy)
+        {
+            // Quản lý: Xem phân công của các lô mình được giao quản lý
+            var managedLoIds = await _authService.GetPermittedLoIdsAsync(User);
+            query = query.Where(p => managedLoIds.Contains(p.LoId));
+
+            if (loId.HasValue && managedLoIds.Contains(loId.Value))
+            {
+                query = query.Where(p => p.LoId == loId.Value);
+            }
+        }
+        else
+        {
+            // Nhân viên: Chỉ xem các phân công của chính mình
+            query = query.Where(p => p.NguoiDungId == user.Id);
+            if (loId.HasValue)
+            {
+                query = query.Where(p => p.LoId == loId.Value);
+            }
+        }
+
+        var phanCongs = await query
+            .OrderByDescending(p => p.TuLuc)
+            .ToListAsync();
+
+        var viewModels = new List<PhanCongViewModel>();
+        foreach (var p in phanCongs)
+        {
+            var roleNames = p.NguoiDung != null ? await _userManager.GetRolesAsync(p.NguoiDung) : [];
+            viewModels.Add(new PhanCongViewModel
+            {
+                PhanCongId = p.PhanCongId,
+                LoId = p.LoId,
+                MaLo = p.LoNuoi?.MaLo,
+                TenChuong = p.LoNuoi?.Chuong?.TenChuong,
+                NguoiDungId = p.NguoiDungId,
+                TenNguoiDung = !string.IsNullOrEmpty(p.NguoiDung?.HoTen) ? p.NguoiDung.HoTen : p.NguoiDung?.UserName,
+                EmailNguoiDung = p.NguoiDung?.Email,
+                VaiTroNguoiDung = string.Join(", ", roleNames),
+                TuLuc = p.TuLuc,
+                DenLuc = p.DenLuc,
+                GhiChu = p.GhiChu
+            });
+        }
+
+        ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.IsQuanLy = isQuanLy;
+        ViewBag.LoId = loId;
+
+        // Danh sách nhân sự để bàn giao công việc
+        if (isChuTrai || isQuanLy)
+        {
+            var targetUsers = new List<ApplicationUser>();
+            if (isChuTrai)
+            {
+                var quanLys = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
+                var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
+                targetUsers.AddRange(quanLys);
+                targetUsers.AddRange(nhanViens);
+            }
+            else
+            {
+                var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
+                targetUsers.AddRange(nhanViens);
+            }
+
+            ViewBag.AvailableUsers = targetUsers
+                .DistinctBy(u => u.Id)
+                .Where(u => u.DangHoatDong)
+                .Select(u => new SelectListItem
+                {
+                    Value = u.Id,
+                    Text = $"{(string.IsNullOrEmpty(u.HoTen) ? u.UserName : u.HoTen)} ({u.Email})"
+                })
+                .ToList();
+        }
+
+        return View(viewModels);
+    }
+
+    // GET: PhanCong/Create
+    public async Task<IActionResult> Create(long? loId)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _authService.CanManageBarnsAndBatchesAsync(User);
+        var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+
+        if (!isChuTrai && !isQuanLy)
+        {
+            return Forbid(); // Nhân viên không được quyền phân công
+        }
+
+        if (loId.HasValue)
+        {
+            var canAccess = await _authService.CanAccessLoAsync(User, loId.Value);
+            if (!canAccess) return Forbid();
+        }
+
+        // Danh sách lô được phép phân công
+        IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuong).Where(l => l.DangHoatDong);
+        if (!isChuTrai)
+        {
+            var managedLoIds = await _authService.GetPermittedLoIdsAsync(User);
+            loQuery = loQuery.Where(l => managedLoIds.Contains(l.LoId));
+        }
+
+        var loList = await loQuery
+            .Select(l => new
+            {
+                l.LoId,
+                TenHienThi = $"{l.MaLo} - Chuồng: {l.Chuong!.TenChuong}"
+            })
+            .ToListAsync();
+
+        // Danh sách người dùng:
+        // Chủ trại: Giao Quản lý hoặc Nhân viên
+        // Quản lý: Chỉ phân công Nhân viên
+        var targetUsers = new List<ApplicationUser>();
+        if (isChuTrai)
+        {
+            var quanLys = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
+            var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
+            targetUsers.AddRange(quanLys);
+            targetUsers.AddRange(nhanViens);
+        }
+        else
+        {
+            var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
+            targetUsers.AddRange(nhanViens);
+        }
+
+        var userSelect = targetUsers
+            .DistinctBy(u => u.Id)
+            .Where(u => u.DangHoatDong)
+            .Select(u => new
+            {
+                u.Id,
+                TenHienThi = $"{(string.IsNullOrEmpty(u.HoTen) ? u.UserName : u.HoTen)} ({u.Email})"
+            })
+            .ToList();
+
+        ViewBag.LoList = new SelectList(loList, "LoId", "TenHienThi", loId);
+        ViewBag.UserList = new SelectList(userSelect, "Id", "TenHienThi");
+
+        return View(new PhanCongViewModel
+        {
+            LoId = loId ?? 0,
+            TuLuc = DateTime.Now
+        });
+    }
+
+    // POST: PhanCong/Create
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create(PhanCongViewModel model)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        // Kiểm tra thẩm quyền phân công bằng Authorization Service
+        var (allowed, errorMessage) = await _authService.CanAssignUserToLoAsync(User, model.LoId, model.NguoiDungId);
+        if (!allowed)
+        {
+            ModelState.AddModelError("", errorMessage ?? "Bạn không có quyền phân công người dùng này cho lô đã chọn.");
+        }
+
+        // Kiểm tra logic thời gian
+        if (model.DenLuc.HasValue && model.DenLuc.Value <= model.TuLuc)
+        {
+            ModelState.AddModelError("DenLuc", "Thời gian kết thúc phân công phải diễn ra sau thời gian bắt đầu.");
+        }
+
+        // Kiểm tra chống chồng lấn thời gian trên cùng người và lô
+        if (ModelState.IsValid)
+        {
+            var existingAssignments = await _context.PhanCongs
+                .Where(p => p.LoId == model.LoId && p.NguoiDungId == model.NguoiDungId)
+                .ToListAsync();
+
+            var overlap = existingAssignments.Any(p =>
+            {
+                var existingEnd = p.DenLuc ?? DateTime.MaxValue;
+                var newEnd = model.DenLuc ?? DateTime.MaxValue;
+                return model.TuLuc < existingEnd && p.TuLuc < newEnd;
+            });
+
+            if (overlap)
+            {
+                ModelState.AddModelError("", "Người dùng này đã có một phân công khác trùng lặp khoảng thời gian trên cùng lô này. Vui lòng kiểm tra lại thời gian bắt đầu/kết thúc.");
+            }
+        }
+
+        if (ModelState.IsValid)
+        {
+            var phanCong = new PhanCong
+            {
+                LoId = model.LoId,
+                NguoiDungId = model.NguoiDungId,
+                TuLuc = model.TuLuc,
+                DenLuc = model.DenLuc,
+                GhiChu = model.GhiChu?.Trim()
+            };
+
+            _context.PhanCongs.Add(phanCong);
+            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = "Đã tạo thành công phân công nhân sự.";
+            return RedirectToAction(nameof(Index), new { loId = model.LoId });
+        }
+
+        // Reload lists on error
+        var isChuTrai = await _authService.CanManageBarnsAndBatchesAsync(User);
+        IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuong).Where(l => l.DangHoatDong);
+        if (!isChuTrai)
+        {
+            var managedLoIds = await _authService.GetPermittedLoIdsAsync(User);
+            loQuery = loQuery.Where(l => managedLoIds.Contains(l.LoId));
+        }
+
+        var loList = await loQuery.Select(l => new
+        {
+            l.LoId,
+            TenHienThi = $"{l.MaLo} - Chuồng: {l.Chuong!.TenChuong}"
+        }).ToListAsync();
+
+        var targetUsers = new List<ApplicationUser>();
+        if (isChuTrai)
+        {
+            var quanLys = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
+            var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
+            targetUsers.AddRange(quanLys);
+            targetUsers.AddRange(nhanViens);
+        }
+        else
+        {
+            var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
+            targetUsers.AddRange(nhanViens);
+        }
+
+        var userSelect = targetUsers
+            .DistinctBy(u => u.Id)
+            .Where(u => u.DangHoatDong)
+            .Select(u => new
+            {
+                u.Id,
+                TenHienThi = $"{(string.IsNullOrEmpty(u.HoTen) ? u.UserName : u.HoTen)} ({u.Email})"
+            })
+            .ToList();
+
+        ViewBag.LoList = new SelectList(loList, "LoId", "TenHienThi", model.LoId);
+        ViewBag.UserList = new SelectList(userSelect, "Id", "TenHienThi", model.NguoiDungId);
+
+        return View(model);
+    }
+
+    // POST: PhanCong/EndAssignment/5 (Kết thúc phân công)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EndAssignment(long id)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var canEnd = await _authService.CanEndOrHandoverAssignmentAsync(User, id);
+        if (!canEnd) return Forbid();
+
+        var phanCong = await _context.PhanCongs.FindAsync(id);
+        if (phanCong == null) return NotFound();
+
+        if (phanCong.TuLuc >= DateTime.Now || phanCong.DenLuc <= DateTime.Now)
+        {
+            TempData["ErrorMessage"] = "Chỉ có thể kết thúc phân công đang hiệu lực.";
+            return RedirectToAction(nameof(Index), new { loId = phanCong.LoId });
+        }
+        phanCong.DenLuc = DateTime.Now;
+        await _context.SaveChangesAsync();
+
+        TempData["SuccessMessage"] = "Đã chốt kết thúc phân công công việc thành công.";
+        return RedirectToAction(nameof(Index), new { loId = phanCong.LoId });
+    }
+
+    // POST: PhanCong/Handover (Bàn giao công việc cho nhân sự mới)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Handover(long oldPhanCongId, string newNguoiDungId, string? ghiChuBanGiao)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var canHandover = await _authService.CanEndOrHandoverAssignmentAsync(User, oldPhanCongId);
+        if (!canHandover) return Forbid();
+
+        var oldPhanCong = await _context.PhanCongs
+            .Include(p => p.NguoiDung)
+            .FirstOrDefaultAsync(p => p.PhanCongId == oldPhanCongId);
+
+        if (oldPhanCong == null) return NotFound();
+
+        // Kiểm tra quyền giao người mới
+        var (allowed, error) = await _authService.CanAssignUserToLoAsync(User, oldPhanCong.LoId, newNguoiDungId);
+        if (!allowed)
+        {
+            TempData["ErrorMessage"] = error ?? "Không thể bàn giao cho người dùng đã chọn.";
+            return RedirectToAction(nameof(Index), new { loId = oldPhanCong.LoId });
+        }
+
+        var now = DateTime.Now;
+        if (oldPhanCong.TuLuc > now || oldPhanCong.DenLuc <= now)
+        {
+            TempData["ErrorMessage"] = "Chỉ có thể bàn giao phân công đang hiệu lực.";
+            return RedirectToAction(nameof(Index), new { loId = oldPhanCong.LoId });
+        }
+        if (await _context.PhanCongs.AnyAsync(p => p.PhanCongId != oldPhanCongId && p.LoId == oldPhanCong.LoId && p.NguoiDungId == newNguoiDungId && (p.DenLuc == null || p.DenLuc > now)))
+        {
+            TempData["ErrorMessage"] = "Người nhận đã có phân công hiện tại hoặc tương lai trên lô này.";
+            return RedirectToAction(nameof(Index), new { loId = oldPhanCong.LoId });
+        }
+
+        // Thực hiện bàn giao nguyên tử trong Transaction:
+        // 1. Chốt phân công cũ
+        // 2. Tạo phân công mới bắt đầu từ thời điểm bàn giao
+        using var tx = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            oldPhanCong.DenLuc = now;
+            oldPhanCong.GhiChu = string.IsNullOrEmpty(oldPhanCong.GhiChu) 
+                ? $"[Bàn giao lúc {now:dd/MM/yyyy HH:mm}] {ghiChuBanGiao}" 
+                : $"{oldPhanCong.GhiChu} | [Bàn giao lúc {now:dd/MM/yyyy HH:mm}] {ghiChuBanGiao}";
+
+            var newPhanCong = new PhanCong
+            {
+                LoId = oldPhanCong.LoId,
+                NguoiDungId = newNguoiDungId,
+                TuLuc = now,
+                DenLuc = null,
+                GhiChu = $"[Tiếp nhận bàn giao từ {(oldPhanCong.NguoiDung?.HoTen ?? oldPhanCong.NguoiDung?.UserName)}] {ghiChuBanGiao}"
+            };
+
+            _context.PhanCongs.Add(newPhanCong);
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            TempData["SuccessMessage"] = "Bàn giao công việc thành công. Nhân sự mới đã được kích hoạt phân công.";
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            TempData["ErrorMessage"] = "Lỗi trong quá trình bàn giao công việc: " + ex.Message;
+        }
+
+        return RedirectToAction(nameof(Index), new { loId = oldPhanCong.LoId });
+    }
+}

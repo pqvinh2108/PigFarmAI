@@ -1,0 +1,114 @@
+@{
+    ViewData["Title"] = "Điều chỉnh dữ liệu kiểm kê";
+}
+
+<div class="container-fluid p-0">
+    <div class="d-flex flex-wrap align-items-center justify-content-between mb-4 gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <h3 class="fw-bold mb-0 text-dark">
+                    <i class="bi bi-sliders text-warning me-2"></i>Điều Chỉnh Dữ Liệu Kiểm Kê
+                </h3>
+                <span class="badge bg-light text-muted border">Chưa triển khai (Giai đoạn 2)</span>
+            </div>
+            <p class="text-muted small mb-0">
+                Xử lý chênh lệch số đàn sau đợt kiểm kê đột xuất hoặc hiệu chỉnh sai sót biên bản có lưu vết trách nhiệm và phê duyệt cấp quản lý cao nhất.
+            </p>
+        </div>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-farm-outline">
+            <i class="bi bi-arrow-left"></i> Về Tổng quan
+        </a>
+    </div>
+
+    <!-- Alert Prototype -->
+    <div class="alert alert-light border rounded-3 p-3 mb-4 d-flex align-items-center gap-3">
+        <div class="rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
+            <i class="bi bi-cone-striped fs-5"></i>
+        </div>
+        <div>
+            <div class="fw-bold text-dark">Tính năng thuộc phạm vi Giai đoạn 2 (Sau Module 1 & 2)</div>
+            <div class="text-muted small">
+                Cơ chế điều chỉnh số đàn tuân thủ nghiêm ngặt nguyên tắc kế toán số dư kép: không sửa trực tiếp bản ghi cũ mà ghi phiếu phát sinh tăng/giảm điều chỉnh kèm lý do xác thực.
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-pencil-square text-warning"></i>
+                        <span>Đề xuất điều chỉnh số đàn</span>
+                    </h5>
+                    <span class="badge-demo-data">Mô phỏng</span>
+                </div>
+                <div class="card-body-modern">
+                    <form onsubmit="event.preventDefault(); alert('Chức năng điều chỉnh đang phát triển.');">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary small">Chọn lô cần điều chỉnh</label>
+                            <select class="form-select" disabled>
+                                <option>LO-2026-001 (Sổ hiện tại: 118 con)</option>
+                            </select>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold text-secondary small">Loại điều chỉnh</label>
+                                <select class="form-select" disabled>
+                                    <option>Giảm đàn (Hao hụt kiểm kê)</option>
+                                    <option>Tăng đàn (Kiểm kê thừa)</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold text-secondary small">Số lượng chênh lệch</label>
+                                <input type="number" class="form-control" value="1" disabled>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary small">Lý do điều chỉnh (Bắt buộc)</label>
+                            <textarea class="form-control" rows="3" disabled>Biên bản kiểm kê số 04/BB-KK: Kiểm đếm phát hiện thiếu 1 con do nhảy qua ô chuồng lân cận chưa cập nhật.</textarea>
+                        </div>
+                        <button type="submit" class="btn btn-warning w-100 disabled text-dark fw-semibold">
+                            <i class="bi bi-shield-check"></i> Trình Chủ trại phê duyệt điều chỉnh
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card-modern h-100">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-shield-lock text-primary"></i>
+                        <span>Quy tắc an toàn dữ liệu</span>
+                    </h5>
+                </div>
+                <div class="card-body-modern">
+                    <div class="d-flex gap-3 mb-3">
+                        <i class="bi bi-check-circle-fill text-success fs-5"></i>
+                        <div>
+                            <div class="fw-semibold text-dark">Chỉ Chủ trại có quyền duyệt</div>
+                            <small class="text-muted">Nhân viên hoặc Quản lý chỉ được lập đề xuất, không tự động thay đổi sổ đàn.</small>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-3 mb-3">
+                        <i class="bi bi-check-circle-fill text-success fs-5"></i>
+                        <div>
+                            <div class="fw-semibold text-dark">Lưu vết kiểm toán toàn diện</div>
+                            <small class="text-muted">Mọi điều chỉnh đều sinh dòng ghi nhận trong bảng SoPhatSinh và LichSuXuLy với thời gian thực.</small>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-3">
+                        <i class="bi bi-check-circle-fill text-success fs-5"></i>
+                        <div>
+                            <div class="fw-semibold text-dark">Không cho phép âm đàn</div>
+                            <small class="text-muted">Hệ thống từ chối điều chỉnh giảm nếu làm số dư đàn tại bất kỳ thời điểm nào nhỏ hơn 0.</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+

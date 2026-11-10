@@ -1,0 +1,201 @@
+@model IEnumerable<PigFarmAI.Web.Models.ViewModels.PhanCongViewModel>
+
+@{
+    ViewData["Title"] = "Lịch Sử & Phân Công Nhân Sự";
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+    bool isQuanLy = ViewBag.IsQuanLy == true;
+    long? loId = ViewBag.LoId;
+    var availableUsers = ViewBag.AvailableUsers as List<SelectListItem> ?? new List<SelectListItem>();
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-person-badge-fill text-success me-2"></i>Phân Công Nhân Sự Chăn Nuôi
+            </h3>
+            <p class="text-muted small mb-0">Theo dõi người phụ trách theo lô nuôi [Từ Lúc, Đến Lúc) kèm lịch sử bàn giao trách nhiệm</p>
+        </div>
+        @if (isChuTrai || isQuanLy)
+        {
+            <a asp-action="Create" asp-route-loId="@loId" class="btn btn-farm-primary shadow-sm">
+                <i class="bi bi-plus-lg"></i> Phân Công Mới
+            </a>
+        }
+    </div>
+
+    <!-- Filter & Search Toolbar -->
+    <div class="filter-toolbar">
+        <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
+            <i class="bi bi-search"></i>
+            <input type="text" class="form-control" placeholder="Tìm người phụ trách, lô nuôi..." data-table-search="tablePhanCong">
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small">Tổng số: <strong>@Model.Count()</strong> lượt phân công</span>
+        </div>
+    </div>
+
+    <!-- Modern Data Table -->
+    <div class="card-modern">
+        <div class="table-responsive-modern">
+            <table class="table-farm" id="tablePhanCong">
+                <thead>
+                    <tr>
+                        <th>LÔ NUÔI</th>
+                        <th>CHUỒNG</th>
+                        <th>NGƯỜI PHỤ TRÁCH</th>
+                        <th>VAI TRÒ</th>
+                        <th>BẮT ĐẦU</th>
+                        <th>KẾT THÚC</th>
+                        <th class="text-center">HIỆU LỰC</th>
+                        <th>GHI CHÚ</th>
+                        @if (isChuTrai || isQuanLy)
+                        {
+                            <th class="text-end">THAO TÁC</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="9" class="text-center py-5 text-muted">
+                                <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
+                                Không có dữ liệu phân công nào trong phạm vi quyền hạn của bạn.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td>
+                                <span class="fw-bold text-success">@item.MaLo</span>
+                            </td>
+                            <td>@item.TenChuong</td>
+                            <td>
+                                <div class="fw-semibold text-dark">@item.TenNguoiDung</div>
+                                <div class="text-muted small" style="font-size: 0.75rem;">@item.EmailNguoiDung</div>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-dark border">@item.VaiTroNguoiDung</span>
+                            </td>
+                            <td>@item.TuLuc.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@(item.DenLuc.HasValue ? item.DenLuc.Value.ToString("dd/MM/yyyy HH:mm") : "—")</td>
+                            <td class="text-center">
+                                @if (item.DangHieuLuc)
+                                {
+                                    <span class="badge-status active">
+                                        <i class="bi bi-check-circle-fill"></i> Đang hiệu lực
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge-status draft">
+                                        Đã kết thúc
+                                    </span>
+                                }
+                            </td>
+                            <td class="small text-muted" style="max-width: 200px;">
+                                @(string.IsNullOrWhiteSpace(item.GhiChu) ? "—" : item.GhiChu)
+                            </td>
+                            @if (isChuTrai || isQuanLy)
+                            {
+                                <td class="text-end">
+                                    @if (item.DangHieuLuc)
+                                    {
+                                        <div class="btn-group">
+                                            <button type="button" class="btn btn-sm btn-light border text-primary"
+                                                    data-bs-toggle="modal" data-bs-target="#handoverModal"
+                                                    data-id="@item.PhanCongId" data-user="@item.TenNguoiDung" data-lo="@item.MaLo">
+                                                <i class="bi bi-arrow-left-right me-1"></i> Bàn giao
+                                            </button>
+                                            <form asp-action="EndAssignment" asp-route-id="@item.PhanCongId" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-light border text-warning" 
+                                                        title="Kết thúc phân công"
+                                                        onclick="return confirm('Bạn có chắc muốn chốt kết thúc phân công này ngay bây giờ?');">
+                                                    <i class="bi bi-stop-circle"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@if (isChuTrai || isQuanLy)
+{
+    <!-- Modal Bàn giao công việc -->
+    <div class="modal fade" id="handoverModal" tabindex="-1" aria-labelledby="handoverModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content border-0 shadow">
+                <form asp-action="Handover" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="oldPhanCongId" id="modalOldPhanCongId" />
+
+                    <div class="modal-header bg-success text-white">
+                        <h5 class="modal-title" id="handoverModalLabel">
+                            <i class="bi bi-arrow-left-right me-2"></i>Bàn Giao Trách Nhiệm Lô Nuôi
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="p-3 bg-light rounded-3 mb-3 border">
+                            <div class="mb-1">Lô nuôi: <strong id="modalBatchName" class="text-success"></strong></div>
+                            <div>Người bàn giao hiện tại: <strong id="modalUserName" class="text-dark"></strong></div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary small">Người tiếp nhận bàn giao (*)</label>
+                            <select name="newNguoiDungId" class="form-select" required>
+                                <option value="">-- Chọn nhân sự tiếp nhận --</option>
+                                @foreach (var u in availableUsers)
+                                {
+                                    <option value="@u.Value">@u.Text</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold text-secondary small">Nội dung / Ghi chú bàn giao</label>
+                            <textarea name="ghiChuBanGiao" rows="3" class="form-control" placeholder="Ghi chú về tình trạng đàn heo khi bàn giao..."></textarea>
+                        </div>
+
+                        <div class="alert alert-light border small text-muted mb-0">
+                            <strong>Nguyên tắc:</strong> Phân công của người hiện tại sẽ chốt thời gian kết thúc ngay bây giờ. Người tiếp nhận sẽ bắt đầu phân công mới ngay lập tức trong một giao dịch an toàn.
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-0">
+                        <button type="button" class="btn btn-farm-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
+                        <button type="submit" class="btn btn-farm-primary">Xác Nhận Bàn Giao</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        const handoverModal = document.getElementById('handoverModal');
+        if (handoverModal) {
+            handoverModal.addEventListener('show.bs.modal', function (event) {
+                const button = event.relatedTarget;
+                const phanCongId = button.getAttribute('data-id');
+                const userName = button.getAttribute('data-user');
+                const loName = button.getAttribute('data-lo');
+
+                document.getElementById('modalOldPhanCongId').value = phanCongId;
+                document.getElementById('modalUserName').textContent = userName;
+                document.getElementById('modalBatchName').textContent = loName;
+            });
+        }
+    </script>
+}

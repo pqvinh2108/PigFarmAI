@@ -1,0 +1,109 @@
+@model PigFarmAI.Web.Models.Entities.Chuong
+
+@{
+    ViewData["Title"] = $"Chi tiết chuồng {Model.MaChuong}";
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+}
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2>Chuồng: @Model.MaChuong</h2>
+            <p class="text-muted mb-0">@Model.TenChuong</p>
+        </div>
+        <div>
+            <a asp-action="Index" class="btn btn-outline-secondary">Quay lại danh sách</a>
+            @if (isChuTrai)
+            {
+                <a asp-action="Edit" asp-route-id="@Model.ChuongId" class="btn btn-primary ms-1">Chỉnh sửa</a>
+            }
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4 mb-4">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-light fw-bold">Thông Tin Chuồng</div>
+                <div class="card-body">
+                    <p class="mb-2"><strong>Mã chuồng:</strong> @Model.MaChuong</p>
+                    <p class="mb-2"><strong>Tên chuồng:</strong> @Model.TenChuong</p>
+                    <p class="mb-2"><strong>Sức chứa tối đa:</strong> @Model.SucChua con</p>
+                    <p class="mb-0">
+                        <strong>Trạng thái:</strong>
+                        @if (Model.DangHoatDong)
+                        {
+                            <span class="badge bg-success">Đang hoạt động</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">Ngưng hoạt động</span>
+                        }
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-8 mb-4">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                    <span class="fw-bold">Lịch Sử Các Lô Nuôi Thuộc Chuồng Này</span>
+                    @if (isChuTrai)
+                    {
+                        <a asp-controller="LoNuoi" asp-action="Create" class="btn btn-sm btn-outline-primary">+ Thêm Lô</a>
+                    }
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Mã Lô</th>
+                                    <th>Ngày Tạo</th>
+                                    <th>Trạng Thái</th>
+                                    <th>Phân Công Nhân Sự</th>
+                                    <th class="text-end pe-3">Chi Tiết</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!Model.LoNuois.Any())
+                                {
+                                    <tr>
+                                        <td colspan="5" class="text-center py-3 text-muted">
+                                            Chưa có lô nuôi nào trong chuồng này.
+                                        </td>
+                                    </tr>
+                                }
+                                @foreach (var lo in Model.LoNuois.OrderByDescending(l => l.NgayTao))
+                                {
+                                    <tr>
+                                        <td class="fw-bold">@lo.MaLo</td>
+                                        <td>@lo.NgayTao.ToString("dd/MM/yyyy")</td>
+                                        <td>
+                                            @if (lo.DangHoatDong)
+                                            {
+                                                <span class="badge bg-success">Đang nuôi</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary">Đã kết thúc</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-info text-dark">
+                                                @lo.PhanCongs.Count(p => p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now)) người phụ trách
+                                            </span>
+                                        </td>
+                                        <td class="text-end pe-3">
+                                            <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@lo.LoId" class="btn btn-sm btn-outline-info">Xem Lô</a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
