@@ -104,6 +104,7 @@
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="userId" value="@user.UserId" />
                                         <select name="roleName" class="form-select form-select-sm" style="width: auto;">
+                                            <option value="" disabled selected="@(!user.Roles.Any())">Chọn vai trò</option>
                                             @foreach (var role in roles)
                                             {
                                                 <option value="@role" selected="@(user.Roles.Contains(role))">@role</option>

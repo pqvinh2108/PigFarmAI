@@ -1,0 +1,16 @@
+{
+  "folders": [{ "path": "." }],
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Chạy PigFarmAI",
+        "type": "process",
+        "command": "dotnet",
+        "args": ["run", "--project", "src/PigFarmAI.Web", "--launch-profile", "http"],
+        "options": { "cwd": "${workspaceFolder}" },
+        "problemMatcher": []
+      }
+    ]
+  }
+}

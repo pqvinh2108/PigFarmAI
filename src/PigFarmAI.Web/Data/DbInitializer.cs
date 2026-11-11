@@ -13,13 +13,14 @@ public static class DbInitializer
         var roleManager = serviceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         var userManager = serviceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var context = serviceProvider.GetRequiredService<ApplicationDbContext>();
+        var logger = serviceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(DbInitializer));
 
         // 1. Seed các vai trò nếu chưa tồn tại (chạy lại không tạo trùng)
         foreach (var role in AppRoles.AllRoles)
         {
             if (!await roleManager.RoleExistsAsync(role))
             {
-                await roleManager.CreateAsync(new IdentityRole(role));
+                EnsureSucceeded(await roleManager.CreateAsync(new IdentityRole(role)), $"tạo vai trò {role}");
             }
         }
 
@@ -50,20 +51,16 @@ public static class DbInitializer
                     };
 
                     var result = await userManager.CreateAsync(newUser, defaultPassword);
-                    if (result.Succeeded)
-                    {
-                        await userManager.AddToRoleAsync(newUser, u.Role);
-                    }
+                    EnsureSucceeded(result, $"tạo tài khoản {u.Email}");
+                    EnsureSucceeded(await userManager.AddToRoleAsync(newUser, u.Role), $"gán vai trò cho {u.Email}");
+                    logger.LogInformation("Đã tạo tài khoản mẫu {Email} với vai trò {Role}.", u.Email, u.Role);
                 }
-                else
-                {
-                    // Đảm bảo user có đúng vai trò
-                    if (!await userManager.IsInRoleAsync(existingUser, u.Role))
-                    {
-                        await userManager.AddToRoleAsync(existingUser, u.Role);
-                    }
-                }
+                // Tài khoản đã có: giữ nguyên quyền do admin quản lý, không gán lại khi khởi động.
             }
+        }
+        else
+        {
+            logger.LogWarning("Chưa cấu hình SeedData:DefaultPassword; bỏ qua tạo tài khoản mẫu. Đặt mật khẩu trong User Secrets rồi khởi động lại web.");
         }
 
         // 3. Seed dữ liệu chuồng mẫu ban đầu nếu bảng Chuongs còn trống
@@ -87,5 +84,12 @@ public static class DbInitializer
             );
             await context.SaveChangesAsync();
         }
+    }
+
+    private static void EnsureSucceeded(IdentityResult result, string operation)
+    {
+        if (!result.Succeeded)
+            throw new InvalidOperationException($"Không thể {operation}: " +
+                string.Join("; ", result.Errors.Select(error => $"{error.Code}: {error.Description}")));
     }
 }

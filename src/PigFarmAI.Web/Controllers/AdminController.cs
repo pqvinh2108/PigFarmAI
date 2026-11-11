@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Constants;
 using PigFarmAI.Web.Models.ViewModels;
+using PigFarmAI.Web.Data;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace PigFarmAI.Web.Controllers;
 
@@ -12,11 +14,16 @@ public class AdminController : Controller
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
+    private readonly ApplicationDbContext _context;
+    private readonly SignInManager<ApplicationUser> _signInManager;
 
-    public AdminController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager)
+    public AdminController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager,
+        ApplicationDbContext context, SignInManager<ApplicationUser> signInManager)
     {
         _userManager = userManager;
         _roleManager = roleManager;
+        _context = context;
+        _signInManager = signInManager;
     }
 
     // GET: Admin/FirstTimeSetup
@@ -33,6 +40,8 @@ public class AdminController : Controller
         }
 
         var currentUser = await _userManager.GetUserAsync(User);
+        if (currentUser == null) return Challenge();
+        if (!currentUser.DangHoatDong) return Forbid();
         return View(currentUser);
     }
 
@@ -42,6 +51,7 @@ public class AdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ClaimFirstAdmin()
     {
+        await using var transaction = await BeginAdminTransactionAsync();
         var adminUsers = await _userManager.GetUsersInRoleAsync(AppRoles.Admin);
         if (adminUsers.Count > 0)
         {
@@ -51,16 +61,34 @@ public class AdminController : Controller
 
         var currentUser = await _userManager.GetUserAsync(User);
         if (currentUser == null) return Challenge();
+        if (!currentUser.DangHoatDong) return Forbid();
 
         // Đảm bảo role ADMIN tồn tại
         if (!await _roleManager.RoleExistsAsync(AppRoles.Admin))
         {
-            await _roleManager.CreateAsync(new IdentityRole(AppRoles.Admin));
+            var roleResult = await _roleManager.CreateAsync(new IdentityRole(AppRoles.Admin));
+            if (!roleResult.Succeeded)
+            {
+                SetIdentityError(roleResult);
+                return RedirectToAction(nameof(FirstTimeSetup));
+            }
         }
 
+        var oldRoles = await _userManager.GetRolesAsync(currentUser);
+        if (oldRoles.Count > 0)
+        {
+            var removal = await _userManager.RemoveFromRolesAsync(currentUser, oldRoles);
+            if (!removal.Succeeded)
+            {
+                SetIdentityError(removal);
+                return RedirectToAction(nameof(FirstTimeSetup));
+            }
+        }
         var result = await _userManager.AddToRoleAsync(currentUser, AppRoles.Admin);
         if (result.Succeeded)
         {
+            await transaction.CommitAsync();
+            await _signInManager.RefreshSignInAsync(currentUser);
             TempData["SuccessMessage"] = $"Tài khoản {currentUser.UserName} đã được cấp vai trò Quản trị viên (ADMIN) thành công!";
             return RedirectToAction(nameof(Users));
         }
@@ -102,12 +130,20 @@ public class AdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AssignRole(string userId, string roleName)
     {
+        if (string.IsNullOrWhiteSpace(userId)) return BadRequest();
+        await using var transaction = await BeginAdminTransactionAsync();
         var targetUser = await _userManager.FindByIdAsync(userId);
         if (targetUser == null) return NotFound();
 
         if (!AppRoles.AllRoles.Contains(roleName))
         {
             TempData["ErrorMessage"] = "Vai trò không hợp lệ.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        if (!await _roleManager.RoleExistsAsync(roleName))
+        {
+            TempData["ErrorMessage"] = "Vai trò chưa được khởi tạo trong hệ thống.";
             return RedirectToAction(nameof(Users));
         }
 
@@ -125,13 +161,23 @@ public class AdminController : Controller
         // Quy tắc: 1 tài khoản chỉ có 1 vai trò chính trong hệ thống
         if (currentRoles.Count > 0)
         {
-            await _userManager.RemoveFromRolesAsync(targetUser, currentRoles);
+            var removal = await _userManager.RemoveFromRolesAsync(targetUser, currentRoles);
+            if (!removal.Succeeded)
+            {
+                SetIdentityError(removal);
+                return RedirectToAction(nameof(Users));
+            }
         }
 
         var result = await _userManager.AddToRoleAsync(targetUser, roleName);
         if (result.Succeeded)
         {
+            await transaction.CommitAsync();
+            if (targetUser.Id == _userManager.GetUserId(User))
+                await _signInManager.RefreshSignInAsync(targetUser);
             TempData["SuccessMessage"] = $"Đã cập nhật vai trò của tài khoản {targetUser.UserName} thành '{roleName}'.";
+            if (targetUser.Id == _userManager.GetUserId(User) && roleName != AppRoles.Admin)
+                return RedirectToAction("Index", "Home");
         }
         else
         {
@@ -147,6 +193,8 @@ public class AdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleUserStatus(string userId)
     {
+        if (string.IsNullOrWhiteSpace(userId)) return BadRequest();
+        await using var transaction = await BeginAdminTransactionAsync();
         var targetUser = await _userManager.FindByIdAsync(userId);
         if (targetUser == null) return NotFound();
 
@@ -155,14 +203,51 @@ public class AdminController : Controller
             TempData["ErrorMessage"] = "Không thể tự khóa tài khoản đang sử dụng.";
             return RedirectToAction(nameof(Users));
         }
+        if (targetUser.DangHoatDong && await _userManager.IsInRoleAsync(targetUser, AppRoles.Admin)
+            && (await _userManager.GetUsersInRoleAsync(AppRoles.Admin)).Count(u => u.DangHoatDong) <= 1)
+        {
+            TempData["ErrorMessage"] = "Phải giữ lại ít nhất một quản trị viên đang hoạt động.";
+            return RedirectToAction(nameof(Users));
+        }
         targetUser.DangHoatDong = !targetUser.DangHoatDong;
-        await _userManager.UpdateAsync(targetUser);
+        // Đổi security stamp cùng trạng thái để phiên cũ không sống lại sau khi mở khóa.
+        var result = await _userManager.UpdateSecurityStampAsync(targetUser);
+        if (!result.Succeeded)
+        {
+            SetIdentityError(result);
+            return RedirectToAction(nameof(Users));
+        }
+        await transaction.CommitAsync();
 
         TempData["SuccessMessage"] = targetUser.DangHoatDong 
             ? $"Đã mở khóa tài khoản {targetUser.UserName}." 
             : $"Đã tạm khóa tài khoản {targetUser.UserName}.";
 
         return RedirectToAction(nameof(Users));
+    }
+
+    private void SetIdentityError(IdentityResult result) =>
+        TempData["ErrorMessage"] = "Không thể lưu thay đổi: " + string.Join(", ", result.Errors.Select(e => e.Description));
+
+    private async Task<IDbContextTransaction> BeginAdminTransactionAsync()
+    {
+        var transaction = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            // Chung một khóa cho cả cấp quyền và khóa tài khoản, kể cả khi chạy nhiều web instance.
+            await _context.Database.ExecuteSqlRawAsync("""
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource = N'PigFarmAI.AdminManagement',
+                    @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
+                IF @result < 0 THROW 50001, N'Không thể khóa thao tác quản trị. Vui lòng thử lại.', 1;
+                """);
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
     }
 }
 
