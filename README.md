@@ -132,6 +132,7 @@ PigFarmAI.slnx          Solution
 
 ## Tài liệu và cộng tác
 
+- [Bắt đầu làm tiếp trên máy mới](docs/BAT_DAU_TREN_MAY_MOI.md)
 - [Tạo database và mở bằng SQL Server Management Studio](docs/SQL_SERVER.md)
 - [Đặc tả nghiệp vụ](docs/DAC_TA_HE_THONG.md)
 - [Bàn giao cho người phát triển tiếp](CONTRIBUTING.md)
