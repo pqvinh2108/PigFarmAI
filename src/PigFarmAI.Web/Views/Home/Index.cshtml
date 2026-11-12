@@ -3,21 +3,48 @@
 @{
     ViewData["Title"] = "Tổng quan trang trại";
     var canApprove = User.IsInRole(AppRoles.ChuTrai) || User.IsInRole(AppRoles.QuanLy);
-    var totalInitial = Model.ActiveBatches.Sum(b => b.SoConBanDau);
     var used = Model.TongSucChua > 0 ? Math.Clamp(100d * Model.TongSoHeoHienTai / Model.TongSucChua, 0, 100) : 0;
 }
-<div class="overview-heading"><div><div class="eyebrow">MỖI NGÀY CHĂM SÓC TỐT HƠN</div><h1>Tổng quan trang trại<span class="heading-dot">.</span></h1><p>Nắm tình hình đàn heo và tiếp tục công việc trong ngày.</p></div><a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="btn btn-farm-primary"><i class="bi bi-plus-lg"></i> Ghi chăm sóc</a></div>
+<div class="overview-heading">
+    <div>
+        <div class="eyebrow">MỖI NGÀY CHĂM SÓC TỐT HƠN</div>
+        <h1>Tổng quan trang trại<span class="heading-dot">.</span></h1>
+        <p>Nắm tình hình đàn heo, tỉ lệ sống @Model.TyLeSongTrungBinh.ToString("0.0")% và tổng cám @Model.TongCamTieuThuKg.ToString("N1") kg từ sổ chính thức.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        @if (canApprove)
+        {
+            <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" class="btn btn-farm-outline"><i class="bi bi-truck"></i> Xuất bán</a>
+        }
+        <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="btn btn-farm-primary"><i class="bi bi-plus-lg"></i> Ghi chăm sóc</a>
+    </div>
+</div>
 @if (!Model.HasRealData)
 {
     <div class="alert alert-warning" role="alert">Chưa tải được dữ liệu. Vui lòng tải lại trang hoặc liên hệ quản trị viên. Các số liệu bên dưới chưa khả dụng.</div>
 }
 else
 {
+    if (Model.Alerts.Any())
+    {
+        <div class="dashboard-alerts mb-4" aria-label="Cảnh báo vận hành hôm nay">
+            @foreach (var alert in Model.Alerts)
+            {
+                <div class="dashboard-alert-item alert-@alert.Level">
+                    <div>
+                        <strong>@alert.Title</strong>
+                        <small>@alert.Description</small>
+                    </div>
+                    <a asp-controller="@alert.Controller" asp-action="@alert.Action" class="btn btn-sm btn-light border">@alert.ActionText ↗</a>
+                </div>
+            }
+        </div>
+    }
 <div class="metric-grid">
-    <article class="metric-card metric-featured"><div class="metric-label">Đàn heo hiện tại <i class="bi bi-collection"></i></div><div class="metric-value">@Model.TongSoHeoHienTai.ToString("N0")<span>con</span></div><div class="metric-caption">Tại @Model.SoLoDangNuoi lô đang hoạt động</div><span class="metric-decoration" aria-hidden="true">◒</span></article>
+    <article class="metric-card metric-featured"><div class="metric-label">Đàn heo hiện tại <i class="bi bi-collection"></i></div><div class="metric-value">@Model.TongSoHeoHienTai.ToString("N0")<span>con</span></div><div class="metric-caption">Tỉ lệ sống TB: @Model.TyLeSongTrungBinh.ToString("0.0")% (@Model.SoLoDangNuoi lô)</div><span class="metric-decoration" aria-hidden="true">◒</span></article>
     <article class="metric-card"><div class="metric-label">Chuồng đang sử dụng <i class="bi bi-house-door"></i></div><div class="metric-value">@Model.ChuongDangDung<span>/ @Model.TongSoChuong</span></div><div class="metric-caption">Sức chứa @Model.TongSucChua.ToString("N0") con</div></article>
-    <article class="metric-card"><div class="metric-label">Lô đang hoạt động <i class="bi bi-layers"></i></div><div class="metric-value">@Model.SoLoDangNuoi<span>lô</span></div><a asp-controller="LoNuoi" asp-action="Index" class="metric-link">Quản lý lô nuôi <span>↗</span></a></article>
-    <article class="metric-card"><div class="metric-label">Phiếu chờ xác nhận <i class="bi bi-hourglass-split"></i></div><div class="metric-value">@Model.PhieuChoDuyet<span>phiếu</span></div><a asp-controller="PhieuNghiepVu" asp-action="@(canApprove ? "PendingApproval" : "Index")" class="metric-link">@(canApprove ? "Kiểm tra & phê duyệt" : "Xem phiếu nghiệp vụ") <span>↗</span></a></article>
+    <article class="metric-card"><div class="metric-label">Nhật ký hôm nay <i class="bi bi-calendar2-check"></i></div><div class="metric-value">@Model.LoChuaChotHomNay<span>lô chưa chốt</span></div><a asp-controller="NhatKyNgay" asp-action="Index" class="metric-link">Kiểm tra & chốt ngày <span>↗</span></a></article>
+    <article class="metric-card"><div class="metric-label">Phiếu chờ xác nhận <i class="bi bi-hourglass-split"></i></div><div class="metric-value">@Model.PhieuChoDuyet<span>phiếu</span></div><a asp-controller="PhieuNghiepVu" asp-action="@(canApprove ? "PendingApproval" : "Index")" class="metric-link">@(Model.DonXuatBanChoDuyet > 0 ? $"Có {Model.DonXuatBanChoDuyet} phiếu xuất bán" : (canApprove ? "Kiểm tra & phê duyệt" : "Xem phiếu nghiệp vụ")) <span>↗</span></a></article>
 </div>
 <div class="overview-grid">
     <section class="surface-panel"><div class="panel-title"><div><span class="eyebrow">TÌNH HÌNH CHĂN NUÔI</span><h2>Quy mô đàn theo lô</h2></div><span class="subtle-chip"><span class="status-dot"></span> Số liệu từ sổ</span></div>
@@ -28,20 +55,20 @@ else
             @foreach (var batch in Model.ActiveBatches)
             {
                 var percent = batch.SucChuaChuong > 0 ? Math.Clamp(100d * batch.SoConHienTai / batch.SucChuaChuong, 0, 100) : 0;
-                <div class="stock-bar-row" role="listitem"><a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@batch.LoId">@batch.MaLo<small>@batch.MaChuong</small></a><div class="stock-track"><span style="width:@(percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></span></div><strong>@batch.SoConHienTai <small>con</small></strong></div>
+                <div class="stock-bar-row" role="listitem"><a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@batch.LoId">@batch.MaLo<small>@batch.MaChuong · @batch.SoNgayNuoi ngày</small></a><div class="stock-track"><span style="width:@(percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></span></div><strong>@batch.SoConHienTai <small>con</small></strong></div>
             }
             </div>
             <div class="chart-footnote"><span class="legend-square"></span> Số đàn hiện tại <span class="ms-3 legend-square muted"></span> Sức chứa chuồng</div>
         }
     </section>
-    <section class="surface-panel workflow-panel"><span class="eyebrow">CÔNG VIỆC HÔM NAY</span><h2>Tiếp tục vận hành</h2><p class="text-muted small">Đi theo từng bước để hoàn tất hồ sơ trong ngày.</p><a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="workflow-link"><span>01</span><div><strong>Ghi nhận chăm sóc</strong><small>Cám cấp, heo chết và sức khỏe</small></div><i class="bi bi-arrow-up-right"></i></a><a asp-controller="NhatKyNgay" asp-action="Index" class="workflow-link"><span>02</span><div><strong>Kiểm tra nhật ký ngày</strong><small>Rà soát nội dung và trạng thái chốt</small></div><i class="bi bi-arrow-up-right"></i></a><a asp-controller="SoPhatSinh" asp-action="Index" class="workflow-link"><span>03</span><div><strong>Đối chiếu số đàn</strong><small>Xem các biến động đã ghi sổ</small></div><i class="bi bi-arrow-up-right"></i></a><div class="capacity-note"><strong>@used.ToString("0")% sức chứa đang sử dụng</strong><div class="stock-track"><span style="width:@(used.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></span></div><small>Tính trong phạm vi dữ liệu bạn được phép xem.</small></div></section>
+    <section class="surface-panel workflow-panel"><span class="eyebrow">CÔNG VIỆC HÔM NAY</span><h2>Tiếp tục vận hành</h2><p class="text-muted small">Đi theo từng bước để hoàn tất hồ sơ trong ngày.</p><a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="workflow-link"><span>01</span><div><strong>Ghi nhận chăm sóc</strong><small>Cám cấp, heo chết và sức khỏe</small></div><i class="bi bi-arrow-up-right"></i></a><a asp-controller="NhatKyNgay" asp-action="Index" class="workflow-link"><span>02</span><div><strong>Kiểm tra nhật ký ngày</strong><small>Rà soát nội dung và trạng thái chốt</small></div><i class="bi bi-arrow-up-right"></i></a><a asp-controller="BaoCao" asp-action="Index" class="workflow-link"><span>03</span><div><strong>Báo cáo & đối chiếu sổ</strong><small>Tồn đàn, tỉ lệ sống, xuất bán và Excel</small></div><i class="bi bi-arrow-up-right"></i></a><div class="capacity-note"><strong>@used.ToString("0")% sức chứa đang sử dụng</strong><div class="stock-track"><span style="width:@(used.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></span></div><small>Tính trong phạm vi dữ liệu bạn được phép xem.</small></div></section>
 </div>
-<section class="surface-panel mt-4"><div class="panel-title"><div><span class="eyebrow">THEO DÕI ĐÀN</span><h2>Các lô đang hoạt động <span class="count-chip">@Model.ActiveBatches.Count</span></h2></div><a asp-controller="LoNuoi" asp-action="Index" class="text-link">Tất cả lô nuôi ↗</a></div><div class="table-responsive"><table class="table-farm" id="dashboardBatches"><thead><tr><th>Lô nuôi / Chuồng</th><th>Ngày tạo hồ sơ</th><th>Số đàn hiện tại</th><th>Nhân sự phụ trách</th><th>Trạng thái</th><th></th></tr></thead><tbody>
-@foreach (var b in Model.ActiveBatches) { <tr><td><a class="table-code" asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId">@b.MaLo</a><small class="d-block text-muted">@b.TenChuong</small></td><td>@b.NgayBatDau.ToString("dd/MM/yyyy")</td><td><strong>@b.SoConHienTai.ToString("N0")</strong> <span class="text-muted">con</span></td><td>@b.QuanLyPhuTrach</td><td><span class="badge-status @(b.SoConBanDau > 0 ? "active" : "pending")">@b.TrangThai</span></td><td><a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId" class="btn btn-sm btn-light" aria-label="Chi tiết lô @b.MaLo">Chi tiết ↗</a></td></tr> }
-@if (!Model.ActiveBatches.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Chưa có lô hoạt động trong phạm vi phụ trách.</td></tr> }
+<section class="surface-panel mt-4"><div class="panel-title"><div><span class="eyebrow">THEO DÕI ĐÀN</span><h2>Các lô đang hoạt động <span class="count-chip">@Model.ActiveBatches.Count</span></h2></div><a asp-controller="LoNuoi" asp-action="Index" class="text-link">Tất cả lô nuôi ↗</a></div><div class="table-responsive"><table class="table-farm" id="dashboardBatches"><thead><tr><th>Lô nuôi / Chuồng</th><th>Tuổi lô</th><th>Số đàn hiện tại</th><th>Nhật ký hôm nay</th><th>Nhân sự phụ trách</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+@foreach (var b in Model.ActiveBatches) { <tr><td><a class="table-code" asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId">@b.MaLo</a><small class="d-block text-muted">@b.TenChuong</small></td><td>@b.SoNgayNuoi ngày<small class="d-block text-muted">@b.NgayBatDau.ToString("dd/MM/yyyy")</small></td><td><strong>@b.SoConHienTai.ToString("N0")</strong> <span class="text-muted">con</span>@if (b.SoConBanDau > 0) { <small class="d-block text-muted">Tỉ lệ sống @b.TyLeSong.ToString("0.0")%</small> }</td><td>@if (b.SoConBanDau == 0) { <span class="text-muted small">Chưa mở đàn</span> } else if (b.DaChotHomNay) { <span class="badge-status active">Đã chốt</span> } else { <span class="badge-status pending">Chưa chốt</span> }</td><td>@b.QuanLyPhuTrach</td><td><span class="badge-status @(b.SoConBanDau > 0 ? "active" : "pending")">@b.TrangThai</span></td><td><a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId" class="btn btn-sm btn-light" aria-label="Chi tiết lô @b.MaLo">Chi tiết ↗</a></td></tr> }
+@if (!Model.ActiveBatches.Any()) { <tr><td colspan="7" class="text-center text-muted py-4">Chưa có lô hoạt động trong phạm vi phụ trách.</td></tr> }
 </tbody></table></div></section>
 <section class="surface-panel mt-4"><div class="panel-title"><div><span class="eyebrow">NHẬT KÝ HỆ THỐNG</span><h2>Hoạt động gần đây</h2></div><span class="text-muted small">Các phiếu trong phạm vi phụ trách</span></div><div class="activity-feed">
-@foreach (var log in Model.RecentActivities) { <article class="activity-entry"><span class="activity-symbol"><i class="bi bi-journal-check"></i></span><div><strong>@log.MoTa</strong><small>@log.NguoiThucHien</small></div><time>@log.ThoiGian.ToString("HH:mm · dd/MM")</time></article> }
+@foreach (var log in Model.RecentActivities) { <article class="activity-entry"><span class="activity-symbol activity-@log.BadgeColor"><i class="bi @log.Icon"></i></span><div><strong>@log.MoTa</strong><small>@log.NguoiThucHien</small></div><time>@log.ThoiGian.ToString("HH:mm · dd/MM")</time></article> }
 @if (!Model.RecentActivities.Any()) { <p class="text-muted p-3 mb-0">Chưa có hoạt động được ghi nhận.</p> }
 </div></section>
 }

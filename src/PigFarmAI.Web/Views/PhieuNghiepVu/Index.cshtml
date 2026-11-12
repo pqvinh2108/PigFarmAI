@@ -6,6 +6,7 @@
     bool isChuTrai = ViewBag.IsChuTrai == true;
     bool isQuanLy = ViewBag.IsQuanLy == true;
     bool isNhanVien = ViewBag.IsNhanVien == true;
+    string? currentUserId = ViewBag.CurrentUserId as string;
     long? currentLoId = ViewBag.LoId;
     string currentLoai = ViewBag.LoaiPhieu as string ?? "";
     string currentTrangThai = ViewBag.TrangThai as string ?? "";
@@ -25,6 +26,9 @@
             {
                 <a asp-action="CreateMoLo" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">
                     <i class="bi bi-door-open text-success"></i> Mở Đàn Mới
+                </a>
+                <a asp-action="CreateXuatBan" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">
+                    <i class="bi bi-truck text-primary"></i> Xuất Bán Heo
                 </a>
             }
             <a asp-action="CreateChamSoc" asp-route-loId="@currentLoId" class="btn btn-farm-primary shadow-sm">
@@ -51,6 +55,7 @@
                     <option value="">-- Tất cả loại --</option>
                     <option value="MO_LO" selected="@(currentLoai == "MO_LO")">Mở đàn (MO_LO)</option>
                     <option value="CHAM_SOC" selected="@(currentLoai == "CHAM_SOC")">Chăm sóc (CHAM_SOC)</option>
+                    <option value="XUAT_BAN" selected="@(currentLoai == "XUAT_BAN")">Xuất bán (XUAT_BAN)</option>
                 </select>
             </div>
 
@@ -131,6 +136,12 @@
                                         <i class="bi bi-journal-check me-1"></i> Chăm sóc
                                     </span>
                                 }
+                                else if (item.LoaiPhieu == "XUAT_BAN")
+                                {
+                                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
+                                        <i class="bi bi-truck me-1"></i> Xuất bán
+                                    </span>
+                                }
                                 else
                                 {
                                     <span class="badge bg-secondary">@item.LoaiPhieu</span>
@@ -185,9 +196,17 @@
                                 }
                             </td>
                             <td class="text-end">
-                                <a asp-action="Details" asp-route-id="@item.PhieuId" class="btn btn-sm btn-light border" title="Xem chi tiết & phê duyệt">
-                                    <i class="bi bi-eye"></i> Chi tiết
-                                </a>
+                                <div class="d-inline-flex gap-1">
+                                    @if ((item.TrangThai == "TRA_LAI" || item.TrangThai == "NHAP") && !string.IsNullOrEmpty(currentUserId) && item.NguoiLapId == currentUserId)
+                                    {
+                                        <a asp-action="Edit" asp-route-id="@item.PhieuId" class="btn btn-sm btn-outline-primary" title="Chỉnh sửa phiếu">
+                                            <i class="bi bi-pencil-square"></i> Sửa
+                                        </a>
+                                    }
+                                    <a asp-action="Details" asp-route-id="@item.PhieuId" class="btn btn-sm btn-light border" title="Xem chi tiết & phê duyệt">
+                                        <i class="bi bi-eye"></i> Chi tiết
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                     }

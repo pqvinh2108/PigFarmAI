@@ -16,8 +16,7 @@ public class PlaceholderController : Controller
     // 8. Xuất bán
     public IActionResult XuatBan()
     {
-        ViewData["Title"] = "Quản lý xuất bán heo thương phẩm";
-        return View();
+        return RedirectToAction("Index", "PhieuNghiepVu", new { loaiPhieu = "XUAT_BAN" });
     }
 
     // 9. Điều chỉnh dữ liệu
@@ -37,8 +36,7 @@ public class PlaceholderController : Controller
     // 11. Báo cáo – thống kê
     public IActionResult BaoCao()
     {
-        ViewData["Title"] = "Báo cáo – Thống kê trang trại";
-        return View();
+        return RedirectToAction("Index", "BaoCao");
     }
 
     // 12. Nhập Excel

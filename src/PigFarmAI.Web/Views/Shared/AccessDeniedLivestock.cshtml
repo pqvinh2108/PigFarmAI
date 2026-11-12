@@ -2,27 +2,32 @@
     ViewData["Title"] = "Từ chối truy cập dữ liệu chăn nuôi";
 }
 
-<div class="container py-5">
+<div class="page-container py-4">
     <div class="row justify-content-center">
-        <div class="col-md-7">
-            <div class="card border-warning shadow-sm">
-                <div class="card-header bg-warning text-dark d-flex align-items-center">
-                    <h5 class="mb-0">Hạn chế quyền truy cập dữ liệu chăn nuôi</h5>
+        <div class="col-md-8 col-lg-7">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-shield-exclamation text-warning"></i>
+                        <span>Hạn chế quyền truy cập dữ liệu chăn nuôi</span>
+                    </h5>
+                    <span class="badge-status pending">Phân tách quyền ADMIN</span>
                 </div>
-                <div class="card-body p-4">
-                    <div class="alert alert-warning">
+                <div class="card-body-modern">
+                    <div class="alert alert-warning small mb-3">
                         <strong>Quy tắc nghiệp vụ:</strong> Tài khoản quản trị viên hệ thống (<code>ADMIN</code>) không mặc định có quyền xem hoặc thao tác trên dữ liệu chăn nuôi (chuồng, lô, nhật ký, phân công).
                     </div>
-                    <p class="text-muted">
+                    <p class="text-muted small mb-4">
                         Theo quy định phân định trách nhiệm của đồ án, dữ liệu chăn nuôi chỉ dành cho Chủ trang trại (<code>CHUTRAI</code>), Quản lý (<code>QUANLY</code>) và Nhân viên chăm sóc (<code>NHANVIEN</code>).
                     </p>
-                    <div class="mt-4">
-                        <a href="/Admin/Users" class="btn btn-primary">Đi đến Quản lý Người dùng & Vai trò</a>
-                        <a href="/" class="btn btn-outline-secondary ms-2">Về trang chủ</a>
+                    <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+                        <a href="/Admin/Users" class="btn btn-farm-primary">
+                            <i class="bi bi-person-gear me-1"></i>Đi đến Quản lý Người dùng & Vai trò
+                        </a>
+                        <a href="/" class="btn btn-farm-secondary">Về trang chủ</a>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
-

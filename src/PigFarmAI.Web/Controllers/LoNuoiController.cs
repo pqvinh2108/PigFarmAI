@@ -18,15 +18,18 @@ public class LoNuoiController : Controller
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ILivestockAuthorizationService _authService;
+    private readonly ISoPhatSinhService _soPhatSinhService;
 
     public LoNuoiController(
         ApplicationDbContext context, 
         UserManager<ApplicationUser> userManager,
-        ILivestockAuthorizationService authService)
+        ILivestockAuthorizationService authService,
+        ISoPhatSinhService soPhatSinhService)
     {
         _context = context;
         _userManager = userManager;
         _authService = authService;
+        _soPhatSinhService = soPhatSinhService;
     }
 
     // GET: LoNuoi
@@ -89,7 +92,24 @@ public class LoNuoiController : Controller
         if (loNuoi == null) return NotFound();
 
         var isChuTrai = await _authService.CanManageBarnsAndBatchesAsync(User);
+        var isQuanLy = User.IsInRole(AppRoles.QuanLy);
         ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.IsQuanLy = isQuanLy;
+
+        var chiTiets = await _context.ChiTietGhiNhans
+            .Where(c => c.PhieuNghiepVu!.LoId == loNuoi.LoId && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+            .ToListAsync();
+
+        ViewBag.SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(loNuoi.LoId);
+        ViewBag.TongMoDan = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Sum(c => c.SoCon ?? 0);
+        ViewBag.TongChet = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet).Sum(c => c.SoCon ?? 0);
+        ViewBag.TongXuatBan = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(c => c.SoCon ?? 0);
+        ViewBag.TongCamKg = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam).Sum(c => c.SoKg ?? 0m);
+        ViewBag.PhieuChuaHoanTatCount = await _context.PhieuNghiepVus.CountAsync(p =>
+            p.LoId == loNuoi.LoId &&
+            (p.TrangThai == TrangThaiPhieuConstants.Nhap || p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan || p.TrangThai == TrangThaiPhieuConstants.TraLai));
+        ViewBag.HasOtherActiveBatchInBarn = await _context.LoNuois.AnyAsync(l =>
+            l.LoId != loNuoi.LoId && l.ChuongId == loNuoi.ChuongId && l.DangHoatDong);
 
         return View(loNuoi);
     }
@@ -275,5 +295,137 @@ public class LoNuoiController : Controller
 
         ViewBag.ChuongList = new SelectList(chuongs, "ChuongId", "TenHienThi", model.ChuongId);
         return View(model);
+    }
+
+    // POST: LoNuoi/CloseBatch/5 (Kết thúc lô nuôi có kiểm soát)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CloseBatch(long id, string? lyDo)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        using var transaction = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            await _context.Database.ExecuteSqlRawAsync(
+                "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", id);
+
+            var loNuoi = await _context.LoNuois.Include(l => l.PhanCongs).FirstOrDefaultAsync(l => l.LoId == id);
+            if (loNuoi == null) return NotFound();
+
+            if (!loNuoi.DangHoatDong)
+            {
+                TempData["ErrorMessage"] = $"Lô {loNuoi.MaLo} đã kết thúc trước đó.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var unfinishedCount = await _context.PhieuNghiepVus.CountAsync(p =>
+                p.LoId == id &&
+                (p.TrangThai == TrangThaiPhieuConstants.Nhap || p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan || p.TrangThai == TrangThaiPhieuConstants.TraLai));
+            if (unfinishedCount > 0)
+            {
+                TempData["ErrorMessage"] = $"Không thể kết thúc lô {loNuoi.MaLo} vì còn {unfinishedCount} phiếu chưa hoàn tất (Nháp / Chờ xác nhận / Trả lại).";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var currentStock = await _soPhatSinhService.GetCurrentStockAsync(id);
+            if (currentStock > 0)
+            {
+                TempData["ErrorMessage"] = $"Không thể kết thúc lô {loNuoi.MaLo} khi Sổ phát sinh vẫn còn {currentStock} con. Vui lòng lập phiếu Xuất bán hết đàn trước khi đóng lô.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var now = DateTime.Now;
+            loNuoi.DangHoatDong = false;
+            if (!string.IsNullOrWhiteSpace(lyDo))
+            {
+                loNuoi.GhiChu = string.IsNullOrWhiteSpace(loNuoi.GhiChu)
+                    ? $"[Kết thúc {now:dd/MM/yyyy}: {lyDo.Trim()}]"
+                    : $"{loNuoi.GhiChu} | [Kết thúc {now:dd/MM/yyyy}: {lyDo.Trim()}]";
+            }
+
+            foreach (var pc in loNuoi.PhanCongs.Where(p => p.DenLuc == null || p.DenLuc > now))
+            {
+                pc.DenLuc = now;
+            }
+
+            await _soPhatSinhService.AddAuditLogAsync(user.Id, null, LichSuHanhDongConstants.CapNhat,
+                $"Kết thúc lô nuôi {loNuoi.MaLo} và đóng phân công đang hiệu lực. Lý do: {(string.IsNullOrWhiteSpace(lyDo) ? "Hoàn tất lứa nuôi" : lyDo.Trim())}");
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            TempData["SuccessMessage"] = $"Đã kết thúc lô {loNuoi.MaLo} thành công. Chuồng hiện đã sẵn sàng cho lứa nuôi mới.";
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+            TempData["ErrorMessage"] = "Lỗi khi kết thúc lô nuôi: " + ex.Message;
+        }
+
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    // POST: LoNuoi/ReopenBatch/5 (Mở lại lô đã kết thúc nếu chuồng đang trống)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReopenBatch(long id, string? lyDo)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var loCheck = await _context.LoNuois.AsNoTracking().FirstOrDefaultAsync(l => l.LoId == id);
+        if (loCheck == null) return NotFound();
+
+        using var transaction = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            await _context.Database.ExecuteSqlRawAsync(
+                "SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {0}", loCheck.ChuongId);
+
+            var loNuoi = await _context.LoNuois.Include(l => l.Chuong).FirstOrDefaultAsync(l => l.LoId == id);
+            if (loNuoi == null) return NotFound();
+
+            if (loNuoi.DangHoatDong)
+            {
+                TempData["ErrorMessage"] = $"Lô {loNuoi.MaLo} hiện đang hoạt động.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            if (loNuoi.Chuong == null || !loNuoi.Chuong.DangHoatDong)
+            {
+                TempData["ErrorMessage"] = "Không thể mở lại lô vì chuồng đang ngưng hoạt động.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            if (await _context.LoNuois.AnyAsync(l => l.LoId != id && l.ChuongId == loNuoi.ChuongId && l.DangHoatDong))
+            {
+                TempData["ErrorMessage"] = "Không thể mở lại lô vì chuồng này đang có một lô khác hoạt động.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            loNuoi.DangHoatDong = true;
+            await _soPhatSinhService.AddAuditLogAsync(user.Id, null, LichSuHanhDongConstants.CapNhat,
+                $"Mở lại lô nuôi {loNuoi.MaLo}. Lý do: {(string.IsNullOrWhiteSpace(lyDo) ? "Cần bổ sung nghiệp vụ" : lyDo.Trim())}");
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            TempData["SuccessMessage"] = $"Đã mở lại trạng thái hoạt động cho lô {loNuoi.MaLo}.";
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+            TempData["ErrorMessage"] = "Lỗi khi mở lại lô nuôi: " + ex.Message;
+        }
+
+        return RedirectToAction(nameof(Details), new { id });
     }
 }

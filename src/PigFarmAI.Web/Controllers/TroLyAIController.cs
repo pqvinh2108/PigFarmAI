@@ -7,12 +7,13 @@ using PigFarmAI.Web.Services;
 
 namespace PigFarmAI.Web.Controllers;
 
-[Authorize(Roles = AppRoles.Admin + "," + AppRoles.ChuTrai + "," + AppRoles.QuanLy + "," + AppRoles.NhanVien)]
-public class TroLyAIController(IOpenAiChatService chat) : Controller
+[Authorize(Roles = AppRoles.ChuTrai + "," + AppRoles.QuanLy + "," + AppRoles.NhanVien)]
+public class TroLyAIController(IOpenAiChatService chat, ILivestockAuthorizationService authService) : Controller
 {
     [HttpGet]
-    public IActionResult Index()
+    public async Task<IActionResult> Index()
     {
+        if (await authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         ViewBag.IsConfigured = chat.IsConfigured;
         return View();
     }
@@ -23,6 +24,7 @@ public class TroLyAIController(IOpenAiChatService chat) : Controller
     [RequestSizeLimit(24576)]
     public async Task<IActionResult> Ask([FromBody] AiQuestion? question, CancellationToken cancellationToken)
     {
+        if (await authService.IsAdminRestrictedAsync(User)) return Forbid();
         if (question == null || !ModelState.IsValid || string.IsNullOrWhiteSpace(question.Message))
             return BadRequest(new { error = "Vui lòng nhập câu hỏi từ 1 đến 2000 ký tự." });
         var history = question.History ?? [];

@@ -1,0 +1,36 @@
+@model (string AccountName, string AccountEmail, string RoleLabel, string ActivePage)
+@{
+    var monogram = string.IsNullOrWhiteSpace(Model.AccountName) ? "P" : Model.AccountName[..1].ToUpperInvariant();
+}
+
+<div class="card-modern mb-4">
+    <div class="card-body-modern">
+        <div class="d-flex align-items-start gap-3 pb-3 mb-3 border-bottom">
+            <div class="account-avatar-lg">@monogram</div>
+            <div class="account-summary-meta">
+                <h6 class="fw-bold mb-1 text-dark text-break">@Model.AccountName</h6>
+                <div class="small text-muted text-break mb-2">@Model.AccountEmail</div>
+                <span class="badge-status active">
+                    <span class="status-dot me-1"></span>@Model.RoleLabel
+                </span>
+            </div>
+        </div>
+
+        <nav class="manage-nav" aria-label="Điều hướng tài khoản">
+            <a class="manage-nav-link @(Model.ActivePage == "Index" ? "active" : "")"
+               asp-area="Identity" asp-page="/Account/Manage/Index"
+               aria-current="@(Model.ActivePage == "Index" ? "page" : null)">
+                <i class="bi bi-person-vcard"></i>
+                <span>Thông tin cá nhân</span>
+                <i class="bi bi-chevron-right ms-auto"></i>
+            </a>
+            <a class="manage-nav-link @(Model.ActivePage == "ChangePassword" ? "active" : "")"
+               asp-area="Identity" asp-page="/Account/Manage/ChangePassword"
+               aria-current="@(Model.ActivePage == "ChangePassword" ? "page" : null)">
+                <i class="bi bi-key-fill"></i>
+                <span>Đổi mật khẩu</span>
+                <i class="bi bi-chevron-right ms-auto"></i>
+            </a>
+        </nav>
+    </div>
+</div>

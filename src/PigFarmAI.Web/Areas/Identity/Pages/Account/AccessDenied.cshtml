@@ -1,0 +1,30 @@
+@page
+@{
+    Layout = "/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Không có quyền truy cập";
+}
+
+<div class="page-container py-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-shield-lock text-danger"></i>
+                        <span>Không có quyền truy cập</span>
+                    </h5>
+                    <span class="badge-status rejected">403 · Hạn chế quyền</span>
+                </div>
+                <div class="card-body-modern">
+                    <p class="text-muted small mb-4">
+                        Tài khoản của bạn hiện không có quyền thực hiện thao tác hoặc truy cập trang này. Vui lòng liên hệ Chủ trang trại hoặc Quản trị viên nếu bạn cần được cấp quyền.
+                    </p>
+                    <a asp-controller="Home" asp-action="Index" class="btn btn-farm-primary">
+                        <i class="bi bi-arrow-left me-1"></i> Về trang chủ
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+

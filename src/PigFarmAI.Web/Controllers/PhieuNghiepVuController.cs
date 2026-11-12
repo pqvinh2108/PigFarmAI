@@ -90,6 +90,7 @@ public class PhieuNghiepVuController : Controller
                 LoaiPhieu = p.LoaiPhieu,
                 TrangThai = p.TrangThai,
                 TaoLuc = p.TaoLuc,
+                NguoiLapId = p.NguoiLapId,
                 NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : p.NguoiLap.UserName ?? "") : "",
                 NguoiXacNhan = p.NguoiXacNhan != null ? (!string.IsNullOrEmpty(p.NguoiXacNhan.HoTen) ? p.NguoiXacNhan.HoTen : p.NguoiXacNhan.UserName ?? "") : "",
                 XacNhanLuc = p.XacNhanLuc,
@@ -101,6 +102,7 @@ public class PhieuNghiepVuController : Controller
         ViewBag.IsChuTrai = isChuTrai;
         ViewBag.IsQuanLy = isQuanLy;
         ViewBag.IsNhanVien = isNhanVien;
+        ViewBag.CurrentUserId = user.Id;
         ViewBag.LoId = loId;
         ViewBag.LoaiPhieu = loaiPhieu;
         ViewBag.TrangThai = trangThai;
@@ -165,6 +167,7 @@ public class PhieuNghiepVuController : Controller
             LoaiPhieu = phieu.LoaiPhieu,
             TrangThai = phieu.TrangThai,
             TaoLuc = phieu.TaoLuc,
+            NguoiLapId = phieu.NguoiLapId,
             NguoiLap = phieu.NguoiLap != null ? (!string.IsNullOrEmpty(phieu.NguoiLap.HoTen) ? phieu.NguoiLap.HoTen : phieu.NguoiLap.UserName ?? "") : "",
             NguoiXacNhan = phieu.NguoiXacNhan != null ? (!string.IsNullOrEmpty(phieu.NguoiXacNhan.HoTen) ? phieu.NguoiXacNhan.HoTen : phieu.NguoiXacNhan.UserName ?? "") : "",
             XacNhanLuc = phieu.XacNhanLuc,
@@ -738,6 +741,14 @@ public class PhieuNghiepVuController : Controller
                 return RedirectToAction(nameof(Details), new { id });
             }
         }
+        else if (phieu.LoaiPhieu == LoaiPhieuConstants.XuatBan)
+        {
+            if (!isChuTrai)
+            {
+                TempData["ErrorMessage"] = "Chỉ Chủ trang trại mới có thẩm quyền phê duyệt phiếu Xuất bán.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+        }
         else if (phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc)
         {
             if (!isChuTrai && !isQuanLy)
@@ -837,7 +848,7 @@ public class PhieuNghiepVuController : Controller
         if (phieu == null) return NotFound();
         if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
 
-        if (phieu.LoaiPhieu == LoaiPhieuConstants.MoLo && !isChuTrai) return Forbid();
+        if ((phieu.LoaiPhieu == LoaiPhieuConstants.MoLo || phieu.LoaiPhieu == LoaiPhieuConstants.XuatBan) && !isChuTrai) return Forbid();
 
         if (phieu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
         {
@@ -953,6 +964,672 @@ public class PhieuNghiepVuController : Controller
 
         TempData["SuccessMessage"] = $"Đã gửi phiếu {phieu.MaPhieu} đến cấp quản lý chờ phê duyệt.";
         return RedirectToAction(nameof(Details), new { id });
+    }
+
+    // GET: PhieuNghiepVu/CreateXuatBan
+    public async Task<IActionResult> CreateXuatBan(long? loId)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+        if (!isChuTrai && !isQuanLy) return Forbid();
+
+        ViewBag.LoList = await BuildOpenedBatchSelectListAsync(isChuTrai, loId);
+        ViewBag.IsChuTrai = isChuTrai;
+
+        var model = new XuatBanCreateViewModel
+        {
+            LoId = loId ?? 0,
+            MaPhieu = $"XB-{DateTime.Now:yyyyMMddHHmmss}",
+            PhatSinhLuc = DateTime.Now,
+            RequestKey = Guid.NewGuid()
+        };
+
+        if (loId.HasValue)
+        {
+            var lo = await _context.LoNuois.Include(l => l.Chuong).FirstOrDefaultAsync(l => l.LoId == loId.Value);
+            if (lo != null)
+            {
+                model.MaLo = lo.MaLo;
+                model.TenChuong = lo.Chuong?.TenChuong;
+                model.SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(lo.LoId);
+            }
+        }
+
+        return View(model);
+    }
+
+    // POST: PhieuNghiepVu/CreateXuatBan
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateXuatBan(XuatBanCreateViewModel model)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+        if (!isChuTrai && !isQuanLy) return Forbid();
+
+        if (await _context.PhieuNghiepVus.AnyAsync(p => p.RequestKey == model.RequestKey))
+        {
+            TempData["ErrorMessage"] = "Yêu cầu này đã được gửi trước đó (trùng RequestKey).";
+            return RedirectToAction(nameof(Index), new { loId = model.LoId });
+        }
+
+        var lo = await _context.LoNuois.Include(l => l.Chuong).FirstOrDefaultAsync(l => l.LoId == model.LoId);
+        if (lo == null)
+        {
+            ModelState.AddModelError("LoId", "Lô nuôi không tồn tại.");
+        }
+        else
+        {
+            if (!await _authService.CanAccessLoAsync(User, lo.LoId)) return Forbid();
+
+            var isOpened = await _context.PhieuNghiepVus.AnyAsync(p =>
+                p.LoId == lo.LoId && p.LoaiPhieu == LoaiPhieuConstants.MoLo && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc);
+            if (!lo.DangHoatDong || !isOpened)
+                ModelState.AddModelError("LoId", "Chỉ được xuất bán cho lô đang hoạt động và đã mở đàn chính thức.");
+
+            if (model.PhatSinhLuc > DateTime.Now)
+                ModelState.AddModelError("PhatSinhLuc", "Thời điểm xuất bán không được ở tương lai.");
+
+            if (await _context.NhatKyNgays.AnyAsync(n => n.LoId == lo.LoId && n.Ngay == model.PhatSinhLuc.Date && n.ChotLuc != null))
+                ModelState.AddModelError("PhatSinhLuc", "Ngày này đã chốt. Cần bỏ chốt trước khi lập phiếu xuất bán.");
+
+            model.SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(lo.LoId);
+            if (model.SoLuongXuat <= 0)
+            {
+                ModelState.AddModelError("SoLuongXuat", "Số lượng heo xuất bán phải lớn hơn 0.");
+            }
+            else
+            {
+                var (validTimeline, timelineErr) = await _soPhatSinhService.ValidateStockTimelineAsync(lo.LoId, model.PhatSinhLuc, -model.SoLuongXuat);
+                if (!validTimeline)
+                    ModelState.AddModelError("SoLuongXuat", timelineErr ?? $"Số lượng xuất ({model.SoLuongXuat} con) vượt quá tồn đàn hợp lệ tại thời điểm xuất (hiện có {model.SoDanHienTai} con).");
+            }
+        }
+
+        var maPhieuNormalized = model.MaPhieu.Trim().ToUpper();
+        if (await _context.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == maPhieuNormalized))
+            ModelState.AddModelError("MaPhieu", "Mã phiếu đã tồn tại trong hệ thống.");
+
+        if (ModelState.IsValid && lo != null)
+        {
+            bool directConfirm = isChuTrai && model.XacNhanNgay;
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                await _context.Database.ExecuteSqlRawAsync(
+                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+
+                var buyerText = string.IsNullOrWhiteSpace(model.ThuongLai) ? "Không ghi rõ đơn vị mua" : model.ThuongLai.Trim();
+                var noteCombined = string.IsNullOrWhiteSpace(model.GhiChu)
+                    ? $"Thương lái: {buyerText}"
+                    : $"Thương lái: {buyerText} | {model.GhiChu.Trim()}";
+
+                var phieu = new PhieuNghiepVu
+                {
+                    MaPhieu = maPhieuNormalized,
+                    LoId = lo.LoId,
+                    NguoiLapId = user.Id,
+                    LoaiPhieu = LoaiPhieuConstants.XuatBan,
+                    TaoLuc = DateTime.Now,
+                    TrangThai = directConfirm ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan,
+                    GhiChu = noteCombined,
+                    RequestKey = model.RequestKey
+                };
+
+                if (directConfirm)
+                {
+                    phieu.NguoiXacNhanId = user.Id;
+                    phieu.XacNhanLuc = DateTime.Now;
+                }
+
+                phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
+                {
+                    STT = 1,
+                    LoaiGhiNhan = LoaiGhiNhanConstants.XuatDan,
+                    PhatSinhLuc = model.PhatSinhLuc,
+                    SoCon = model.SoLuongXuat,
+                    SoKg = model.TongKhoiLuongKg,
+                    NoiDung = $"Xuất bán {model.SoLuongXuat} con ({model.TongKhoiLuongKg:N1} kg). {noteCombined}"
+                });
+
+                _context.PhieuNghiepVus.Add(phieu);
+                await _context.SaveChangesAsync();
+
+                await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
+                    directConfirm ? LichSuHanhDongConstants.PheDuyet : LichSuHanhDongConstants.TaoMoi,
+                    directConfirm
+                        ? $"Chủ trại lập và xác nhận chính thức phiếu xuất bán {phieu.MaPhieu} ({model.SoLuongXuat} con, {model.TongKhoiLuongKg:N1} kg)."
+                        : $"Tạo phiếu xuất bán {phieu.MaPhieu} ({model.SoLuongXuat} con, {model.TongKhoiLuongKg:N1} kg), chờ Chủ trại xác nhận.");
+
+                if (directConfirm)
+                {
+                    var (postOk, postErr) = await _soPhatSinhService.PostApprovedPhieuAsync(phieu.PhieuId, user.Id);
+                    if (!postOk) throw new Exception(postErr ?? "Lỗi khi ghi Sổ phát sinh số đàn.");
+                }
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                TempData["SuccessMessage"] = directConfirm
+                    ? $"Đã xác nhận chính thức phiếu xuất bán {phieu.MaPhieu} (-{model.SoLuongXuat} con)."
+                    : $"Đã gửi phiếu xuất bán {phieu.MaPhieu} chờ Chủ trang trại phê duyệt.";
+
+                return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi trong quá trình lập phiếu xuất bán: " + ex.Message);
+            }
+        }
+
+        ViewBag.LoList = await BuildOpenedBatchSelectListAsync(isChuTrai, model.LoId);
+        ViewBag.IsChuTrai = isChuTrai;
+        return View(model);
+    }
+
+    // GET: PhieuNghiepVu/Edit/5 (Chỉnh sửa phiếu ở trạng thái Nháp hoặc Trả lại)
+    public async Task<IActionResult> Edit(long id)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var phieu = await _context.PhieuNghiepVus
+            .Include(p => p.LoNuoi).ThenInclude(l => l!.Chuong)
+            .Include(p => p.ChiTietGhiNhans)
+            .FirstOrDefaultAsync(p => p.PhieuId == id);
+
+        if (phieu == null) return NotFound();
+        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (phieu.NguoiLapId != user.Id) return Forbid();
+
+        if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
+        {
+            TempData["ErrorMessage"] = "Chỉ được chỉnh sửa phiếu ở trạng thái Nháp hoặc Trả lại.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+
+        if (phieu.LoaiPhieu == LoaiPhieuConstants.MoLo)
+        {
+            var detail = phieu.ChiTietGhiNhans.FirstOrDefault();
+            var model = new MoLoCreateViewModel
+            {
+                PhieuId = phieu.PhieuId,
+                LoId = phieu.LoId,
+                MaLo = phieu.LoNuoi?.MaLo,
+                TenChuong = phieu.LoNuoi?.Chuong?.TenChuong,
+                SucChuaChuong = phieu.LoNuoi?.Chuong?.SucChua ?? 0,
+                MaPhieu = phieu.MaPhieu,
+                SoLuongHeo = detail?.SoCon ?? 1,
+                PhatSinhLuc = detail?.PhatSinhLuc ?? DateTime.Now,
+                GhiChu = phieu.GhiChu,
+                RequestKey = phieu.RequestKey
+            };
+            ViewBag.TrangThaiHienTai = phieu.TrangThai;
+            ViewBag.IsChuTrai = isChuTrai;
+            return View("EditMoLo", model);
+        }
+
+        if (phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc)
+        {
+            var cam = phieu.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam);
+            var chet = phieu.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet);
+            var quanSat = phieu.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat);
+            var firstDetail = phieu.ChiTietGhiNhans.OrderBy(c => c.STT).FirstOrDefault();
+
+            var model = new ChamSocCreateViewModel
+            {
+                PhieuId = phieu.PhieuId,
+                LoId = phieu.LoId,
+                MaLo = phieu.LoNuoi?.MaLo,
+                TenChuong = phieu.LoNuoi?.Chuong?.TenChuong,
+                SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(phieu.LoId),
+                MaPhieu = phieu.MaPhieu,
+                PhatSinhLuc = firstDetail?.PhatSinhLuc ?? DateTime.Now,
+                SoKgCam = cam?.SoKg,
+                SoConChet = chet != null && chet.SoCon > 0 ? chet.SoCon : null,
+                NguyenNhanChet = chet != null && chet.SoCon > 0 ? ExtractMortalityReason(chet.NoiDung) : null,
+                DaKiemTraKhongChet = chet != null && (chet.SoCon ?? 0) == 0,
+                DaKiemTraKhongQuanSat = quanSat != null && quanSat.NoiDung != null && quanSat.NoiDung.StartsWith("Đã quan sát: không có biểu hiện bất thường"),
+                BieuHienQuanSat = quanSat != null && !(quanSat.NoiDung ?? "").StartsWith("Đã quan sát: không có biểu hiện bất thường") ? quanSat.NoiDung : null,
+                RequestKey = phieu.RequestKey
+            };
+            ViewBag.TrangThaiHienTai = phieu.TrangThai;
+            ViewBag.GhiChuPhieu = phieu.GhiChu;
+            ViewBag.IsChuTrai = isChuTrai;
+            ViewBag.IsQuanLy = isQuanLy;
+            return View("EditChamSoc", model);
+        }
+
+        if (phieu.LoaiPhieu == LoaiPhieuConstants.XuatBan)
+        {
+            var detail = phieu.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan);
+            var model = new XuatBanCreateViewModel
+            {
+                PhieuId = phieu.PhieuId,
+                LoId = phieu.LoId,
+                MaLo = phieu.LoNuoi?.MaLo,
+                TenChuong = phieu.LoNuoi?.Chuong?.TenChuong,
+                SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(phieu.LoId),
+                MaPhieu = phieu.MaPhieu,
+                PhatSinhLuc = detail?.PhatSinhLuc ?? DateTime.Now,
+                SoLuongXuat = detail?.SoCon ?? 1,
+                TongKhoiLuongKg = detail?.SoKg ?? 1m,
+                GhiChu = phieu.GhiChu,
+                RequestKey = phieu.RequestKey
+            };
+            ViewBag.TrangThaiHienTai = phieu.TrangThai;
+            ViewBag.IsChuTrai = isChuTrai;
+            return View("EditXuatBan", model);
+        }
+
+        TempData["ErrorMessage"] = "Loại phiếu này chưa hỗ trợ chỉnh sửa trực tiếp.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    // POST: PhieuNghiepVu/EditMoLo
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditMoLo(MoLoCreateViewModel model, string submitAction = "save")
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!model.PhieuId.HasValue) return NotFound();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var phieu = await _context.PhieuNghiepVus
+            .Include(p => p.LoNuoi).ThenInclude(l => l!.Chuong)
+            .Include(p => p.ChiTietGhiNhans)
+            .FirstOrDefaultAsync(p => p.PhieuId == model.PhieuId.Value);
+
+        if (phieu == null || phieu.LoaiPhieu != LoaiPhieuConstants.MoLo) return NotFound();
+        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (phieu.NguoiLapId != user.Id) return Forbid();
+        if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
+        {
+            TempData["ErrorMessage"] = "Phiếu không còn ở trạng thái Nháp hoặc Trả lại.";
+            return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+        }
+
+        model.LoId = phieu.LoId;
+        model.MaLo = phieu.LoNuoi?.MaLo;
+        model.TenChuong = phieu.LoNuoi?.Chuong?.TenChuong;
+        model.SucChuaChuong = phieu.LoNuoi?.Chuong?.SucChua ?? 0;
+
+        if (model.PhatSinhLuc > DateTime.Now)
+            ModelState.AddModelError("PhatSinhLuc", "Thời điểm mở đàn không được ở tương lai.");
+        if (model.SoLuongHeo <= 0)
+            ModelState.AddModelError("SoLuongHeo", "Số lượng heo mở đàn phải lớn hơn 0.");
+        else if (phieu.LoNuoi?.Chuong != null && model.SoLuongHeo > phieu.LoNuoi.Chuong.SucChua)
+            ModelState.AddModelError("SoLuongHeo", $"Số lượng nhập đàn ({model.SoLuongHeo} con) vượt quá sức chứa của chuồng ({phieu.LoNuoi.Chuong.SucChua} con).");
+
+        var maPhieuNormalized = model.MaPhieu.Trim().ToUpper();
+        if (await _context.PhieuNghiepVus.AnyAsync(p => p.PhieuId != phieu.PhieuId && p.MaPhieu == maPhieuNormalized))
+            ModelState.AddModelError("MaPhieu", "Mã phiếu đã tồn tại trong hệ thống.");
+
+        if (ModelState.IsValid)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                await _context.Database.ExecuteSqlRawAsync(
+                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+
+                bool sendNow = submitAction == "send";
+                phieu.MaPhieu = maPhieuNormalized;
+                phieu.GhiChu = model.GhiChu?.Trim();
+                phieu.SucChuaTaiMo = phieu.LoNuoi?.Chuong?.SucChua;
+                if (sendNow) phieu.TrangThai = TrangThaiPhieuConstants.ChoXacNhan;
+
+                _context.ChiTietGhiNhans.RemoveRange(phieu.ChiTietGhiNhans);
+                phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
+                {
+                    STT = 1,
+                    LoaiGhiNhan = LoaiGhiNhanConstants.MoDan,
+                    PhatSinhLuc = model.PhatSinhLuc,
+                    SoCon = model.SoLuongHeo,
+                    NoiDung = $"Mở đàn ban đầu {model.SoLuongHeo} con. {model.GhiChu?.Trim()}"
+                });
+
+                await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
+                    sendNow ? LichSuHanhDongConstants.GuiXacNhan : LichSuHanhDongConstants.CapNhat,
+                    sendNow
+                        ? $"Cập nhật phiếu mở đàn {phieu.MaPhieu} ({model.SoLuongHeo} con) và gửi chờ xác nhận."
+                        : $"Cập nhật nội dung phiếu mở đàn {phieu.MaPhieu} ({model.SoLuongHeo} con).");
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                TempData["SuccessMessage"] = sendNow
+                    ? $"Đã cập nhật và gửi lại phiếu mở đàn {phieu.MaPhieu} chờ Chủ trại xác nhận."
+                    : $"Đã lưu thay đổi cho phiếu mở đàn {phieu.MaPhieu}.";
+                return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi khi cập nhật phiếu mở đàn: " + ex.Message);
+            }
+        }
+
+        ViewBag.TrangThaiHienTai = phieu.TrangThai;
+        ViewBag.IsChuTrai = isChuTrai;
+        return View("EditMoLo", model);
+    }
+
+    // POST: PhieuNghiepVu/EditChamSoc
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditChamSoc(ChamSocCreateViewModel model, string submitAction = "save")
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!model.PhieuId.HasValue) return NotFound();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+
+        var phieu = await _context.PhieuNghiepVus
+            .Include(p => p.LoNuoi).ThenInclude(l => l!.Chuong)
+            .Include(p => p.ChiTietGhiNhans)
+            .FirstOrDefaultAsync(p => p.PhieuId == model.PhieuId.Value);
+
+        if (phieu == null || phieu.LoaiPhieu != LoaiPhieuConstants.ChamSoc) return NotFound();
+        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (phieu.NguoiLapId != user.Id) return Forbid();
+        if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
+        {
+            TempData["ErrorMessage"] = "Phiếu không còn ở trạng thái Nháp hoặc Trả lại.";
+            return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+        }
+
+        model.LoId = phieu.LoId;
+        model.MaLo = phieu.LoNuoi?.MaLo;
+        model.TenChuong = phieu.LoNuoi?.Chuong?.TenChuong;
+        model.SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(phieu.LoId);
+
+        if (model.PhatSinhLuc > DateTime.Now)
+            ModelState.AddModelError("PhatSinhLuc", "Không được ghi nhận nghiệp vụ trong tương lai.");
+
+        if (await _context.NhatKyNgays.AnyAsync(n => n.LoId == phieu.LoId && n.Ngay == model.PhatSinhLuc.Date && n.ChotLuc != null))
+            ModelState.AddModelError("PhatSinhLuc", "Ngày này đã chốt. Cần bỏ chốt trước khi sửa phiếu.");
+
+        if (model.SoConChet.HasValue && model.SoConChet.Value > 0)
+        {
+            var (validTimeline, timelineErr) = await _soPhatSinhService.ValidateStockTimelineAsync(phieu.LoId, model.PhatSinhLuc, -model.SoConChet.Value);
+            if (!validTimeline)
+                ModelState.AddModelError("SoConChet", timelineErr ?? $"Số heo chết vượt quá tồn đàn tại thời điểm ghi nhận ({model.SoDanHienTai} con).");
+            if (string.IsNullOrWhiteSpace(model.NguyenNhanChet))
+                ModelState.AddModelError("NguyenNhanChet", "Vui lòng nhập nguyên nhân hoặc biểu hiện khi có heo chết.");
+        }
+
+        bool hasValidInput = (model.SoKgCam.HasValue && model.SoKgCam.Value > 0) ||
+                             (model.SoConChet.HasValue && model.SoConChet.Value > 0) ||
+                             !string.IsNullOrWhiteSpace(model.BieuHienQuanSat) ||
+                             model.DaKiemTraKhongChet ||
+                             model.DaKiemTraKhongQuanSat;
+        if (!hasValidInput)
+            ModelState.AddModelError("", "Phiếu chăm sóc phải ghi nhận ít nhất một nội dung hoặc xác nhận đã kiểm tra.");
+
+        var maPhieuNormalized = model.MaPhieu.Trim().ToUpper();
+        if (await _context.PhieuNghiepVus.AnyAsync(p => p.PhieuId != phieu.PhieuId && p.MaPhieu == maPhieuNormalized))
+            ModelState.AddModelError("MaPhieu", "Mã phiếu đã tồn tại trong hệ thống.");
+
+        if (ModelState.IsValid)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                await _context.Database.ExecuteSqlRawAsync(
+                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+
+                bool sendNow = submitAction == "send";
+                phieu.MaPhieu = maPhieuNormalized;
+                if (sendNow) phieu.TrangThai = TrangThaiPhieuConstants.ChoXacNhan;
+
+                _context.ChiTietGhiNhans.RemoveRange(phieu.ChiTietGhiNhans);
+                foreach (var item in BuildChamSocDetails(model))
+                    phieu.ChiTietGhiNhans.Add(item);
+
+                await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
+                    sendNow ? LichSuHanhDongConstants.GuiXacNhan : LichSuHanhDongConstants.CapNhat,
+                    sendNow
+                        ? $"Cập nhật phiếu chăm sóc {phieu.MaPhieu} và gửi chờ xác nhận."
+                        : $"Cập nhật nội dung phiếu chăm sóc {phieu.MaPhieu}.");
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                TempData["SuccessMessage"] = sendNow
+                    ? $"Đã cập nhật và gửi lại phiếu chăm sóc {phieu.MaPhieu} chờ phê duyệt."
+                    : $"Đã lưu thay đổi cho phiếu chăm sóc {phieu.MaPhieu}.";
+                return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi khi cập nhật phiếu chăm sóc: " + ex.Message);
+            }
+        }
+
+        ViewBag.TrangThaiHienTai = phieu.TrangThai;
+        ViewBag.GhiChuPhieu = phieu.GhiChu;
+        ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.IsQuanLy = isQuanLy;
+        return View("EditChamSoc", model);
+    }
+
+    // POST: PhieuNghiepVu/EditXuatBan
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditXuatBan(XuatBanCreateViewModel model, string submitAction = "save")
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!model.PhieuId.HasValue) return NotFound();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var phieu = await _context.PhieuNghiepVus
+            .Include(p => p.LoNuoi).ThenInclude(l => l!.Chuong)
+            .Include(p => p.ChiTietGhiNhans)
+            .FirstOrDefaultAsync(p => p.PhieuId == model.PhieuId.Value);
+
+        if (phieu == null || phieu.LoaiPhieu != LoaiPhieuConstants.XuatBan) return NotFound();
+        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (phieu.NguoiLapId != user.Id) return Forbid();
+        if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
+        {
+            TempData["ErrorMessage"] = "Phiếu không còn ở trạng thái Nháp hoặc Trả lại.";
+            return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+        }
+
+        model.LoId = phieu.LoId;
+        model.MaLo = phieu.LoNuoi?.MaLo;
+        model.TenChuong = phieu.LoNuoi?.Chuong?.TenChuong;
+        model.SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(phieu.LoId);
+
+        if (model.PhatSinhLuc > DateTime.Now)
+            ModelState.AddModelError("PhatSinhLuc", "Thời điểm xuất bán không được ở tương lai.");
+        if (await _context.NhatKyNgays.AnyAsync(n => n.LoId == phieu.LoId && n.Ngay == model.PhatSinhLuc.Date && n.ChotLuc != null))
+            ModelState.AddModelError("PhatSinhLuc", "Ngày này đã chốt. Cần bỏ chốt trước khi sửa phiếu xuất bán.");
+        if (model.SoLuongXuat <= 0)
+            ModelState.AddModelError("SoLuongXuat", "Số lượng heo xuất bán phải lớn hơn 0.");
+        else
+        {
+            var (validTimeline, timelineErr) = await _soPhatSinhService.ValidateStockTimelineAsync(phieu.LoId, model.PhatSinhLuc, -model.SoLuongXuat);
+            if (!validTimeline)
+                ModelState.AddModelError("SoLuongXuat", timelineErr ?? $"Số lượng xuất vượt quá tồn đàn hợp lệ ({model.SoDanHienTai} con).");
+        }
+
+        var maPhieuNormalized = model.MaPhieu.Trim().ToUpper();
+        if (await _context.PhieuNghiepVus.AnyAsync(p => p.PhieuId != phieu.PhieuId && p.MaPhieu == maPhieuNormalized))
+            ModelState.AddModelError("MaPhieu", "Mã phiếu đã tồn tại trong hệ thống.");
+
+        if (ModelState.IsValid)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                await _context.Database.ExecuteSqlRawAsync(
+                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+
+                bool sendNow = submitAction == "send";
+                var buyerText = string.IsNullOrWhiteSpace(model.ThuongLai) ? "" : $"Thương lái: {model.ThuongLai.Trim()}";
+                var noteCombined = string.Join(" | ", new[] { buyerText, model.GhiChu?.Trim() ?? "" }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+                phieu.MaPhieu = maPhieuNormalized;
+                phieu.GhiChu = string.IsNullOrWhiteSpace(noteCombined) ? null : noteCombined;
+                if (sendNow) phieu.TrangThai = TrangThaiPhieuConstants.ChoXacNhan;
+
+                _context.ChiTietGhiNhans.RemoveRange(phieu.ChiTietGhiNhans);
+                phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
+                {
+                    STT = 1,
+                    LoaiGhiNhan = LoaiGhiNhanConstants.XuatDan,
+                    PhatSinhLuc = model.PhatSinhLuc,
+                    SoCon = model.SoLuongXuat,
+                    SoKg = model.TongKhoiLuongKg,
+                    NoiDung = $"Xuất bán {model.SoLuongXuat} con ({model.TongKhoiLuongKg:N1} kg). {noteCombined}".Trim()
+                });
+
+                await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
+                    sendNow ? LichSuHanhDongConstants.GuiXacNhan : LichSuHanhDongConstants.CapNhat,
+                    sendNow
+                        ? $"Cập nhật phiếu xuất bán {phieu.MaPhieu} ({model.SoLuongXuat} con) và gửi chờ xác nhận."
+                        : $"Cập nhật nội dung phiếu xuất bán {phieu.MaPhieu} ({model.SoLuongXuat} con).");
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                TempData["SuccessMessage"] = sendNow
+                    ? $"Đã cập nhật và gửi lại phiếu xuất bán {phieu.MaPhieu} chờ Chủ trại xác nhận."
+                    : $"Đã lưu thay đổi cho phiếu xuất bán {phieu.MaPhieu}.";
+                return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi khi cập nhật phiếu xuất bán: " + ex.Message);
+            }
+        }
+
+        ViewBag.TrangThaiHienTai = phieu.TrangThai;
+        ViewBag.IsChuTrai = isChuTrai;
+        return View("EditXuatBan", model);
+    }
+
+    private async Task<SelectList> BuildOpenedBatchSelectListAsync(bool isChuTrai, long? selectedLoId)
+    {
+        var openedLoIds = await _context.PhieuNghiepVus
+            .Where(p => p.LoaiPhieu == LoaiPhieuConstants.MoLo && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+            .Select(p => p.LoId)
+            .ToListAsync();
+
+        IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuong)
+            .Where(l => l.DangHoatDong && openedLoIds.Contains(l.LoId));
+
+        if (!isChuTrai)
+        {
+            var permittedLoIds = await _authService.GetPermittedLoIdsAsync(User);
+            loQuery = loQuery.Where(l => permittedLoIds.Contains(l.LoId));
+        }
+
+        var loList = await loQuery.Select(l => new
+        {
+            l.LoId,
+            TenHienThi = $"{l.MaLo} - Chuồng {l.Chuong!.TenChuong}"
+        }).ToListAsync();
+
+        return new SelectList(loList, "LoId", "TenHienThi", selectedLoId);
+    }
+
+    private static List<ChiTietGhiNhan> BuildChamSocDetails(ChamSocCreateViewModel model)
+    {
+        var list = new List<ChiTietGhiNhan>();
+        int stt = 1;
+        if (model.SoKgCam.HasValue && model.SoKgCam.Value > 0)
+        {
+            list.Add(new ChiTietGhiNhan
+            {
+                STT = stt++,
+                LoaiGhiNhan = LoaiGhiNhanConstants.Cam,
+                PhatSinhLuc = model.PhatSinhLuc,
+                SoKg = model.SoKgCam.Value,
+                NoiDung = $"Cấp {model.SoKgCam.Value} kg cám."
+            });
+        }
+        if (model.SoConChet.HasValue && model.SoConChet.Value > 0)
+        {
+            list.Add(new ChiTietGhiNhan
+            {
+                STT = stt++,
+                LoaiGhiNhan = LoaiGhiNhanConstants.Chet,
+                PhatSinhLuc = model.PhatSinhLuc,
+                SoCon = model.SoConChet.Value,
+                NoiDung = $"Ghi nhận chết {model.SoConChet.Value} con. Lý do: {model.NguyenNhanChet?.Trim()}"
+            });
+        }
+        if (!string.IsNullOrWhiteSpace(model.BieuHienQuanSat))
+        {
+            list.Add(new ChiTietGhiNhan
+            {
+                STT = stt++,
+                LoaiGhiNhan = LoaiGhiNhanConstants.QuanSat,
+                PhatSinhLuc = model.PhatSinhLuc,
+                NoiDung = model.BieuHienQuanSat.Trim()
+            });
+        }
+        if (model.DaKiemTraKhongChet && !(model.SoConChet > 0))
+        {
+            list.Add(new ChiTietGhiNhan
+            {
+                STT = stt++,
+                LoaiGhiNhan = LoaiGhiNhanConstants.Chet,
+                PhatSinhLuc = model.PhatSinhLuc,
+                SoCon = 0,
+                NoiDung = "Đã kiểm tra: không phát sinh heo chết."
+            });
+        }
+        if (model.DaKiemTraKhongQuanSat && string.IsNullOrWhiteSpace(model.BieuHienQuanSat))
+        {
+            list.Add(new ChiTietGhiNhan
+            {
+                STT = stt++,
+                LoaiGhiNhan = LoaiGhiNhanConstants.QuanSat,
+                PhatSinhLuc = model.PhatSinhLuc,
+                NoiDung = "Đã quan sát: không có biểu hiện bất thường."
+            });
+        }
+        return list;
+    }
+
+    private static string? ExtractMortalityReason(string? noiDung)
+    {
+        if (string.IsNullOrWhiteSpace(noiDung)) return null;
+        const string marker = "Lý do:";
+        var idx = noiDung.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        return idx >= 0 ? noiDung[(idx + marker.Length)..].Trim() : noiDung.Trim();
     }
 
     private async Task UpdateDailyCheckFlagsAsync(long loId, DateTime date, bool hasCam, bool hasChet, bool hasQuanSat)

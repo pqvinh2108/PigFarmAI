@@ -1,0 +1,30 @@
+@page
+@model PigFarmAI.Web.Areas.Identity.Pages.Account.LogoutModel
+@{
+    ViewData["Title"] = "Đăng xuất";
+}
+
+<div class="page-container py-4">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-box-arrow-right text-success"></i>
+                        <span>Xác nhận đăng xuất</span>
+                    </h5>
+                </div>
+                <div class="card-body-modern">
+                    <p class="text-muted small mb-4">Bạn đang đăng nhập. Bấm nút bên dưới để kết thúc phiên làm việc và quay về trang đăng nhập.</p>
+                    <form method="post" class="d-flex gap-2">
+                        <button type="submit" class="btn btn-farm-primary">
+                            <i class="bi bi-box-arrow-right me-1"></i> Đăng xuất ngay
+                        </button>
+                        <a asp-controller="Home" asp-action="Index" class="btn btn-farm-secondary">Quay lại</a>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+

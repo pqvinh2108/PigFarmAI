@@ -1,0 +1,123 @@
+@model PigFarmAI.Web.Models.ViewModels.ChamSocCreateViewModel
+
+@{
+    ViewData["Title"] = $"Chỉnh sửa phiếu chăm sóc {Model.MaPhieu}";
+    string trangThai = ViewBag.TrangThaiHienTai as string ?? "TRA_LAI";
+    string? ghiChuPhieu = ViewBag.GhiChuPhieu as string;
+}
+
+<div class="page-container py-2">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-pencil-square text-warning"></i>
+                        <span>Chỉnh Sửa Nhật Ký Chăm Sóc (@Model.MaPhieu)</span>
+                    </h5>
+                    <span class="badge-status tra-lai">@trangThai</span>
+                </div>
+                <div class="card-body-modern">
+                    @if (!string.IsNullOrWhiteSpace(ghiChuPhieu))
+                    {
+                        <div class="alert alert-warning small mb-4">
+                            <strong>Lý do trả lại / Ghi chú phiếu:</strong> @ghiChuPhieu
+                        </div>
+                    }
+
+                    <form asp-action="EditChamSoc" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="PhieuId" />
+                        <input type="hidden" asp-for="LoId" />
+                        <input type="hidden" asp-for="RequestKey" />
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Lô nuôi / Chuồng</label>
+                                <input type="text" class="form-control" value="@Model.MaLo - @Model.TenChuong (Đàn hiện tại: @Model.SoDanHienTai con)" readonly />
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="MaPhieu" class="form-label"></label>
+                                <input asp-for="MaPhieu" class="form-control" />
+                                <span asp-validation-for="MaPhieu" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label asp-for="PhatSinhLuc" class="form-label"></label>
+                            <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                            <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
+                        </div>
+
+                        <div class="form-section-box">
+                            <h6 class="fw-bold text-success mb-3"><i class="bi bi-bag me-1"></i>1. Lượng thức ăn (Cám đã cấp)</h6>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <label asp-for="SoKgCam" class="form-label small"></label>
+                                    <div class="input-group">
+                                        <input asp-for="SoKgCam" type="number" step="0.1" min="0" class="form-control" />
+                                        <span class="input-group-text">kg</span>
+                                    </div>
+                                    <span asp-validation-for="SoKgCam" class="text-danger small"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-section-box">
+                            <h6 class="fw-bold text-danger mb-3"><i class="bi bi-heart-pulse me-1"></i>2. Biến động heo chết</h6>
+                            <div class="row mb-2">
+                                <div class="col-md-6">
+                                    <label asp-for="SoConChet" class="form-label small"></label>
+                                    <div class="input-group">
+                                        <input asp-for="SoConChet" type="number" min="0" class="form-control" />
+                                        <span class="input-group-text">con</span>
+                                    </div>
+                                    <span asp-validation-for="SoConChet" class="text-danger small"></span>
+                                </div>
+                                <div class="col-md-6">
+                                    <label asp-for="NguyenNhanChet" class="form-label small"></label>
+                                    <input asp-for="NguyenNhanChet" class="form-control" />
+                                    <span asp-validation-for="NguyenNhanChet" class="text-danger small"></span>
+                                </div>
+                            </div>
+                            <div class="form-check mt-2">
+                                <input asp-for="DaKiemTraKhongChet" class="form-check-input" />
+                                <label asp-for="DaKiemTraKhongChet" class="form-check-label small fw-semibold text-secondary"></label>
+                            </div>
+                        </div>
+
+                        <div class="form-section-box">
+                            <h6 class="fw-bold text-success mb-3"><i class="bi bi-clipboard2-pulse me-1"></i>3. Quan sát sức khỏe lâm sàng</h6>
+                            <div class="mb-2">
+                                <label asp-for="BieuHienQuanSat" class="form-label small"></label>
+                                <textarea asp-for="BieuHienQuanSat" rows="2" class="form-control"></textarea>
+                                <span asp-validation-for="BieuHienQuanSat" class="text-danger small"></span>
+                            </div>
+                            <div class="form-check">
+                                <input asp-for="DaKiemTraKhongQuanSat" class="form-check-input" />
+                                <label asp-for="DaKiemTraKhongQuanSat" class="form-check-label small fw-semibold text-secondary"></label>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap justify-content-between gap-2 pt-3 border-top mt-3">
+                            <a asp-action="Details" asp-route-id="@Model.PhieuId" class="btn btn-farm-secondary">Hủy bỏ & Quay lại</a>
+                            <div class="d-flex gap-2">
+                                <button type="submit" name="submitAction" value="save" class="btn btn-farm-outline">
+                                    <i class="bi bi-save"></i> Lưu thay đổi
+                                </button>
+                                <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary">
+                                    <i class="bi bi-send"></i> Lưu & Gửi duyệt lại
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}

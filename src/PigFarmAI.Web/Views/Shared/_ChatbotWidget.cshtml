@@ -1,0 +1,86 @@
+@inject PigFarmAI.Web.Services.IOpenAiChatService AiChat
+@{
+    bool configured = AiChat.IsConfigured;
+}
+
+<div id="aiChatbotShell" class="ai-chatbot-shell">
+    <button id="aiChatbotToggle"
+            type="button"
+            class="ai-chatbot-fab"
+            aria-label="Mở hộp thoại Trợ lý AI"
+            aria-expanded="false"
+            aria-controls="aiChatbotPanel">
+        <span class="ai-chatbot-fab-icon"><i class="bi bi-chat-dots-fill" aria-hidden="true"></i></span>
+        <span class="ai-chatbot-fab-label">Trợ lý AI</span>
+        <span class="ai-fab-dot @(configured ? "online" : "offline")" aria-hidden="true"></span>
+    </button>
+
+    <section id="aiChatbotPanel"
+             class="ai-chatbot-panel"
+             aria-label="Khung chatbot Trợ lý AI"
+             aria-hidden="true"
+             hidden>
+        <header class="ai-chatbot-header">
+            <div class="ai-chatbot-identity">
+                <div class="ai-bot-avatar">
+                    <i class="bi bi-robot" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <strong>PigFarm Copilot</strong>
+                    <small>
+                        <span class="ai-fab-dot @(configured ? "online" : "offline")"></span>
+                        @(configured ? "Trực tuyến · Hỏi đáp chăn nuôi" : "Chưa cấu hình OpenAI key")
+                    </small>
+                </div>
+            </div>
+            <div class="ai-chatbot-actions">
+                <button type="button" class="ai-icon-btn js-ai-reset" title="Cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </button>
+                <a asp-controller="TroLyAI" asp-action="Index" class="ai-icon-btn" title="Mở toàn màn hình" aria-label="Mở trang Trợ lý AI">
+                    <i class="bi bi-arrows-angle-expand"></i>
+                </a>
+                <button id="aiChatbotClose" type="button" class="ai-icon-btn" title="Thu gọn" aria-label="Thu gọn hộp thoại">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+        </header>
+
+        <div class="ai-chatbot-body" data-ai-root="widget" data-configured="@configured.ToString().ToLowerInvariant()">
+            @if (!configured)
+            {
+                <div class="ai-widget-notice">
+                    <i class="bi bi-key"></i>
+                    <span>Chưa cấu hình OpenAI API key trên máy chủ. Liên hệ Chủ trại / Quản trị kỹ thuật để kích hoạt.</span>
+                </div>
+            }
+
+            <div class="ai-messages js-ai-messages" role="log" aria-live="polite" aria-relevant="additions text">
+                <article class="ai-bubble ai-bubble-bot">
+                    <div class="ai-bubble-avatar"><i class="bi bi-robot" aria-hidden="true"></i></div>
+                    <div class="ai-bubble-content">
+                        <span class="ai-speaker">PIGFARM COPILOT</span>
+                        <p>Xin chào! Tôi có thể hỗ trợ kiến thức chăm sóc heo thịt, FCR và thao tác nghiệp vụ trong trang trại.</p>
+                    </div>
+                </article>
+            </div>
+
+            <div class="ai-quick-chips">
+                <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Ghi chăm sóc cần những gì?</button>
+                <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Cách tính FCR cho heo thịt?</button>
+                <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Quy trình mở đàn mới?</button>
+            </div>
+
+            <div class="alert alert-danger mx-3 mb-2 py-2 small js-ai-error" role="alert" hidden></div>
+
+            <form class="ai-chatbot-composer js-ai-form" action="@Url.Action("Ask", "TroLyAI")" method="post">
+                @Html.AntiForgeryToken()
+                <textarea class="form-control js-ai-input" maxlength="2000" rows="1" placeholder="Nhập câu hỏi (Enter để gửi)..." required disabled="@(!configured)"></textarea>
+                <button type="submit" class="ai-send-btn js-ai-submit" aria-label="Gửi tin nhắn" disabled="@(!configured)">
+                    <i class="bi bi-send-fill" aria-hidden="true"></i>
+                </button>
+            </form>
+        </div>
+    </section>
+</div>
+

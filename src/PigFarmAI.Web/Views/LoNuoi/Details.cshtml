@@ -4,28 +4,79 @@
     ViewData["Title"] = $"Chi tiết lô {Model.MaLo}";
     bool isChuTrai = ViewBag.IsChuTrai == true;
     bool isQuanLy = ViewBag.IsQuanLy == true;
+    int soDanHienTai = ViewBag.SoDanHienTai is int sd ? sd : 0;
+    int tongMoDan = ViewBag.TongMoDan is int md ? md : 0;
+    int tongChet = ViewBag.TongChet is int c ? c : 0;
+    int tongXuatBan = ViewBag.TongXuatBan is int xb ? xb : 0;
+    decimal tongCamKg = ViewBag.TongCamKg is decimal cam ? cam : 0m;
+    int phieuChuaHoanTat = ViewBag.PhieuChuaHoanTatCount is int p ? p : 0;
+    bool hasOtherActiveBatchInBarn = ViewBag.HasOtherActiveBatchInBarn == true;
+    bool canClose = isChuTrai && Model.DangHoatDong && soDanHienTai == 0 && phieuChuaHoanTat == 0;
+    bool canReopen = isChuTrai && !Model.DangHoatDong && !hasOtherActiveBatchInBarn && (Model.Chuong?.DangHoatDong == true);
 }
 
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+<div class="page-container">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
-            <h2>Lô Nuôi: @Model.MaLo</h2>
-            <p class="text-muted mb-0">Thuộc chuồng: <strong>@Model.Chuong?.MaChuong - @Model.Chuong?.TenChuong</strong></p>
+            <div class="eyebrow">CHI TIẾT HỒ SƠ & SỐ LIỆU LÔ</div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-collection-fill text-success me-2"></i>Lô Nuôi: @Model.MaLo
+            </h3>
+            <p class="text-muted small mb-0">Thuộc chuồng: <strong>@Model.Chuong?.MaChuong - @Model.Chuong?.TenChuong</strong></p>
         </div>
-        <div>
-            <a asp-action="Index" class="btn btn-outline-secondary">Quay lại danh sách</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Index" class="btn btn-farm-secondary">Quay lại danh sách</a>
+            <a asp-controller="SoPhatSinh" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
+                <i class="bi bi-journal-bookmark"></i> Sổ phát sinh
+            </a>
+            <a asp-controller="PhieuNghiepVu" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
+                <i class="bi bi-journal-text"></i> Phiếu nghiệp vụ
+            </a>
+            @if ((isChuTrai || isQuanLy) && Model.DangHoatDong && tongMoDan > 0 && soDanHienTai > 0)
+            {
+                <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" asp-route-loId="@Model.LoId" class="btn btn-farm-primary">
+                    <i class="bi bi-truck"></i> Xuất bán
+                </a>
+            }
             @if (isChuTrai)
             {
-                <a asp-action="Edit" asp-route-id="@Model.LoId" class="btn btn-primary ms-1">Sửa hồ sơ</a>
+                <a asp-action="Edit" asp-route-id="@Model.LoId" class="btn btn-farm-primary">
+                    <i class="bi bi-pencil-square"></i> Sửa hồ sơ
+                </a>
             }
         </div>
     </div>
 
-    <div class="row">
-        <div class="col-md-4 mb-4">
-            <div class="card shadow-sm border-0 mb-3">
-                <div class="card-header bg-light fw-bold">Thông Tin Hồ Sơ Lô</div>
-                <div class="card-body">
+    <div class="metric-grid mb-4">
+        <article class="metric-card metric-featured">
+            <div class="metric-label">Số đàn hiện tại <i class="bi bi-collection"></i></div>
+            <div class="metric-value">@soDanHienTai.ToString("N0")<span>con</span></div>
+            <div class="metric-caption">Mở đàn ban đầu: @tongMoDan.ToString("N0") con</div>
+        </article>
+        <article class="metric-card">
+            <div class="metric-label">Đã xuất bán <i class="bi bi-truck"></i></div>
+            <div class="metric-value">@tongXuatBan.ToString("N0")<span>con</span></div>
+            <div class="metric-caption">Từ phiếu xuất bán chính thức</div>
+        </article>
+        <article class="metric-card">
+            <div class="metric-label">Heo chết (hao hụt) <i class="bi bi-heart-pulse"></i></div>
+            <div class="metric-value">@tongChet.ToString("N0")<span>con</span></div>
+            <div class="metric-caption">Đã ghi nhận vào sổ phát sinh</div>
+        </article>
+        <article class="metric-card">
+            <div class="metric-label">Tổng cám đã cấp <i class="bi bi-bag"></i></div>
+            <div class="metric-value">@tongCamKg.ToString("N1")<span>kg</span></div>
+            <div class="metric-caption">Từ phiếu chăm sóc chính thức</div>
+        </article>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-4">
+            <div class="card-modern mb-3">
+                <div class="card-header-modern">
+                    <h6 class="card-title-modern"><i class="bi bi-info-circle text-success"></i><span>Thông Tin Hồ Sơ Lô</span></h6>
+                </div>
+                <div class="card-body-modern">
                     <p class="mb-2"><strong>Mã lô:</strong> @Model.MaLo</p>
                     <p class="mb-2"><strong>Chuồng nuôi:</strong> @Model.Chuong?.TenChuong (@Model.Chuong?.MaChuong)</p>
                     <p class="mb-2"><strong>Sức chứa chuồng:</strong> @Model.Chuong?.SucChua con</p>
@@ -34,20 +85,76 @@
                         <strong>Trạng thái:</strong>
                         @if (Model.DangHoatDong)
                         {
-                            <span class="badge bg-success">Đang hoạt động / Đang nuôi</span>
+                            <span class="badge-status active">Đang hoạt động / Đang nuôi</span>
                         }
                         else
                         {
-                            <span class="badge bg-secondary">Đã kết thúc đợt nuôi</span>
+                            <span class="badge-status nhap">Đã kết thúc đợt nuôi</span>
                         }
                     </p>
                     <p class="mb-0"><strong>Ghi chú:</strong> @(string.IsNullOrEmpty(Model.GhiChu) ? "Không có" : Model.GhiChu)</p>
                 </div>
             </div>
 
-            <div class="card shadow-sm border-0">
-                <div class="card-header bg-light fw-bold">Quy Tắc Quản Trị Đàn</div>
-                <div class="card-body small text-muted">
+            @if (isChuTrai)
+            {
+                <div class="card-modern mb-3">
+                    <div class="card-header-modern">
+                        <h6 class="card-title-modern"><i class="bi bi-arrow-repeat text-success"></i><span>Quản Lý Vòng Đời Lô</span></h6>
+                    </div>
+                    <div class="card-body-modern small">
+                        @if (Model.DangHoatDong)
+                        {
+                            if (canClose)
+                            {
+                                <p class="text-muted mb-3">Lô đã hết đàn và không còn phiếu chờ xử lý. Bạn có thể kết thúc lô để giải phóng chuồng cho lứa mới.</p>
+                                <button type="button" class="btn btn-outline-danger w-100" data-bs-toggle="modal" data-bs-target="#closeBatchModal">
+                                    <i class="bi bi-check2-all"></i> Kết thúc lô nuôi
+                                </button>
+                            }
+                            else
+                            {
+                                <div class="alert alert-warning mb-0">
+                                    <strong>Chưa thể kết thúc lô:</strong>
+                                    <ul class="mb-0 mt-1 ps-3">
+                                        @if (soDanHienTai > 0)
+                                        {
+                                            <li>Tồn đàn hiện tại còn <strong>@soDanHienTai con</strong> (cần xuất bán hoặc xử lý hết về 0).</li>
+                                        }
+                                        @if (phieuChuaHoanTat > 0)
+                                        {
+                                            <li>Còn <strong>@phieuChuaHoanTat phiếu</strong> đang ở trạng thái Nháp / Chờ xác nhận / Trả lại.</li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            if (canReopen)
+                            {
+                                <p class="text-muted mb-3">Chuồng hiện đang trống. Có thể mở lại lô nếu cần bổ sung hoặc hiệu chỉnh nghiệp vụ.</p>
+                                <form asp-action="ReopenBatch" asp-route-id="@Model.LoId" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-farm-outline w-100" onclick="return confirm('Xác nhận mở lại trạng thái hoạt động cho lô @Model.MaLo?');">
+                                        <i class="bi bi-arrow-counterclockwise"></i> Mở lại lô nuôi
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <p class="text-muted mb-0">Lô đã kết thúc. Không thể mở lại vì chuồng đang ngưng hoạt động hoặc đã có lô khác hoạt động.</p>
+                            }
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h6 class="card-title-modern"><i class="bi bi-shield-check text-success"></i><span>Quy Tắc Quản Trị Đàn</span></h6>
+                </div>
+                <div class="card-body-modern small text-muted">
                     <ul class="ps-3 mb-0">
                         <li>Hồ sơ lô chưa tạo biến động số đàn.</li>
                         <li>Số lượng đàn chính thức sẽ phát sinh khi lập phiếu <code>MO_LO</code> (Mở lô) và được Chủ trại duyệt.</li>
@@ -57,66 +164,91 @@
             </div>
         </div>
 
-        <div class="col-md-8 mb-4">
-            <div class="card shadow-sm border-0">
-                <div class="card-header bg-light d-flex justify-content-between align-items-center">
-                    <span class="fw-bold">Nhân Sự Được Phân Công Phụ Trách Lô</span>
+        <div class="col-md-8">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h6 class="card-title-modern"><i class="bi bi-people text-success"></i><span>Nhân Sự Được Phân Công Phụ Trách Lô</span></h6>
                     @if (isChuTrai || isQuanLy)
                     {
-                        <a asp-controller="PhanCong" asp-action="Create" asp-route-loId="@Model.LoId" class="btn btn-sm btn-outline-primary">
+                        <a asp-controller="PhanCong" asp-action="Create" asp-route-loId="@Model.LoId" class="btn btn-sm btn-farm-outline">
                             + Thêm Phân Công
                         </a>
                     }
                 </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
-                            <thead class="table-light">
+                <div class="table-responsive-modern">
+                    <table class="table-farm mb-0">
+                        <thead>
+                            <tr>
+                                <th>NGƯỜI PHỤ TRÁCH</th>
+                                <th>EMAIL</th>
+                                <th>BẮT ĐẦU</th>
+                                <th>KẾT THÚC</th>
+                                <th>HIỆU LỰC</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.PhanCongs.Any())
+                            {
                                 <tr>
-                                    <th>Người Phụ Trách</th>
-                                    <th>Email</th>
-                                    <th>Thời Gian Bắt Đầu</th>
-                                    <th>Thời Gian Kết Thúc</th>
-                                    <th>Hiệu Lực</th>
+                                    <td colspan="5" class="text-center py-4 text-muted">
+                                        Chưa có nhân sự nào được phân công phụ trách lô này.
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                @if (!Model.PhanCongs.Any())
-                                {
-                                    <tr>
-                                        <td colspan="5" class="text-center py-3 text-muted">
-                                            Chưa có nhân sự nào được phân công phụ trách lô này.
-                                        </td>
-                                    </tr>
-                                }
-                                @foreach (var pc in Model.PhanCongs.OrderByDescending(p => p.TuLuc))
-                                {
-                                    bool dangHieuLuc = pc.DenLuc == null || pc.DenLuc > DateTime.Now;
-                                    <tr>
-                                        <td class="fw-bold">
-                                            @(!string.IsNullOrEmpty(pc.NguoiDung?.HoTen) ? pc.NguoiDung.HoTen : pc.NguoiDung?.UserName)
-                                        </td>
-                                        <td>@pc.NguoiDung?.Email</td>
-                                        <td>@pc.TuLuc.ToString("dd/MM/yyyy HH:mm")</td>
-                                        <td>@(pc.DenLuc.HasValue ? pc.DenLuc.Value.ToString("dd/MM/yyyy HH:mm") : "Đang phụ trách")</td>
-                                        <td>
-                                            @if (dangHieuLuc)
-                                            {
-                                                <span class="badge bg-success">Đang hiệu lực</span>
-                                            }
-                                            else
-                                            {
-                                                <span class="badge bg-secondary">Đã kết thúc</span>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
+                            }
+                            @foreach (var pc in Model.PhanCongs.OrderByDescending(p => p.TuLuc))
+                            {
+                                bool dangHieuLuc = pc.DenLuc == null || pc.DenLuc > DateTime.Now;
+                                <tr>
+                                    <td class="fw-bold">
+                                        @(!string.IsNullOrEmpty(pc.NguoiDung?.HoTen) ? pc.NguoiDung.HoTen : pc.NguoiDung?.UserName)
+                                    </td>
+                                    <td>@pc.NguoiDung?.Email</td>
+                                    <td>@pc.TuLuc.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>@(pc.DenLuc.HasValue ? pc.DenLuc.Value.ToString("dd/MM/yyyy HH:mm") : "Đang phụ trách")</td>
+                                    <td>
+                                        @if (dangHieuLuc)
+                                        {
+                                            <span class="badge-status active">Đang hiệu lực</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-status nhap">Đã kết thúc</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
+@if (canClose)
+{
+    <div class="modal fade" id="closeBatchModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content border-0 shadow">
+                <form asp-action="CloseBatch" asp-route-id="@Model.LoId" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="modal-header bg-danger text-white">
+                        <h5 class="modal-title"><i class="bi bi-check2-all me-1"></i> Kết thúc lô nuôi @Model.MaLo</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="alert alert-info small mb-3">
+                            Sau khi kết thúc, tất cả phân công đang mở trên lô này sẽ được đóng lại và chuồng <strong>@Model.Chuong?.MaChuong</strong> sẽ sẵn sàng cho lứa nuôi mới.
+                        </div>
+                        <label class="form-label small fw-semibold">Ghi chú tổng kết lứa nuôi (không bắt buộc):</label>
+                        <textarea name="lyDo" rows="2" class="form-control" placeholder="VD: Đã xuất bán hết đàn, vệ sinh khử trùng chuồng..."></textarea>
+                    </div>
+                    <div class="modal-footer bg-light border-0">
+                        <button type="button" class="btn btn-farm-secondary" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-danger">Xác nhận kết thúc lô</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}

@@ -1,0 +1,7 @@
+@page
+@model PigFarmAI.Web.Areas.Identity.Pages.Account.RegisterModel
+@{
+    Layout = null;
+    ViewData["Title"] = "Đăng ký tài khoản";
+}
+<partial name="_AuthSlidingShell" model="new PigFarmAI.Web.Areas.Identity.Pages.Account.AuthSlidingShellModel(true, Model.ReturnUrl, null, false, Model.Input?.HoTen, Model.Input?.Email)" />

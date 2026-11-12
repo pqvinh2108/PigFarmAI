@@ -6,23 +6,25 @@
     bool isQuanLy = ViewBag.IsQuanLy == true;
     bool isNhanVien = ViewBag.IsNhanVien == true;
     string? currentUserId = ViewBag.CurrentUserId as string;
+    bool isCreator = !string.IsNullOrEmpty(currentUserId) && Model.NguoiLapId == currentUserId;
 
     bool canApprove = false;
     if (Model.TrangThai == "CHO_XAC_NHAN" || Model.TrangThai == "NHAP")
     {
-        if (Model.LoaiPhieu == "MO_LO")
+        if (Model.LoaiPhieu == "MO_LO" || Model.LoaiPhieu == "XUAT_BAN")
         {
             canApprove = isChuTrai;
         }
         else if (Model.LoaiPhieu == "CHAM_SOC")
         {
-            canApprove = isChuTrai || (isQuanLy && Model.NguoiLap != User.Identity?.Name);
+            canApprove = isChuTrai || (isQuanLy && !isCreator);
         }
     }
 
-    bool canReject = (isChuTrai || isQuanLy) && (Model.TrangThai == "CHO_XAC_NHAN");
-    bool canCancel = (Model.TrangThai != "CHINH_THUC" && Model.TrangThai != "HUY");
-    bool canSend = (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
+    bool canReject = (isChuTrai || (isQuanLy && Model.LoaiPhieu == "CHAM_SOC")) && (Model.TrangThai == "CHO_XAC_NHAN");
+    bool canCancel = (isCreator || isChuTrai || isQuanLy) && (Model.TrangThai != "CHINH_THUC" && Model.TrangThai != "HUY");
+    bool canSend = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
+    bool canEdit = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
 }
 
 <div class="page-container">
@@ -171,6 +173,18 @@
                                     case "QUAN_SAT":
                                         <span class="badge-status draft">Quan sát lâm sàng</span>
                                         break;
+                                    case "XUAT_DAN":
+                                        <span class="badge-status pending">Giảm đàn (Xuất bán)</span>
+                                        break;
+                                    case "CAN_MAU":
+                                        <span class="badge-status active">Cân mẫu</span>
+                                        break;
+                                    case "KIEM_DEM":
+                                        <span class="badge-status draft">Kiểm đếm</span>
+                                        break;
+                                    case "TIEM_PHONG":
+                                        <span class="badge-status active">Tiêm phòng / Điều trị</span>
+                                        break;
                                     default:
                                         <span class="badge bg-secondary">@ct.LoaiGhiNhan</span>
                                         break;
@@ -228,6 +242,13 @@
                     <button type="button" class="btn btn-outline-warning text-dark" data-bs-toggle="modal" data-bs-target="#rejectModal">
                         <i class="bi bi-arrow-return-left"></i> Trả Lại Để Sửa
                     </button>
+                }
+
+                @if (canEdit)
+                {
+                    <a asp-action="Edit" asp-route-id="@Model.PhieuId" class="btn btn-outline-primary">
+                        <i class="bi bi-pencil-square"></i> Sửa Phiếu
+                    </a>
                 }
 
                 @if (canSend)

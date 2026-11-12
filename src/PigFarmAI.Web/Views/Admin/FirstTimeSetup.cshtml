@@ -4,39 +4,45 @@
     ViewData["Title"] = "Khởi tạo Quản trị viên đầu tiên";
 }
 
-<div class="container py-5">
+<div class="page-container py-4">
     <div class="row justify-content-center">
-        <div class="col-md-6">
-            <div class="card shadow border-0">
-                <div class="card-header bg-dark text-white text-center py-3">
-                    <h4 class="mb-0">Khởi Tạo Quản Trị Viên (First-Time Setup)</h4>
+        <div class="col-md-7 col-lg-6">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-shield-lock-fill text-success"></i>
+                        <span>Khởi Tạo Quản Trị Viên (First-Time Setup)</span>
+                    </h5>
+                    <span class="badge-status pending">Bảo mật hệ thống</span>
                 </div>
-                <div class="card-body p-4">
-                    <div class="alert alert-info">
+                <div class="card-body-modern">
+                    <div class="alert alert-info small mb-4">
                         <strong>Quy trình bảo mật an toàn:</strong>
-                        <p class="mb-1">Hệ thống PigFarmAI không sử dụng mật khẩu hardcode sẵn trong mã nguồn. Bạn vừa đăng ký tài khoản thành công với mật khẩu tự chọn.</p>
+                        <p class="mb-1 mt-1">Hệ thống PigFarmAI không sử dụng mật khẩu hardcode sẵn trong mã nguồn. Bạn vừa đăng ký tài khoản thành công với mật khẩu tự chọn.</p>
                         <p class="mb-0">Vì cơ sở dữ liệu hiện tại chưa có Quản trị viên nào, bạn có thể thiết lập tài khoản hiện tại trở thành <code>ADMIN</code> đầu tiên.</p>
                     </div>
 
-                    <table class="table table-bordered my-3">
-                        <tr>
-                            <th style="width: 40%;">Tài khoản đăng nhập:</th>
-                            <td><strong>@Model?.UserName</strong></td>
-                        </tr>
-                        <tr>
-                            <th>Email:</th>
-                            <td>@Model?.Email</td>
-                        </tr>
-                        <tr>
-                            <th>Vai trò đề xuất:</th>
-                            <td><span class="badge bg-danger">ADMIN (Quản trị viên)</span></td>
-                        </tr>
-                    </table>
+                    <div class="table-responsive-modern mb-4">
+                        <table class="table-farm">
+                            <tr>
+                                <th style="width: 40%;">Tài khoản đăng nhập</th>
+                                <td><strong>@Model?.UserName</strong></td>
+                            </tr>
+                            <tr>
+                                <th>Email</th>
+                                <td>@Model?.Email</td>
+                            </tr>
+                            <tr>
+                                <th>Vai trò đề xuất</th>
+                                <td><span class="badge bg-danger">ADMIN (Quản trị viên)</span></td>
+                            </tr>
+                        </table>
+                    </div>
 
-                    <form asp-action="ClaimFirstAdmin" method="post" class="mt-4 text-center">
+                    <form asp-action="ClaimFirstAdmin" method="post" class="text-center">
                         @Html.AntiForgeryToken()
-                        <button type="submit" class="btn btn-primary btn-lg w-100">
-                            Xác Nhận Kích Hoạt Quyền ADMIN Cho Tài Khoản Này
+                        <button type="submit" class="btn btn-farm-primary w-100 py-2">
+                            <i class="bi bi-check2-circle me-1"></i>Xác Nhận Kích Hoạt Quyền ADMIN Cho Tài Khoản Này
                         </button>
                     </form>
 
@@ -48,4 +54,3 @@
         </div>
     </div>
 </div>
-

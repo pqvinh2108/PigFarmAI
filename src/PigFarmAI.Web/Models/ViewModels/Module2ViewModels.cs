@@ -16,6 +16,8 @@ public class SoPhatSinhHistoryItemViewModel
 
 public class MoLoCreateViewModel
 {
+    public long? PhieuId { get; set; }
+
     [Required(ErrorMessage = "Vui lòng chọn lô nuôi")]
     [Display(Name = "Lô nuôi")]
     public long LoId { get; set; }
@@ -50,6 +52,8 @@ public class MoLoCreateViewModel
 
 public class ChamSocCreateViewModel
 {
+    public long? PhieuId { get; set; }
+
     [Required(ErrorMessage = "Vui lòng chọn lô nuôi")]
     [Display(Name = "Lô nuôi")]
     public long LoId { get; set; }
@@ -98,6 +102,51 @@ public class ChamSocCreateViewModel
     public bool XacNhanNgay { get; set; }
 }
 
+public class XuatBanCreateViewModel
+{
+    public long? PhieuId { get; set; }
+
+    [Required(ErrorMessage = "Vui lòng chọn lô nuôi")]
+    [Display(Name = "Lô nuôi")]
+    public long LoId { get; set; }
+
+    public string? MaLo { get; set; }
+    public string? TenChuong { get; set; }
+    public int SoDanHienTai { get; set; }
+
+    [Required(ErrorMessage = "Mã phiếu là bắt buộc")]
+    [MaxLength(50)]
+    [Display(Name = "Mã phiếu xuất bán")]
+    public string MaPhieu { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Thời điểm xuất bán là bắt buộc")]
+    [Display(Name = "Thời điểm xuất chuồng")]
+    public DateTime PhatSinhLuc { get; set; } = DateTime.Now;
+
+    [Required(ErrorMessage = "Số lượng heo xuất là bắt buộc")]
+    [Range(1, 100000, ErrorMessage = "Số lượng heo xuất phải lớn hơn 0")]
+    [Display(Name = "Số lượng heo xuất bán (con)")]
+    public int SoLuongXuat { get; set; }
+
+    [Required(ErrorMessage = "Tổng khối lượng xuất là bắt buộc")]
+    [Range(0.1, 1000000, ErrorMessage = "Tổng khối lượng phải lớn hơn 0")]
+    [Display(Name = "Tổng khối lượng (kg)")]
+    public decimal TongKhoiLuongKg { get; set; }
+
+    [MaxLength(200)]
+    [Display(Name = "Thương lái / Đơn vị mua")]
+    public string? ThuongLai { get; set; }
+
+    [MaxLength(800)]
+    [Display(Name = "Ghi chú xuất bán")]
+    public string? GhiChu { get; set; }
+
+    public Guid RequestKey { get; set; } = Guid.NewGuid();
+
+    [Display(Name = "Xác nhận chính thức ngay (Dành cho Chủ trại)")]
+    public bool XacNhanNgay { get; set; }
+}
+
 public class PhieuNghiepVuListViewModel
 {
     public long PhieuId { get; set; }
@@ -108,6 +157,7 @@ public class PhieuNghiepVuListViewModel
     public string LoaiPhieu { get; set; } = string.Empty;
     public string TrangThai { get; set; } = string.Empty;
     public DateTime TaoLuc { get; set; }
+    public string NguoiLapId { get; set; } = string.Empty;
     public string NguoiLap { get; set; } = string.Empty;
     public string? NguoiXacNhan { get; set; }
     public DateTime? XacNhanLuc { get; set; }
@@ -125,6 +175,7 @@ public class PhieuNghiepVuDetailViewModel
     public string LoaiPhieu { get; set; } = string.Empty;
     public string TrangThai { get; set; } = string.Empty;
     public DateTime TaoLuc { get; set; }
+    public string NguoiLapId { get; set; } = string.Empty;
     public string NguoiLap { get; set; } = string.Empty;
     public string? NguoiXacNhan { get; set; }
     public DateTime? XacNhanLuc { get; set; }

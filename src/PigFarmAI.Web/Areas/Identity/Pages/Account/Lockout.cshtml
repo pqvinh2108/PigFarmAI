@@ -1,0 +1,23 @@
+@page
+@{ Layout = null; ViewData["Title"] = "Tài khoản bị tạm khóa"; }
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tài khoản bị tạm khóa · PigFarmAI</title>
+<link rel="icon" type="image/svg+xml" href="~/favicon.svg" asp-append-version="true" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" />
+<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+<link rel="stylesheet" href="~/css/auth.css" asp-append-version="true" />
+</head>
+<body>
+<div class="login-shell">
+<section class="login-landscape" aria-label="PigFarmAI — Bảo vệ đăng nhập"><div class="brand"><span class="brand-logo-badge"><img src="~/images/brand/pigfarm-barn-logo.svg" class="brand-logo-img" alt="" aria-hidden="true" asp-append-version="true" /></span>PigFarm<span>AI</span></div><div class="landscape-copy"><div class="eyebrow">AN TOÀN ĐĂNG NHẬP</div><h1>Tài khoản tạm thời<br />được bảo vệ.</h1><p>Hệ thống tự động khóa ngắn hạn khi phát hiện nhiều lần nhập sai mật khẩu liên tiếp.</p></div><div class="hill" aria-hidden="true"></div><div class="farm-house" aria-hidden="true"></div><div class="landscape-footer">PigFarmAI / Bảo vệ tài khoản vận hành trang trại.</div></section>
+<main class="login-side"><div class="login-form"><div class="brand login-mobile-brand"><span class="brand-logo-badge"><img src="~/images/brand/pigfarm-barn-logo.svg" class="brand-logo-img" alt="" aria-hidden="true" asp-append-version="true" /></span>PigFarm<span>AI</span></div><div class="eyebrow">CẢNH BÁO BẢO MẬT</div><h2>Tài khoản bị tạm khóa</h2><div class="auth-notice" role="alert">Tài khoản này đã bị tạm khóa do nhập sai mật khẩu nhiều lần hoặc đã bị quản trị viên khóa truy cập. Vui lòng thử lại sau vài phút hoặc liên hệ Quản trị viên.</div><a asp-page="./Login" class="login-submit"><span>Quay lại đăng nhập</span><i class="bi bi-arrow-right" aria-hidden="true"></i></a></div></main>
+</div>
+</body>
+</html>
+

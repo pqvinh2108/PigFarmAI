@@ -1,0 +1,119 @@
+@model PigFarmAI.Web.Models.ViewModels.XuatBanCreateViewModel
+
+@{
+    ViewData["Title"] = "Lập Phiếu Xuất Bán Heo";
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+}
+
+<div class="page-container py-2">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-truck text-success"></i>
+                        <span>Lập Phiếu Xuất Bán Heo Thương Phẩm (XUAT_BAN)</span>
+                    </h5>
+                    <div class="d-flex align-items-center gap-2">
+                        @if (Model.LoId > 0)
+                        {
+                            <span class="badge-status active">Đàn hiện tại: @Model.SoDanHienTai con</span>
+                        }
+                        <a asp-action="Index" class="btn btn-sm btn-farm-outline">
+                            <i class="bi bi-arrow-left"></i> Quay lại
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body-modern">
+                    <div class="alert alert-light border small mb-4 text-secondary">
+                        <strong><i class="bi bi-shield-check text-success me-1"></i>Quy tắc kiểm soát xuất bán:</strong>
+                        <ul class="mb-0 mt-1 ps-3">
+                            <li>Chỉ được xuất bán trên lô đang hoạt động và đã mở đàn chính thức.</li>
+                            <li>Số lượng heo xuất không được làm âm tồn đàn tại thời điểm xuất và các mốc sau đó trên <strong>Sổ phát sinh</strong>.</li>
+                            <li>Phiếu xuất bán phải được <strong>Chủ trang trại</strong> xác nhận chính thức mới ghi giảm đàn.</li>
+                        </ul>
+                    </div>
+
+                    <form asp-action="CreateXuatBan" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="RequestKey" />
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="LoId" class="form-label"></label>
+                                <select asp-for="LoId" asp-items="ViewBag.LoList" class="form-select">
+                                    <option value="">-- Chọn lô xuất bán --</option>
+                                </select>
+                                <span asp-validation-for="LoId" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="MaPhieu" class="form-label"></label>
+                                <input asp-for="MaPhieu" class="form-control" />
+                                <span asp-validation-for="MaPhieu" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label asp-for="PhatSinhLuc" class="form-label"></label>
+                                <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                                <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-4">
+                                <label asp-for="SoLuongXuat" class="form-label"></label>
+                                <div class="input-group">
+                                    <input asp-for="SoLuongXuat" type="number" min="1" class="form-control" placeholder="VD: 25" />
+                                    <span class="input-group-text">con</span>
+                                </div>
+                                <span asp-validation-for="SoLuongXuat" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-4">
+                                <label asp-for="TongKhoiLuongKg" class="form-label"></label>
+                                <div class="input-group">
+                                    <input asp-for="TongKhoiLuongKg" type="number" step="0.1" min="0.1" class="form-control" placeholder="VD: 2650.5" />
+                                    <span class="input-group-text">kg</span>
+                                </div>
+                                <span asp-validation-for="TongKhoiLuongKg" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="ThuongLai" class="form-label"></label>
+                            <input asp-for="ThuongLai" class="form-control" placeholder="Tên thương lái, công ty thu mua hoặc biển số xe cân..." />
+                            <span asp-validation-for="ThuongLai" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="GhiChu" class="form-label"></label>
+                            <textarea asp-for="GhiChu" rows="2" class="form-control" placeholder="Ghi chú đơn giá tham khảo, số phiếu cân xe, tình trạng đàn xuất..."></textarea>
+                            <span asp-validation-for="GhiChu" class="text-danger small"></span>
+                        </div>
+
+                        @if (isChuTrai)
+                        {
+                            <div class="form-section-box form-check">
+                                <input asp-for="XacNhanNgay" class="form-check-input ms-0 me-2" />
+                                <label asp-for="XacNhanNgay" class="form-check-label fw-semibold text-success"></label>
+                                <div class="text-muted small ms-4 mt-1">
+                                    Khi chọn, phiếu xuất bán sẽ chuyển sang <strong>Chính thức</strong> ngay và trừ số đàn trong Sổ phát sinh.
+                                </div>
+                            </div>
+                        }
+
+                        <div class="d-flex justify-content-between pt-3 border-top mt-3">
+                            <a asp-action="Index" asp-route-loId="@(Model.LoId > 0 ? Model.LoId : null)" class="btn btn-farm-secondary">Quay lại danh sách</a>
+                            <button type="submit" class="btn btn-farm-primary px-4">
+                                <i class="bi bi-check2-circle me-1"></i>@(isChuTrai ? "Lưu Phiếu Xuất Bán" : "Gửi Chủ Trại Phê Duyệt")
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}
