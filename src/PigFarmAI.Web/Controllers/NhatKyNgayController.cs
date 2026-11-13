@@ -76,29 +76,123 @@ public class NhatKyNgayController : Controller
         ViewBag.IsChuTrai = isChuTrai;
         ViewBag.IsNhanVien = isNhanVien;
 
-        // Tự động đảm bảo ngày hôm nay có một dòng theo dõi NhatKyNgay để nhân viên dễ ghi nhận
+        // Tự động đảm bảo ngày hôm nay có một dòng theo dõi NhatKyNgay cho tất cả các lô hoạt động
         var today = DateTime.Today;
-        var existingToday = await _context.NhatKyNgays.AnyAsync(n => n.LoId == loId.Value && n.Ngay == today);
-        if (!existingToday && selectedLo != null)
+        var tomorrow = today.AddDays(1);
+        var existingTodayLoIds = await _context.NhatKyNgays
+            .Where(n => n.Ngay == today)
+            .Select(n => n.LoId)
+            .ToListAsync();
+
+        bool addedNew = false;
+        foreach (var l in loList)
         {
-            _context.NhatKyNgays.Add(new NhatKyNgay
+            if (!existingTodayLoIds.Contains(l.LoId))
             {
-                LoId = loId.Value,
-                Ngay = today,
-                DaKiemTraCam = false,
-                DaKiemTraChet = false,
-                DaKiemTraQuanSat = false
-            });
+                _context.NhatKyNgays.Add(new NhatKyNgay
+                {
+                    LoId = l.LoId,
+                    Ngay = today,
+                    DaKiemTraCam = false,
+                    DaKiemTraChet = false,
+                    DaKiemTraQuanSat = false
+                });
+                addedNew = true;
+            }
+        }
+        if (addedNew)
+        {
             await _context.SaveChangesAsync();
         }
 
-        var nhatKys = await _context.NhatKyNgays
+        // Bổ sung: Bảng Checklist & Giám sát tiến độ công việc hàng ngày hôm nay (Mục 14)
+        var todayNhatKys = await _context.NhatKyNgays
+            .Include(n => n.LoNuoi).ThenInclude(l => l!.Chuong)
+            .Include(n => n.NguoiChot)
+            .Where(n => n.Ngay == today)
+            .ToListAsync();
+
+        var todayTickets = await _context.PhieuNghiepVus
+            .Include(p => p.ChiTietGhiNhans)
+            .Where(p => p.ChiTietGhiNhans.Any(c => c.PhatSinhLuc >= today && c.PhatSinhLuc < tomorrow) && p.TrangThai != TrangThaiPhieuConstants.Huy)
+            .ToListAsync();
+
+        var dailyChecklist = new List<CongViecHangNgayItemViewModel>();
+        foreach (var l in loList)
+        {
+            var nk = todayNhatKys.FirstOrDefault(n => n.LoId == l.LoId);
+            var batchTickets = todayTickets.Where(p => p.LoId == l.LoId).ToList();
+
+            var approvedCamPhieu = batchTickets.FirstOrDefault(p => p.LoaiPhieu == LoaiPhieuConstants.ChamSoc && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam && (c.SoKg ?? 0) > 0));
+            var pendingCamPhieu = batchTickets.FirstOrDefault(p => p.LoaiPhieu == LoaiPhieuConstants.ChamSoc && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam && (c.SoKg ?? 0) > 0));
+
+            var deadDetails = batchTickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+                .SelectMany(p => p.ChiTietGhiNhans)
+                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && (c.SoCon ?? 0) > 0)
+                .ToList();
+
+            var quanSatDetails = batchTickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+                .SelectMany(p => p.ChiTietGhiNhans)
+                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat && !string.IsNullOrWhiteSpace(c.NoiDung))
+                .ToList();
+
+            var canMauPhieu = batchTickets.FirstOrDefault(p => p.LoaiPhieu == LoaiPhieuConstants.CanMau);
+            var cmDetail = canMauPhieu?.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau);
+
+            int currentStock = await _soPhatSinhService.GetCurrentStockAsync(l.LoId);
+
+            var item = new CongViecHangNgayItemViewModel
+            {
+                LoId = l.LoId,
+                MaLo = l.MaLo,
+                TenChuong = l.Chuong?.TenChuong ?? "",
+                SoDanHienTai = currentStock,
+                NhatKyId = nk?.NhatKyId ?? 0,
+                Ngay = today,
+                DaCapCam = nk?.DaKiemTraCam == true || approvedCamPhieu != null,
+                SoKgCamDaCap = approvedCamPhieu?.ChiTietGhiNhans.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam).Sum(c => c.SoKg),
+                TrangThaiCam = approvedCamPhieu != null ? "DA_CAP" : (pendingCamPhieu != null ? "CHO_DUYET" : "CHUA_GHI"),
+                DaKiemTraChet = nk?.DaKiemTraChet == true || deadDetails.Any(),
+                SoConChetTrongNgay = deadDetails.Sum(c => c.SoCon ?? 0),
+                TrangThaiChet = deadDetails.Any() ? "CO_CHET" : (nk?.DaKiemTraChet == true ? "DA_KIEM_TRA" : "CHUA_KIEM_TRA"),
+                DaQuanSat = nk?.DaKiemTraQuanSat == true || quanSatDetails.Any(),
+                BieuHienQuanSat = quanSatDetails.FirstOrDefault()?.NoiDung,
+                TrangThaiQuanSat = quanSatDetails.Any() ? "CO_GHI_NHAN" : (nk?.DaKiemTraQuanSat == true ? "BINH_THUONG" : "CHUA_GHI"),
+                DaCanMauHomNay = canMauPhieu != null,
+                TrongLuongMauHomNay = (cmDetail?.SoCon > 0 && cmDetail.SoKg.HasValue) ? Math.Round(cmDetail.SoKg.Value / cmDetail.SoCon.Value, 2) : null,
+                DaChotNgay = nk?.ChotLuc != null,
+                NguoiChot = nk?.NguoiChot != null ? (!string.IsNullOrEmpty(nk.NguoiChot.HoTen) ? nk.NguoiChot.HoTen : nk.NguoiChot.UserName) : null,
+                ChotLuc = nk?.ChotLuc
+            };
+
+            dailyChecklist.Add(item);
+        }
+        ViewBag.DailyChecklist = dailyChecklist;
+
+        // Tải lịch sử nhật ký của lô được chọn
+        var rawNhatKys = await _context.NhatKyNgays
             .Include(n => n.NguoiChot)
             .Include(n => n.LoNuoi)
                 .ThenInclude(l => l!.Chuong)
             .Where(n => n.LoId == loId.Value)
             .OrderByDescending(n => n.Ngay)
-            .Select(n => new NhatKyNgayViewModel
+            .Take(30)
+            .ToListAsync();
+
+        var nhatKyDates = rawNhatKys.Select(n => n.Ngay).ToList();
+        var ticketsInSelectedLo = await _context.PhieuNghiepVus
+            .Include(p => p.ChiTietGhiNhans)
+            .Where(p => p.LoId == loId.Value && p.LoaiPhieu == LoaiPhieuConstants.ChamSoc && p.TrangThai != TrangThaiPhieuConstants.Huy)
+            .ToListAsync();
+
+        var nhatKys = rawNhatKys.Select(n =>
+        {
+            var nextD = n.Ngay.AddDays(1);
+            var dayTickets = ticketsInSelectedLo
+                .Where(p => p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam && (c.SoKg ?? 0) > 0 && c.PhatSinhLuc >= n.Ngay && c.PhatSinhLuc < nextD))
+                .ToList();
+
+            return new NhatKyNgayViewModel
             {
                 NhatKyId = n.NhatKyId,
                 LoId = n.LoId,
@@ -110,9 +204,11 @@ public class NhatKyNgayController : Controller
                 DaKiemTraQuanSat = n.DaKiemTraQuanSat,
                 NguoiChot = n.NguoiChot != null ? (!string.IsNullOrEmpty(n.NguoiChot.HoTen) ? n.NguoiChot.HoTen : n.NguoiChot.UserName) : "",
                 ChotLuc = n.ChotLuc,
-                GhiChu = n.GhiChu
-            })
-            .ToListAsync();
+                GhiChu = n.GhiChu,
+                CoPhieuCamChoDuyet = dayTickets.Any(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan),
+                CoPhieuCamChinhThuc = dayTickets.Any(p => p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+            };
+        }).ToList();
 
         return View(nhatKys);
     }
@@ -152,6 +248,29 @@ public class NhatKyNgayController : Controller
                     : $"{nhatKy.GhiChu} | [Đã kiểm tra: Không phát sinh chết - {tenNguoi}]";
                 break;
             case "CAM":
+                var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+                var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+                var isNhanVien = await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
+
+                // Nghiệp vụ Mục 9: Chặn NHANVIEN tích khống kiểm tra cám khi chưa có phiếu CHAM_SOC được duyệt chính thức
+                if (isNhanVien && !isQuanLy && !isChuTrai)
+                {
+                    var nextDay = nhatKy.Ngay.Date.AddDays(1);
+                    bool hasApprovedCam = await _context.PhieuNghiepVus
+                        .AnyAsync(p => p.LoId == nhatKy.LoId &&
+                                       p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
+                                       p.TrangThai == TrangThaiPhieuConstants.ChinhThuc &&
+                                       p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam &&
+                                                                  (c.SoKg ?? 0) > 0 &&
+                                                                  c.PhatSinhLuc >= nhatKy.Ngay.Date &&
+                                                                  c.PhatSinhLuc < nextDay));
+                    if (!hasApprovedCam)
+                    {
+                        TempData["ErrorMessage"] = "Không thể xác nhận kiểm tra cám: Nhân viên chỉ được xác nhận khi đã có phiếu Chăm sóc (ghi nhận cấp cám) được phê duyệt chính thức trong ngày. Vui lòng lập phiếu chăm sóc để quản lý duyệt trước.";
+                        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+                    }
+                }
+
                 nhatKy.DaKiemTraCam = true;
                 nhatKy.GhiChu = string.IsNullOrEmpty(nhatKy.GhiChu)
                     ? $"[Đã kiểm tra cấp cám lúc {now:HH:mm dd/MM} - {tenNguoi}]"

@@ -124,7 +124,8 @@ public class LoNuoiController : Controller
         ViewBag.NguonGiong = moLoPhieu?.BenNhan;
         var moLoDetail = moLoPhieu?.ChiTietGhiNhans.FirstOrDefault();
         ViewBag.TongKgGiong = moLoDetail?.SoKg;
-        ViewBag.TrongLuongGiongBinhQuan = (moLoDetail?.SoCon > 0 && moLoDetail.SoKg.HasValue) ? Math.Round(moLoDetail.SoKg.Value / moLoDetail.SoCon.Value, 2) : (decimal?)null;
+        decimal? trongLuongGiongBinhQuan = (moLoDetail?.SoCon > 0 && moLoDetail.SoKg.HasValue) ? Math.Round(moLoDetail.SoKg.Value / moLoDetail.SoCon.Value, 2) : (decimal?)null;
+        ViewBag.TrongLuongGiongBinhQuan = trongLuongGiongBinhQuan;
 
         var cmDetail = canMauGanNhat?.ChiTietGhiNhans.FirstOrDefault();
         ViewBag.NgayCanMauGanNhat = cmDetail?.PhatSinhLuc;
@@ -136,6 +137,154 @@ public class LoNuoiController : Controller
             duKienXuat = moLoDetail.PhatSinhLuc.AddDays(125);
         }
         ViewBag.DuKienXuatBan = duKienXuat;
+
+        // Giai đoạn 3: Tính toán chi tiết tiến độ tăng trọng & Lịch chăn nuôi 4 giai đoạn
+        var allCanMauPhieus = await _context.PhieuNghiepVus
+            .Include(p => p.ChiTietGhiNhans)
+            .Where(p => p.LoId == loNuoi.LoId && p.LoaiPhieu == LoaiPhieuConstants.CanMau && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+            .OrderBy(p => p.TaoLuc)
+            .ToListAsync();
+
+        DateTime? startDate = moLoDetail?.PhatSinhLuc ?? (loNuoi.DangHoatDong ? loNuoi.NgayTao : null);
+        int soNgayNuoi = startDate.HasValue ? Math.Max(1, (int)(DateTime.Today - startDate.Value.Date).TotalDays) : 0;
+        ViewBag.SoNgayNuoi = soNgayNuoi;
+        ViewBag.TienDoVongDoiPercent = Math.Clamp((int)Math.Round((double)soNgayNuoi / 125 * 100), 0, 100);
+
+        var canMauHistory = new List<DotCanMauHistoryItem>();
+        decimal? previousWeight = trongLuongGiongBinhQuan;
+        DateTime? previousDate = startDate;
+
+        foreach (var p in allCanMauPhieus)
+        {
+            var ct = p.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau);
+            if (ct == null || (ct.SoCon ?? 0) <= 0 || (ct.SoKg ?? 0) <= 0) continue;
+
+            int soCon = ct.SoCon!.Value;
+            decimal tongKg = ct.SoKg!.Value;
+            decimal avgKg = Math.Round(tongKg / soCon, 2);
+            int ngayTuoi = startDate.HasValue ? Math.Max(0, (int)(ct.PhatSinhLuc.Date - startDate.Value.Date).TotalDays) : 0;
+
+            decimal? diffKg = previousWeight.HasValue ? avgKg - previousWeight.Value : null;
+            decimal? adg = null;
+            if (diffKg.HasValue && previousDate.HasValue)
+            {
+                int days = Math.Max(1, (int)(ct.PhatSinhLuc.Date - previousDate.Value.Date).TotalDays);
+                adg = Math.Round((diffKg.Value / days) * 1000m, 1); // g / con / ngày
+            }
+
+            canMauHistory.Add(new DotCanMauHistoryItem
+            {
+                PhieuId = p.PhieuId,
+                MaPhieu = p.MaPhieu,
+                NgayCan = ct.PhatSinhLuc,
+                NgayTuoiNuoi = ngayTuoi,
+                SoConCanMau = soCon,
+                TongKhoiLuongMauKg = tongKg,
+                TrongLuongBinhQuanKg = avgKg,
+                TangTrongKgSoVoiTruoc = diffKg,
+                AdgGramNgay = adg,
+                PhuongPhap = p.PhuongPhap,
+                GhiChu = p.GhiChu
+            });
+
+            previousWeight = avgKg;
+            previousDate = ct.PhatSinhLuc;
+        }
+
+        ViewBag.CanMauHistory = canMauHistory;
+
+        // Trọng lượng bình quân hiện tại ước tính
+        decimal currentAvgWeight = previousWeight ?? (trongLuongGiongBinhQuan ?? 20m);
+        ViewBag.TrongLuongHienTaiUocTinh = currentAvgWeight;
+
+        // Tốc độ tăng trọng bình quân (ADG)
+        decimal? adgAverage = null;
+        if (canMauHistory.Any(c => c.AdgGramNgay.HasValue))
+        {
+            adgAverage = Math.Round(canMauHistory.Where(c => c.AdgGramNgay.HasValue).Average(c => c.AdgGramNgay!.Value), 0);
+        }
+        else if (startDate.HasValue && soNgayNuoi > 0 && trongLuongGiongBinhQuan.HasValue && previousWeight.HasValue && previousWeight.Value > trongLuongGiongBinhQuan.Value)
+        {
+            adgAverage = Math.Round(((previousWeight.Value - trongLuongGiongBinhQuan.Value) / soNgayNuoi) * 1000m, 0);
+        }
+        ViewBag.AdgAverage = adgAverage;
+
+        // Hao hụt
+        int tongMoDan = ViewBag.TongMoDan is int md ? md : 0;
+        int tongChet = ViewBag.TongChet is int c ? c : 0;
+        double tyLeHaoHut = tongMoDan > 0 ? Math.Round((double)tongChet / tongMoDan * 100, 2) : 0;
+        ViewBag.TyLeHaoHut = tyLeHaoHut;
+
+        // FCR ước tính (Feed Conversion Ratio: Tổng cám / Tổng tăng trọng)
+        decimal tongCamKg = ViewBag.TongCamKg is decimal cam ? cam : 0m;
+        int soDanHienTai = ViewBag.SoDanHienTai is int sd ? sd : 0;
+        int tongXuat = ViewBag.TongXuatBan is int xb ? xb : 0;
+        decimal initialPigWeight = trongLuongGiongBinhQuan ?? 20m;
+        decimal totalWeightGain = (soDanHienTai * Math.Max(0, currentAvgWeight - initialPigWeight)) + (tongXuat * Math.Max(0, 105m - initialPigWeight));
+        decimal? fcr = (totalWeightGain > 0 && tongCamKg > 0) ? Math.Round(tongCamKg / totalWeightGain, 2) : null;
+        ViewBag.FcrEstimated = fcr;
+
+        // Lịch chăn nuôi 4 giai đoạn
+        var giaiDoans = new List<LichChanNuoiGiaiDoanViewModel>
+        {
+            new()
+            {
+                GiaiDoanSo = 1,
+                TenGiaiDoan = "Giai đoạn 1: Úm & Thích Nghi",
+                MoTa = "Heo con mới nhập chuồng, làm quen môi trường, tiêm vaccine bổ sung và tập ăn thức ăn đậm đặc.",
+                KhoangNgay = "Ngày 1 - 30",
+                LoaiThucAn = "Cám tập ăn / Tiền tăng trưởng (Độ đạm cao 19-21%)",
+                MucTieuTrongLuong = "20kg ➔ 40kg",
+                DaQua = soNgayNuoi > 30,
+                DangDienRa = soNgayNuoi >= 1 && soNgayNuoi <= 30,
+                SapToi = soNgayNuoi < 1,
+                NhacNhoHanhDong = soNgayNuoi >= 25 && soNgayNuoi <= 30 ? "Chuẩn bị chuyển sang cám giai đoạn 2" : null
+            },
+            new()
+            {
+                GiaiDoanSo = 2,
+                TenGiaiDoan = "Giai đoạn 2: Tăng Trưởng",
+                MoTa = "Phát triển khung xương và cơ bắp, tốc độ tăng trưởng nhanh nhất trong chu kỳ.",
+                KhoangNgay = "Ngày 31 - 75",
+                LoaiThucAn = "Cám tăng trưởng (Độ đạm 16-18%)",
+                MucTieuTrongLuong = "40kg ➔ 75kg",
+                DaQua = soNgayNuoi > 75,
+                DangDienRa = soNgayNuoi >= 31 && soNgayNuoi <= 75,
+                SapToi = soNgayNuoi < 31,
+                NhacNhoHanhDong = (soNgayNuoi >= 40 && soNgayNuoi <= 50) ? "Đến lịch Cân mẫu đợt 1 (Mốc 45 ngày)" :
+                                 (soNgayNuoi >= 58 && soNgayNuoi <= 65) ? "Đến lịch Cân mẫu đợt 2 (Mốc 60 ngày)" : null
+            },
+            new()
+            {
+                GiaiDoanSo = 3,
+                TenGiaiDoan = "Giai đoạn 3: Vỗ Béo Hoàn Thiện",
+                MoTa = "Tích lũy khối lượng nạc và mỡ thăn, chuẩn bị đạt trọng lượng xuất chuồng tối ưu.",
+                KhoangNgay = "Ngày 76 - 120",
+                LoaiThucAn = "Cám vỗ béo / Xuất chuồng (Độ đạm 14-16%)",
+                MucTieuTrongLuong = "75kg ➔ 105-110kg",
+                DaQua = soNgayNuoi > 120,
+                DangDienRa = soNgayNuoi >= 76 && soNgayNuoi <= 120,
+                SapToi = soNgayNuoi < 76,
+                NhacNhoHanhDong = (soNgayNuoi >= 88 && soNgayNuoi <= 95) ? "Đến lịch Cân mẫu đợt 3 (Mốc 90 ngày)" :
+                                 (soNgayNuoi >= 105 && soNgayNuoi <= 115) ? "Đến lịch Cân mẫu đợt 4 (Mốc 110 ngày - Chốt trọng lượng xuất)" : null
+            },
+            new()
+            {
+                GiaiDoanSo = 4,
+                TenGiaiDoan = "Giai đoạn 4: Xuất Bán Thương Phẩm",
+                MoTa = "Liên hệ thương lái, chốt giá cân xe, chuẩn bị thủ tục kiểm dịch và xuất bán toàn bộ hoặc theo đợt.",
+                KhoangNgay = "Ngày 121 - 130+",
+                LoaiThucAn = "Duy trì khẩu phần ổn định trước khi xuất",
+                MucTieuTrongLuong = "105kg - 115kg+ (Đạt tiêu chuẩn xuất bán)",
+                DaQua = !loNuoi.DangHoatDong,
+                DangDienRa = soNgayNuoi > 120 && loNuoi.DangHoatDong,
+                SapToi = soNgayNuoi <= 120,
+                NhacNhoHanhDong = loNuoi.DangHoatDong && soNgayNuoi > 120 ? "Lô đã đủ điều kiện xuất bán. Hãy lập phiếu Xuất bán!" : null
+            }
+        };
+
+        ViewBag.LichChanNuoiGiaiDoans = giaiDoans;
+        ViewBag.GiaiDoanHienTai = giaiDoans.FirstOrDefault(g => g.DangDienRa)?.TenGiaiDoan ?? (soNgayNuoi > 120 ? "Đến kỳ xuất bán" : "Chưa nhập đàn");
 
         ViewBag.PhieuChuaHoanTatCount = await _context.PhieuNghiepVus.CountAsync(p =>
             p.LoId == loNuoi.LoId &&

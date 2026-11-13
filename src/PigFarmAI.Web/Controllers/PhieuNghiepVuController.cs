@@ -254,8 +254,9 @@ public class PhieuNghiepVuController : Controller
 
         var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
         var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+        var isNhanVien = await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
 
-        if (!isChuTrai && !isQuanLy) return Forbid();
+        if (!isChuTrai && !isQuanLy && !isNhanVien) return Forbid();
 
         IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuong).Where(l => l.DangHoatDong);
 
@@ -307,7 +308,7 @@ public class PhieuNghiepVuController : Controller
     // POST: PhieuNghiepVu/CreateMoLo
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateMoLo(MoLoCreateViewModel model)
+    public async Task<IActionResult> CreateMoLo(MoLoCreateViewModel model, string submitAction = "send")
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
@@ -316,8 +317,9 @@ public class PhieuNghiepVuController : Controller
 
         var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
         var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+        var isNhanVien = await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
 
-        if (!isChuTrai && !isQuanLy) return Forbid();
+        if (!isChuTrai && !isQuanLy && !isNhanVien) return Forbid();
 
         // Chống gửi lặp bằng RequestKey
         if (await _context.PhieuNghiepVus.AnyAsync(p => p.RequestKey == model.RequestKey))
@@ -365,8 +367,9 @@ public class PhieuNghiepVuController : Controller
 
         if (ModelState.IsValid && lo != null)
         {
+            bool isDraft = submitAction == "draft";
             // Chỉ Chủ trại mới được phép chọn xác nhận chính thức ngay
-            bool directConfirm = isChuTrai && model.XacNhanNgay;
+            bool directConfirm = isChuTrai && model.XacNhanNgay && !isDraft;
 
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
@@ -386,7 +389,7 @@ public class PhieuNghiepVuController : Controller
                     NguoiLapId = user.Id,
                     LoaiPhieu = LoaiPhieuConstants.MoLo,
                     TaoLuc = DateTime.Now,
-                    TrangThai = directConfirm ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan,
+                    TrangThai = isDraft ? TrangThaiPhieuConstants.Nhap : (directConfirm ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan),
                     BenNhan = model.NguonGiong?.Trim(),
                     GhiChu = model.GhiChu?.Trim(),
                     SucChuaTaiMo = lo.Chuong?.SucChua,
@@ -433,9 +436,11 @@ public class PhieuNghiepVuController : Controller
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
-                TempData["SuccessMessage"] = directConfirm 
-                    ? $"Đã lập và xác nhận chính thức phiếu mở đàn {phieu.MaPhieu}. Số đàn theo sổ tăng: +{model.SoLuongHeo} con."
-                    : $"Đã gửi phiếu mở đàn {phieu.MaPhieu} ({model.SoLuongHeo} con) thành công. Phiếu đang ở trạng thái 'Chờ xác nhận' từ Chủ trang trại.";
+                TempData["SuccessMessage"] = isDraft 
+                    ? $"Đã lưu nháp phiếu mở đàn {phieu.MaPhieu}."
+                    : (directConfirm 
+                        ? $"Đã lập và xác nhận chính thức phiếu mở đàn {phieu.MaPhieu}. Số đàn theo sổ tăng: +{model.SoLuongHeo} con."
+                        : $"Đã gửi phiếu mở đàn {phieu.MaPhieu} ({model.SoLuongHeo} con) thành công. Phiếu đang ở trạng thái 'Chờ xác nhận' từ Quản lý / Chủ trang trại.");
 
                 return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
             }
@@ -1064,8 +1069,9 @@ public class PhieuNghiepVuController : Controller
 
         var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
         var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+        var isNhanVien = await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
 
-        if (!isChuTrai && !isQuanLy) return Forbid();
+        if (!isChuTrai && !isQuanLy && !isNhanVien) return Forbid();
 
         var phieu = await _context.PhieuNghiepVus.FindAsync(id);
         if (phieu == null) return NotFound();

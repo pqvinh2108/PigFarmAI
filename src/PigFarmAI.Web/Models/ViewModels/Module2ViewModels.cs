@@ -307,5 +307,87 @@ public class NhatKyNgayViewModel
     public string? NguoiChot { get; set; }
     public DateTime? ChotLuc { get; set; }
     public string? GhiChu { get; set; }
+    public bool CoPhieuCamChoDuyet { get; set; }
+    public bool CoPhieuCamChinhThuc { get; set; }
+}
+
+public class DotCanMauHistoryItem
+{
+    public long PhieuId { get; set; }
+    public string MaPhieu { get; set; } = string.Empty;
+    public DateTime NgayCan { get; set; }
+    public int NgayTuoiNuoi { get; set; }
+    public int SoConCanMau { get; set; }
+    public decimal TongKhoiLuongMauKg { get; set; }
+    public decimal TrongLuongBinhQuanKg { get; set; }
+    public decimal? TangTrongKgSoVoiTruoc { get; set; }
+    public decimal? AdgGramNgay { get; set; } // Tốc độ tăng trọng bình quân g/ngày
+    public string? PhuongPhap { get; set; }
+    public string? GhiChu { get; set; }
+}
+
+public class LichChanNuoiGiaiDoanViewModel
+{
+    public int GiaiDoanSo { get; set; }
+    public string TenGiaiDoan { get; set; } = string.Empty;
+    public string MoTa { get; set; } = string.Empty;
+    public string KhoangNgay { get; set; } = string.Empty;
+    public string LoaiThucAn { get; set; } = string.Empty;
+    public string MucTieuTrongLuong { get; set; } = string.Empty;
+    public bool DaQua { get; set; }
+    public bool DangDienRa { get; set; }
+    public bool SapToi { get; set; }
+    public string? NhacNhoHanhDong { get; set; }
+}
+
+public class CongViecHangNgayItemViewModel
+{
+    public long LoId { get; set; }
+    public string MaLo { get; set; } = string.Empty;
+    public string TenChuong { get; set; } = string.Empty;
+    public int SoDanHienTai { get; set; }
+    public long NhatKyId { get; set; }
+    public DateTime Ngay { get; set; }
+
+    // 1. Cấp cám
+    public bool DaCapCam { get; set; }
+    public decimal? SoKgCamDaCap { get; set; }
+    public string TrangThaiCam { get; set; } = string.Empty; // "DA_CAP", "CHO_DUYET", "CHUA_GHI"
+
+    // 2. Kiểm tra heo chết
+    public bool DaKiemTraChet { get; set; }
+    public int? SoConChetTrongNgay { get; set; }
+    public string TrangThaiChet { get; set; } = string.Empty;
+
+    // 3. Quan sát lâm sàng
+    public bool DaQuanSat { get; set; }
+    public string? BieuHienQuanSat { get; set; }
+    public string TrangThaiQuanSat { get; set; } = string.Empty;
+
+    // 4. Cân mẫu định kỳ (nếu trong lịch)
+    public bool CoLichCanMauHomNay { get; set; }
+    public bool DaCanMauHomNay { get; set; }
+    public decimal? TrongLuongMauHomNay { get; set; }
+
+    // Chốt ngày
+    public bool DaChotNgay { get; set; }
+    public string? NguoiChot { get; set; }
+    public DateTime? ChotLuc { get; set; }
+
+    // Đếm số việc
+    public int TongSoViec => CoLichCanMauHomNay ? 4 : 3;
+    public int SoViecHoanThanh
+    {
+        get
+        {
+            int c = 0;
+            if (DaCapCam) c++;
+            if (DaKiemTraChet) c++;
+            if (DaQuanSat) c++;
+            if (CoLichCanMauHomNay && DaCanMauHomNay) c++;
+            return c;
+        }
+    }
+    public double TyLeHoanThanh => TongSoViec > 0 ? Math.Round((double)SoViecHoanThanh / TongSoViec * 100, 0) : 0;
 }
 
