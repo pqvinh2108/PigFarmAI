@@ -3,7 +3,10 @@
   <ItemGroup>
     <Compile Include="../../src/PigFarmAI.Web/Services/StockTimeline.cs" Link="StockTimeline.cs" />
     <Compile Include="../../src/PigFarmAI.Web/Models/Constants/AppConstants.cs" Link="AppConstants.cs" />
+    <Compile Include="../../src/PigFarmAI.Web/Models/ViewModels/Module1ViewModels.cs" Link="Module1ViewModels.cs" />
     <Compile Include="../../src/PigFarmAI.Web/Models/ViewModels/Module2ViewModels.cs" Link="Module2ViewModels.cs" />
+    <Compile Include="../../src/PigFarmAI.Web/Models/ViewModels/BaoCaoViewModels.cs" Link="BaoCaoViewModels.cs" />
+    <Compile Include="../../src/PigFarmAI.Web/Models/ViewModels/DashboardViewModel.cs" Link="DashboardViewModel.cs" />
   </ItemGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /><Compile Include="../../src/PigFarmAI.Web/Services/OpenAiChatService.cs" Link="OpenAiChatService.cs" /></ItemGroup>
 </Project>

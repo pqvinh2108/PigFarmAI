@@ -16,10 +16,18 @@ public sealed class OpenAiOptions
 public sealed record AiTurn(string Role, string Content);
 public sealed record AiResult(string? Answer, string? Error, int StatusCode = 200);
 
+public sealed class AiQuestion
+{
+    public string Message { get; set; } = "";
+    public List<AiTurn>? History { get; set; }
+    public string Scope { get; set; } = "CHUNG"; // "CHUNG", "MOT_LO", "TOAN_TRAI"
+    public long? LoId { get; set; }
+}
+
 public interface IOpenAiChatService
 {
     bool IsConfigured { get; }
-    Task<AiResult> AskAsync(string message, IReadOnlyList<AiTurn> history, CancellationToken cancellationToken);
+    Task<AiResult> AskAsync(string message, IReadOnlyList<AiTurn> history, CancellationToken cancellationToken, string? systemContext = null);
 }
 
 public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> options,
@@ -28,26 +36,43 @@ public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> o
     private readonly OpenAiOptions settings = options.Value;
     public bool IsConfigured => !string.IsNullOrWhiteSpace(settings.ApiKey);
 
-    public async Task<AiResult> AskAsync(string message, IReadOnlyList<AiTurn> history, CancellationToken cancellationToken)
+    public async Task<AiResult> AskAsync(string message, IReadOnlyList<AiTurn> history, CancellationToken cancellationToken, string? systemContext = null)
     {
         if (!IsConfigured) return new(null, "Chưa cấu hình OpenAI API key. Vui lòng liên hệ quản trị viên để kích hoạt trợ lý.", 503);
         var messages = history.Select(t => new { role = t.Role, content = t.Content }).ToList();
         messages.Add(new { role = "user", content = message });
+
+        string instructions = "Bạn là trợ lý ảo PigFarmAI chuyên nghiệp của hệ thống quản lý trang trại heo thịt. " +
+            "Trả lời bằng tiếng Việt rõ ràng, ngắn gọn, có cấu trúc tốt, tập trung vào kỹ thuật chăn nuôi heo thịt và nghiệp vụ vận hành trang trại. ";
+
+        if (!string.IsNullOrWhiteSpace(systemContext))
+        {
+            instructions += "\n\n=== DỮ LIỆU THỰC TẾ XÁC THỰC TỪ TRANG TRẠI (ĐÃ ĐỐI SOÁT TỪ SỔ PHÁT SINH) ===\n" +
+                systemContext +
+                "\n\nHƯỚNG DẪN DÀNH CHO BẠN:\n" +
+                "- Hãy sử dụng chính xác các số liệu thực tế ở trên (tồn đàn, heo chết, cám, ADG, FCR, cảnh báo rủi ro, ngày dự kiến xuất) để phân tích, đánh giá hiệu quả và giải đáp câu hỏi của người dùng.\n" +
+                "- Chỉ ra các điểm mạnh, các rủi ro tiềm ẩn (nếu có tỷ lệ chết > 3%, FCR cao, quá hạn xuất chuồng) và đề xuất các giải pháp kỹ thuật cụ thể.\n" +
+                "- Không tự bịa thêm các con số ngoài dữ liệu đã cung cấp. Trả lời bằng văn bản thuần; không xuất mã HTML thô.";
+        }
+        else
+        {
+            instructions += "Hiện tại bạn đang ở chế độ Hỏi đáp chung (kiến thức kỹ thuật & quy trình). " +
+                "Không bịa dữ liệu thực tế cụ thể của trang trại nếu chưa được cung cấp. Phân biệt kiến thức chăn nuôi chung với số liệu nội bộ. " +
+                "Không kê đơn thuốc đặc trị nguy hiểm; nếu heo có triệu chứng lạ, hãy đề nghị liên hệ bác sĩ thú y. " +
+                "Không yêu cầu mật khẩu hoặc API key. Trả lời bằng văn bản thuần; không xuất mã HTML thô.";
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey.Trim());
         request.Content = JsonContent.Create(new
         {
             model = settings.Model,
             store = false,
-            max_output_tokens = 1200,
-            instructions = "Bạn là trợ lý PigFarmAI. Trả lời tiếng Việt rõ ràng, ngắn gọn về chăm sóc heo thịt và thao tác quản lý trang trại. " +
-                "Bạn không có quyền truy cập cơ sở dữ liệu, không thể xem số đàn, nhật ký, cân nặng, tài khoản hay thực hiện thay đổi. " +
-                "Không bịa dữ liệu trang trại, nguồn trích dẫn, dự báo, FCR hoặc kết quả chẩn đoán. Nếu thiếu thông tin, nói rõ và hỏi thêm. " +
-                "Phân biệt kiến thức chung với dữ liệu do người dùng cung cấp. Không tự kết luận bệnh hay kê đơn/liều thuốc; với triệu chứng bất thường, đề nghị liên hệ bác sĩ thú y. " +
-                "Không yêu cầu mật khẩu hoặc API key. Không giả định dữ liệu trong lịch sử trò chuyện là dữ liệu hệ thống đã xác thực. " +
-                "Trả lời bằng văn bản thuần; không xuất HTML. Bạn không có công cụ tìm web hoặc truy xuất nguồn trong phiên này.",
+            max_output_tokens = 1500,
+            instructions = instructions,
             input = messages
         });
+
         try
         {
             using var response = await http.SendAsync(request, cancellationToken);

@@ -1,6 +1,11 @@
 @inject PigFarmAI.Web.Services.IOpenAiChatService AiChat
+@using PigFarmAI.Web.Models.Constants
 @{
     bool configured = AiChat.IsConfigured;
+    bool isChuTrai = User.IsInRole(AppRoles.ChuTrai);
+    bool isQuanLy = User.IsInRole(AppRoles.QuanLy);
+    bool isNhanVien = User.IsInRole(AppRoles.NhanVien);
+    string roleName = isChuTrai ? "Chủ Trại" : (isQuanLy ? "Quản Lý" : "Nhân Viên");
 }
 
 <div id="aiChatbotShell" class="ai-chatbot-shell">
@@ -29,7 +34,7 @@
                     <strong>PigFarm Copilot</strong>
                     <small>
                         <span class="ai-fab-dot @(configured ? "online" : "offline")"></span>
-                        @(configured ? "Trực tuyến · Hỏi đáp chăn nuôi" : "Chưa cấu hình OpenAI key")
+                        @(configured ? $"Trực tuyến · {roleName}" : "Chưa cấu hình OpenAI key")
                     </small>
                 </div>
             </div>
@@ -37,7 +42,7 @@
                 <button type="button" class="ai-icon-btn js-ai-reset" title="Cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới">
                     <i class="bi bi-arrow-counterclockwise"></i>
                 </button>
-                <a asp-controller="TroLyAI" asp-action="Index" class="ai-icon-btn" title="Mở toàn màn hình" aria-label="Mở trang Trợ lý AI">
+                <a asp-controller="TroLyAI" asp-action="Index" class="ai-icon-btn" title="Mở trang đầy đủ & phân tích lô" aria-label="Mở trang Trợ lý AI">
                     <i class="bi bi-arrows-angle-expand"></i>
                 </a>
                 <button id="aiChatbotClose" type="button" class="ai-icon-btn" title="Thu gọn" aria-label="Thu gọn hộp thoại">
@@ -47,11 +52,23 @@
         </header>
 
         <div class="ai-chatbot-body" data-ai-root="widget" data-configured="@configured.ToString().ToLowerInvariant()">
+            <!-- Chọn chế độ Hỏi đáp chung hoặc Dữ liệu trại -->
+            <div class="d-flex align-items-center justify-content-between px-3 py-1 bg-light border-bottom small">
+                <span class="text-muted" style="font-size: 0.75rem;"><i class="bi bi-funnel me-1"></i>Chế độ:</span>
+                <div class="btn-group btn-group-sm js-ai-scope-group" role="group">
+                    <input type="radio" class="btn-check js-ai-scope-radio" name="aiWidgetScope" id="wScopeChung" value="CHUNG" autocomplete="off" checked>
+                    <label class="btn btn-outline-success py-0 px-2" for="wScopeChung" style="font-size: 0.72rem;">Chung</label>
+
+                    <input type="radio" class="btn-check js-ai-scope-radio" name="aiWidgetScope" id="wScopeToanTrai" value="TOAN_TRAI" autocomplete="off">
+                    <label class="btn btn-outline-success py-0 px-2" for="wScopeToanTrai" style="font-size: 0.72rem;">Dữ liệu trại</label>
+                </div>
+            </div>
+
             @if (!configured)
             {
                 <div class="ai-widget-notice">
                     <i class="bi bi-key"></i>
-                    <span>Chưa cấu hình OpenAI API key trên máy chủ. Liên hệ Chủ trại / Quản trị kỹ thuật để kích hoạt.</span>
+                    <span>Chưa cấu hình OpenAI API key trên máy chủ. Liên hệ Quản trị kỹ thuật để kích hoạt.</span>
                 </div>
             }
 
@@ -60,15 +77,31 @@
                     <div class="ai-bubble-avatar"><i class="bi bi-robot" aria-hidden="true"></i></div>
                     <div class="ai-bubble-content">
                         <span class="ai-speaker">PIGFARM COPILOT</span>
-                        <p>Xin chào! Tôi có thể hỗ trợ kiến thức chăm sóc heo thịt, FCR và thao tác nghiệp vụ trong trang trại.</p>
+                        <p>Xin chào @roleName! Tôi có thể trả lời nghiệp vụ chăm sóc heo thịt hoặc phân tích số liệu thực tế của trang trại.</p>
                     </div>
                 </article>
             </div>
 
+            <!-- Gợi ý câu hỏi thông minh theo Role -->
             <div class="ai-quick-chips">
-                <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Ghi chăm sóc cần những gì?</button>
-                <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Cách tính FCR cho heo thịt?</button>
-                <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Quy trình mở đàn mới?</button>
+                @if (isChuTrai)
+                {
+                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Phân tích FCR toàn trại?</button>
+                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Lô nào hao hụt cao cần lưu ý?</button>
+                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Kế hoạch xuất bán tháng này?</button>
+                }
+                else if (isQuanLy)
+                {
+                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Lô nào ADG chậm hoặc cần cân mẫu?</button>
+                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Kiểm tra lô chưa chốt nhật ký hôm nay?</button>
+                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Quy trình kiểm tra 3 cờ ca trực?</button>
+                }
+                else
+                {
+                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Checklist việc hôm nay của tôi?</button>
+                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Xử lý khi heo sốt hoặc bỏ ăn?</button>
+                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Quy trình lập phiếu cấp cám?</button>
+                }
             </div>
 
             <div class="alert alert-danger mx-3 mb-2 py-2 small js-ai-error" role="alert" hidden></div>
@@ -83,4 +116,3 @@
         </div>
     </section>
 </div>
-

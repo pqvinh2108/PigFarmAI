@@ -31,6 +31,22 @@ document.addEventListener('DOMContentLoaded', () => {
         return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
     };
 
+    // Lắng nghe thay đổi Scope phân tích AI (Mục 20)
+    document.querySelectorAll('.js-ai-scope-radio').forEach(radio => {
+        radio.addEventListener('change', () => {
+            const val = radio.value;
+            const batchWrapper = document.querySelector('.js-ai-batch-wrapper');
+            const scopeLabel = document.querySelector('.js-ai-scope-label');
+            if (batchWrapper) {
+                batchWrapper.classList.toggle('d-none', val !== 'MOT_LO');
+                batchWrapper.classList.toggle('d-flex', val === 'MOT_LO');
+            }
+            if (scopeLabel) {
+                scopeLabel.textContent = val === 'MOT_LO' ? 'Một lô cụ thể' : (val === 'TOAN_TRAI' ? 'Toàn trang trại' : 'Hỏi đáp chung');
+            }
+        });
+    });
+
     const initChatInstance = root => {
         const form = root.querySelector('.js-ai-form');
         const input = root.querySelector('.js-ai-input');
@@ -148,6 +164,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (enabled) input.focus();
         });
 
+        const getActiveScope = () => {
+            const scopeRadio = root.querySelector('.js-ai-scope-radio:checked') ||
+                               document.querySelector('.js-ai-scope-radio:checked');
+            return scopeRadio ? scopeRadio.value : 'CHUNG';
+        };
+
+        const getSelectedLoId = () => {
+            const loSelect = document.getElementById('aiSelectedLoId');
+            return (loSelect && getActiveScope() === 'MOT_LO') ? parseInt(loSelect.value, 10) : null;
+        };
+
         form.addEventListener('submit', async event => {
             event.preventDefault();
             const question = input.value.trim();
@@ -161,6 +188,9 @@ document.addEventListener('DOMContentLoaded', () => {
             input.style.height = '';
             if (count) count.textContent = '0';
 
+            const scope = getActiveScope();
+            const loId = getSelectedLoId();
+
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 60000);
             try {
@@ -173,7 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         'Content-Type': 'application/json',
                         'RequestVerificationToken': token
                     },
-                    body: JSON.stringify({ message: question, history })
+                    body: JSON.stringify({ message: question, history, scope, loId })
                 });
                 if (response.redirected || response.status === 401 || response.status === 403)
                     throw new Error('Phiên đăng nhập đã hết hạn hoặc bạn không có quyền sử dụng Trợ lý AI.');

@@ -82,6 +82,10 @@ builder.Services.AddTransient<
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddMemoryCache();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "RequestVerificationToken";
+});
 
 // -----------------------------------------------------
 // Email & OTP services (real OTP)
