@@ -1,266 +1,831 @@
 @model PigFarmAI.Web.Models.ViewModels.DashboardViewModel
 @using PigFarmAI.Web.Models.Constants
 @{
-    ViewData["Title"] = "Tổng quan trang trại";
-    var canApprove = User.IsInRole(AppRoles.ChuTrai) || User.IsInRole(AppRoles.QuanLy);
+    ViewData["Title"] = "Trung Tâm Điều Hành Trang Trại";
+    var canApprove = Model.IsChuTrai || Model.IsQuanLy;
     var used = Model.TongSucChua > 0 ? Math.Clamp(100d * Model.TongSoHeoHienTai / Model.TongSucChua, 0, 100) : 0;
+    string roleName = Model.IsChuTrai ? "Chủ Trang Trại" : (Model.IsQuanLy ? "Quản Lý Trại" : "Nhân Viên Chăm Sóc");
+    int alertCount = Model.Alerts.Count;
+    int dangerAlertCount = Model.Alerts.Count(a => a.Level == "danger");
+    int checklistPercent = Model.TongLoChecklistHomNay > 0 
+        ? (int)Math.Round((double)Model.SoLoHoanThanhChecklistHomNay * 100 / Model.TongLoChecklistHomNay) 
+        : 100;
+
+    var batchLabels = Model.ActiveBatches.Select(b => b.MaLo).ToList();
+    var batchStocks = Model.ActiveBatches.Select(b => b.SoConHienTai).ToList();
+    var batchCapacities = Model.ActiveBatches.Select(b => b.SucChuaChuong).ToList();
+    var batchWeights = Model.ActiveBatches.Select(b => b.TrongLuongBinhQuanKg ?? 0m).ToList();
+
+    int gd1Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi <= 20).Sum(b => b.SoConHienTai);
+    int gd2Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi > 20 && b.SoNgayNuoi <= 60).Sum(b => b.SoConHienTai);
+    int gd3Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi > 60 && b.SoNgayNuoi <= 100).Sum(b => b.SoConHienTai);
+    int gd4Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi > 100).Sum(b => b.SoConHienTai);
 }
-<div class="overview-heading">
-    <div>
-        <div class="location-badge mb-2">
-            <span class="status-dot"></span>
-            VẬN HÀNH THÔNG MINH · MỖI NGÀY TỐT HƠN
-        </div>
-        <h1 class="header-title fs-2 mb-1">Tổng quan trang trại<span class="text-success">.</span></h1>
-        <p class="text-muted small mb-0">Theo dõi quy mô đàn heo, tỉ lệ sống đạt <strong class="text-success">@Model.TyLeSongTrungBinh.ToString("0.0")%</strong> và tổng cám <strong class="text-dark">@Model.TongCamTieuThuKg.ToString("N1") kg</strong> theo số liệu chính thức.</p>
-    </div>
-    <div class="d-flex flex-wrap gap-2">
-        @if (canApprove)
-        {
-            <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" class="btn btn-farm-outline">
-                <i class="bi bi-truck text-primary"></i> Xuất bán heo
-            </a>
-        }
-        <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="btn btn-farm-primary shadow-sm">
-            <i class="bi bi-plus-lg"></i> Ghi chăm sóc
-        </a>
-    </div>
-</div>
-@if (!Model.HasRealData)
-{
-    <div class="alert alert-warning border shadow-sm" role="alert">
-        <i class="bi bi-exclamation-triangle-fill me-2"></i>Chưa tải được dữ liệu vận hành. Vui lòng tải lại trang hoặc liên hệ quản trị viên kỹ thuật.
-    </div>
-}
-else
-{
-    if (Model.Alerts.Any())
-    {
-        <div class="dashboard-alerts mb-4" aria-label="Cảnh báo vận hành hôm nay">
-            @foreach (var alert in Model.Alerts)
-            {
-                <div class="dashboard-alert-item alert-@alert.Level shadow-sm">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle d-flex align-items-center justify-content-center bg-white shadow-xs" style="width: 36px; height: 36px;">
-                            <i class="bi bi-bell-fill text-warning"></i>
-                        </div>
-                        <div>
-                            <strong>@alert.Title</strong>
-                            <small class="text-muted">@alert.Description</small>
-                        </div>
-                    </div>
-                    <a asp-controller="@alert.Controller" asp-action="@alert.Action" class="btn btn-sm btn-light border fw-semibold">@alert.ActionText <i class="bi bi-arrow-up-right ms-1"></i></a>
+
+<div class="page-container py-2">
+    <!-- 1. Executive Farm Command Header -->
+    <header class="executive-command-header card border-0 shadow-sm p-4 mb-4" 
+            style="background: linear-gradient(135deg, #064e3b 0%, #065f46 45%, #047857 100%); border-radius: 16px; color: #ffffff;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="badge bg-white bg-opacity-20 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
+                        <span class="status-dot bg-success d-inline-block me-1" style="width: 8px; height: 8px; border-radius: 50%;"></span>
+                        ĐIỀU HÀNH TRANG TRẠI · @roleName.ToUpper()
+                    </span>
+                    @if (dangerAlertCount > 0)
+                    {
+                        <span class="badge bg-danger text-white px-2 py-1 rounded-pill small animate-pulse">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i> Có @dangerAlertCount vấn đề cần xử lý
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-success text-white px-2 py-1 rounded-pill small">
+                            <i class="bi bi-shield-check me-1"></i> Vận hành ổn định
+                        </span>
+                    }
                 </div>
-            }
+                <h1 class="fs-2 fw-bold mb-1 text-white text-shadow-sm">
+                    Trung Tâm Điều Hành Trang Trại PigFarmAI<span class="text-warning">.</span>
+                </h1>
+                <p class="text-white-50 small mb-0">
+                    Quy mô tổng đàn: <strong class="text-white">@Model.TongSoHeoHienTai.ToString("N0") con</strong> · 
+                    Tỉ lệ sống trung bình: <strong class="text-warning">@Model.TyLeSongTrungBinh.ToString("0.0")%</strong> · 
+                    Tổng cám đã tiêu thụ: <strong class="text-white">@Model.TongCamTieuThuKg.ToString("N1") kg</strong>
+                </p>
+            </div>
+            
+            <!-- Quick Executive Action Toolbar -->
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                @if (canApprove)
+                {
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-truck"></i> Xuất Bán Heo
+                    </a>
+                    <a asp-controller="PhieuNghiepVu" asp-action="PendingApproval" class="btn btn-light text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-2 position-relative">
+                        <i class="bi bi-check2-circle text-success"></i> Phê Duyệt Phiếu
+                        @if (Model.PhieuChoDuyet > 0)
+                        {
+                            <span class="badge rounded-pill bg-danger text-white ms-1">
+                                @Model.PhieuChoDuyet
+                            </span>
+                        }
+                    </a>
+                }
+                <a asp-controller="BaoCao" asp-action="Index" class="btn btn-white bg-white text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-bar-chart-line-fill text-primary"></i> Báo Cáo FCR / ADG
+                </a>
+                <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-outline-light px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-robot text-warning"></i> Trợ Lý AI
+                </a>
+            </div>
+        </div>
+    </header>
+
+    @if (!Model.HasRealData)
+    {
+        <div class="alert alert-warning border shadow-sm rounded-3 p-3 mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>Chưa tải được dữ liệu vận hành trang trại. Vui lòng tải lại trang hoặc liên hệ quản trị viên kỹ thuật.
         </div>
     }
-<div class="metric-grid mb-4">
-    <article class="metric-card metric-featured">
-        <div class="metric-label">ĐÀN HEO HIỆN TẠI <i class="bi bi-collection-fill fs-5"></i></div>
-        <div class="metric-value">@Model.TongSoHeoHienTai.ToString("N0")<span>con</span></div>
-        <div class="metric-caption"><i class="bi bi-heart-pulse text-success me-1"></i>Tỉ lệ sống TB: <strong>@Model.TyLeSongTrungBinh.ToString("0.0")%</strong> (@Model.SoLoDangNuoi lô)</div>
-        <span class="metric-decoration" aria-hidden="true">◒</span>
-    </article>
-    <article class="metric-card">
-        <div class="metric-label">CHUỒNG ĐANG SỬ DỤNG <i class="bi bi-house-door-fill text-primary fs-5"></i></div>
-        <div class="metric-value">@Model.ChuongDangDung<span>/ @Model.TongSoChuong</span></div>
-        <div class="metric-caption"><i class="bi bi-shield-check text-muted me-1"></i>Sức chứa thiết kế: <strong>@Model.TongSucChua.ToString("N0")</strong> con</div>
-    </article>
-    <article class="metric-card">
-        <div class="metric-label">NHẬT KÝ HÔM NAY <i class="bi bi-calendar2-check-fill text-warning fs-5"></i></div>
-        <div class="metric-value">@Model.LoChuaChotHomNay<span>lô chưa chốt</span></div>
-        <a asp-controller="NhatKyNgay" asp-action="Index" class="metric-link fw-semibold">Kiểm tra & chốt ngày <i class="bi bi-arrow-right"></i></a>
-    </article>
-    <article class="metric-card">
-        <div class="metric-label">PHIẾU CHỜ XÁC NHẬN <i class="bi bi-hourglass-split text-info fs-5"></i></div>
-        <div class="metric-value">@Model.PhieuChoDuyet<span>phiếu</span></div>
-        <a asp-controller="PhieuNghiepVu" asp-action="@(canApprove ? "PendingApproval" : "Index")" class="metric-link fw-semibold">@(Model.DonXuatBanChoDuyet > 0 ? $"Có {Model.DonXuatBanChoDuyet} phiếu xuất bán" : (canApprove ? "Kiểm tra & phê duyệt" : "Xem phiếu nghiệp vụ")) <i class="bi bi-arrow-right"></i></a>
-    </article>
-</div>
-<div class="overview-grid">
-    <section class="surface-panel shadow-sm">
-        <div class="panel-title">
-            <div>
-                <span class="eyebrow">TÌNH HÌNH CHĂN NUÔI</span>
-                <h2 class="fw-bold">Quy mô đàn theo lô</h2>
-            </div>
-            <span class="subtle-chip"><span class="status-dot"></span> Số liệu từ sổ phát sinh</span>
-        </div>
-        @if (!Model.ActiveBatches.Any()) {
-            <div class="farm-empty">
-                <i class="bi bi-collection fs-1 text-muted d-block mb-2"></i>
-                <h3 class="h5 fw-bold">Chưa có lô đang hoạt động</h3>
-                <p class="text-muted small">Tạo hồ sơ lô và phê duyệt mở đàn để bắt đầu theo dõi tự động.</p>
-                @if (User.IsInRole(AppRoles.ChuTrai)) {
-                    <a asp-controller="LoNuoi" asp-action="Create" class="btn btn-sm btn-farm-primary mt-2">Tạo lô đầu tiên</a>
-                }
-            </div>
-        }
-        else
+    else
+    {
+        <!-- 2. Smart Alerts & Operational Risk Hub (Mục 17) -->
+        @if (Model.Alerts.Any())
         {
-            <div class="stock-bars" role="list" aria-label="Số heo hiện tại và sức chứa theo từng lô">
-            @foreach (var batch in Model.ActiveBatches)
-            {
-                var percent = batch.SucChuaChuong > 0 ? Math.Clamp(100d * batch.SoConHienTai / batch.SucChuaChuong, 0, 100) : 0;
-                <div class="stock-bar-row py-2" role="listitem">
-                    <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@batch.LoId" class="text-dark fw-bold text-decoration-none">
-                        @batch.MaLo
-                        <small class="d-block text-muted fw-normal">@batch.MaChuong · @batch.SoNgayNuoi ngày tuổi</small>
-                    </a>
-                    <div class="stock-track" style="height: 10px; border-radius: 99px;">
-                        <span style="width:@(percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%; border-radius: 99px;"></span>
+            <section class="card border-0 shadow-sm p-3 mb-4 rounded-4 bg-white" aria-label="Trung tâm cảnh báo vận hành">
+                <div class="d-flex align-items-center justify-content-between mb-3 px-1">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="rounded-circle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                            <i class="bi bi-shield-exclamation fs-6"></i>
+                        </span>
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark">TRUNG TÂM CẢNH BÁO RỦI RO & NHẮC VIỆC TRANG TRẠI</h6>
+                            <small class="text-muted">Tự động phát hiện bất thường: hao hụt đàn, quên cấp cám/chốt sổ, hạn cân mẫu và xuất bán</small>
+                        </div>
                     </div>
-                    <strong class="text-end">@batch.SoConHienTai <small class="text-muted fw-normal">con</small></strong>
+                    <span class="badge bg-danger text-white rounded-pill px-3 py-1">@alertCount cảnh báo</span>
                 </div>
-            }
-            </div>
-            <div class="chart-footnote d-flex align-items-center justify-content-between pt-3 border-top mt-3 text-muted small">
-                <div>
-                    <span class="legend-square"></span> Số đàn thực tế
-                    <span class="ms-3 legend-square muted"></span> Sức chứa tối đa
+                
+                <div class="row g-2">
+                    @foreach (var alert in Model.Alerts)
+                    {
+                        string alertCardClass = alert.Level switch
+                        {
+                            "danger" => "border-danger-subtle bg-danger-subtle bg-opacity-25",
+                            "warning" => "border-warning-subtle bg-warning-subtle bg-opacity-25",
+                            "info" => "border-info-subtle bg-info-subtle bg-opacity-25",
+                            _ => "border-success-subtle bg-success-subtle bg-opacity-25"
+                        };
+
+                        string alertIconClass = alert.Level switch
+                        {
+                            "danger" => "bi-exclamation-octagon-fill text-danger",
+                            "warning" => "bi-exclamation-triangle-fill text-warning-emphasis",
+                            "info" => "bi-info-circle-fill text-info",
+                            _ => "bi-check-circle-fill text-success"
+                        };
+
+                        <div class="col-12 col-md-6">
+                            <div class="card p-3 border @alertCardClass rounded-3 h-100 shadow-xs">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div class="d-flex align-items-start gap-3">
+                                        <div class="rounded-circle d-flex align-items-center justify-content-center bg-white shadow-xs flex-shrink-0 mt-1" style="width: 34px; height: 34px;">
+                                            <i class="bi @alertIconClass fs-6"></i>
+                                        </div>
+                                        <div>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <strong class="text-dark small">@alert.Title</strong>
+                                                @if (!string.IsNullOrEmpty(alert.Badge))
+                                                {
+                                                    <span class="badge @(alert.Level == "danger" ? "bg-danger" : "bg-warning text-dark") text-white" style="font-size: 0.68rem;">
+                                                        @alert.Badge
+                                                    </span>
+                                                }
+                                            </div>
+                                            <div class="text-muted small mt-1" style="font-size: 0.8rem;">@alert.Description</div>
+                                        </div>
+                                    </div>
+                                    <a asp-controller="@alert.Controller" asp-action="@alert.Action" class="btn btn-sm btn-white bg-white border text-dark fw-semibold text-nowrap shadow-xs py-1 px-2" style="font-size: 0.78rem;">
+                                        @alert.ActionText <i class="bi bi-arrow-right ms-1"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    }
                 </div>
-                <span>Phạm vi: @Model.ActiveBatches.Count lô</span>
-            </div>
+            </section>
         }
-    </section>
-    <section class="surface-panel workflow-panel shadow-sm">
-        <span class="eyebrow">QUY TRÌNH HẰNG NGÀY</span>
-        <h2 class="fw-bold mb-1">Vận hành tiêu chuẩn</h2>
-        <p class="text-muted small mb-3">Thực hiện đầy đủ theo chu trình khép kín của trang trại.</p>
-        <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="workflow-link">
-            <span>01</span>
-            <div>
-                <strong>Ghi nhận chăm sóc</strong>
-                <small class="text-muted">Cấp cám, ghi heo chết & triệu chứng</small>
-            </div>
-            <i class="bi bi-chevron-right text-muted"></i>
-        </a>
-        <a asp-controller="NhatKyNgay" asp-action="Index" class="workflow-link">
-            <span>02</span>
-            <div>
-                <strong>Kiểm tra nhật ký ngày</strong>
-                <small class="text-muted">Rà soát đủ 3 cờ & chốt sổ ca trực</small>
-            </div>
-            <i class="bi bi-chevron-right text-muted"></i>
-        </a>
-        <a asp-controller="BaoCao" asp-action="Index" class="workflow-link">
-            <span>03</span>
-            <div>
-                <strong>Báo cáo & đối chiếu sổ</strong>
-                <small class="text-muted">Tồn đàn, tỉ lệ sống, xuất bán & Excel</small>
-            </div>
-            <i class="bi bi-chevron-right text-muted"></i>
-        </a>
-        <div class="capacity-note mt-3 pt-3 border-top">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <strong class="small fw-semibold text-dark">Hiệu suất lấp đầy chuồng</strong>
-                <span class="badge bg-light text-success border">@used.ToString("0")% sức chứa</span>
-            </div>
-            <div class="stock-track" style="height: 6px; border-radius: 99px;">
-                <span style="width:@(used.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%; border-radius: 99px;"></span>
-            </div>
-            <small class="text-muted d-block mt-1">Dựa trên các chuồng có lô đang hoạt động.</small>
-        </div>
-    </section>
-</div>
-<section class="card-modern mt-4">
-    <div class="card-header-modern">
-        <div>
-            <span class="eyebrow">GIÁM SÁT TRẠI</span>
-            <h5 class="fw-bold mb-0 text-dark">Các lô đang nuôi <span class="badge bg-success-subtle text-success ms-2">@Model.ActiveBatches.Count lô</span></h5>
-        </div>
-        <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-sm btn-farm-outline">Tất cả lô nuôi <i class="bi bi-arrow-right ms-1"></i></a>
-    </div>
-    <div class="table-responsive-modern">
-        <table class="table-farm mb-0" id="dashboardBatches">
-            <thead>
-                <tr>
-                    <th>LÔ NUÔI / CHUỒNG</th>
-                    <th>THỜI GIAN NUÔI</th>
-                    <th>SỐ ĐÀN HIỆN TẠI</th>
-                    <th class="text-center">NHẬT KÝ HÔM NAY</th>
-                    <th>NHÂN SỰ PHỤ TRÁCH</th>
-                    <th class="text-center">TRẠNG THÁI</th>
-                    <th class="text-end">THAO TÁC</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var b in Model.ActiveBatches) {
-                    <tr>
-                        <td>
-                            <a class="fw-bold text-success text-decoration-none" asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId">@b.MaLo</a>
-                            <small class="d-block text-muted">Chuồng: @b.TenChuong</small>
-                        </td>
-                        <td>
-                            <strong>@b.SoNgayNuoi ngày</strong>
-                            <small class="d-block text-muted">Mở: @b.NgayBatDau.ToString("dd/MM/yyyy")</small>
-                        </td>
-                        <td>
-                            <span class="fw-bold fs-6">@b.SoConHienTai.ToString("N0")</span> <span class="text-muted small">con</span>
-                            @if (b.SoConBanDau > 0) {
-                                <small class="d-block text-success fw-semibold">Tỉ lệ sống: @b.TyLeSong.ToString("0.0")%</small>
-                            }
-                        </td>
-                        <td class="text-center">
-                            @if (b.SoConBanDau == 0) {
-                                <span class="badge bg-light text-muted border">Chưa mở đàn</span>
-                            } else if (b.DaChotHomNay) {
-                                <span class="badge-status active"><i class="bi bi-check-circle-fill"></i> Đã chốt</span>
-                            } else {
-                                <span class="badge-status pending"><i class="bi bi-clock-fill"></i> Chưa chốt</span>
-                            }
-                        </td>
-                        <td>
-                            <div class="fw-semibold text-dark">@b.QuanLyPhuTrach</div>
-                        </td>
-                        <td class="text-center">
-                            <span class="badge-status @(b.SoConBanDau > 0 ? "active" : "pending")">
-                                <i class="bi bi-dot"></i> @b.TrangThai
-                            </span>
-                        </td>
-                        <td class="text-end">
-                            <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId" class="btn btn-sm btn-light border fw-semibold" aria-label="Chi tiết lô @b.MaLo">
-                                Chi tiết <i class="bi bi-arrow-right"></i>
-                            </a>
-                        </td>
-                    </tr>
-                }
-                @if (!Model.ActiveBatches.Any()) {
-                    <tr>
-                        <td colspan="7" class="text-center text-muted py-4">Chưa có lô hoạt động trong phạm vi phụ trách.</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-</section>
-<section class="card-modern mt-4">
-    <div class="card-header-modern">
-        <div>
-            <span class="eyebrow">NHẬT KÝ THAO TÁC</span>
-            <h5 class="fw-bold mb-0 text-dark">Hoạt động gần đây</h5>
-        </div>
-        <span class="text-muted small">Các phiếu ghi nhận trong phạm vi phân quyền</span>
-    </div>
-    <div class="p-3">
-        <div class="activity-feed">
-            @foreach (var log in Model.RecentActivities) {
-                <article class="activity-entry px-3 py-2 border-bottom">
-                    <span class="activity-symbol activity-@log.BadgeColor">
-                        <i class="bi @log.Icon"></i>
-                    </span>
-                    <div>
-                        <strong class="text-dark">@log.MoTa</strong>
-                        <small class="text-muted">Bởi: @log.NguoiThucHien</small>
+
+        <!-- 3. Executive KPI Command Center (5 Stat Cards) -->
+        <div class="row g-3 mb-4">
+            <!-- Card 1: Tổng đàn hiện tại -->
+            <div class="col-sm-6 col-xl">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">ĐÀN HEO HIỆN TẠI</span>
+                        <span class="badge bg-success-subtle text-success p-2 rounded-3"><i class="bi bi-collection-fill fs-6"></i></span>
                     </div>
-                    <time class="badge bg-light text-muted border">@log.ThoiGian.ToString("HH:mm · dd/MM")</time>
-                </article>
-            }
-            @if (!Model.RecentActivities.Any()) {
-                <p class="text-muted text-center py-4 mb-0">Chưa có hoạt động được ghi nhận.</p>
-            }
+                    <div class="fs-2 fw-bold text-dark font-monospace mb-1">
+                        @Model.TongSoHeoHienTai.ToString("N0") <span class="fs-6 fw-normal text-muted">con</span>
+                    </div>
+                    <div class="small text-muted mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
+                        <span>Tỉ lệ sống: <strong class="text-success">@Model.TyLeSongTrungBinh.ToString("0.0")%</strong></span>
+                        <span class="badge bg-light text-dark border">@Model.SoLoDangNuoi lô nuôi</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 2: Công suất chuồng & lấp đầy -->
+            <div class="col-sm-6 col-xl">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">CÔNG SUẤT CHUỒNG</span>
+                        <span class="badge bg-primary-subtle text-primary p-2 rounded-3"><i class="bi bi-house-door-fill fs-6"></i></span>
+                    </div>
+                    <div class="fs-2 fw-bold text-primary font-monospace mb-1">
+                        @Model.ChuongDangDung <span class="fs-6 fw-normal text-muted">/ @Model.TongSoChuong chuồng</span>
+                    </div>
+                    <div class="small text-muted mt-auto pt-2 border-top">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Lấp đầy: <strong class="text-dark">@used.ToString("0")%</strong></span>
+                            <span>Sức chứa: @Model.TongSucChua.ToString("N0")</span>
+                        </div>
+                        <div class="progress" style="height: 6px; border-radius: 99px; background-color: #e2e8f0;">
+                            <div class="progress-bar bg-primary" role="progressbar" style="width: @used.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 3: Chỉ số Kỹ Thuật (ADG & FCR) -->
+            <div class="col-sm-6 col-xl">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">TĂNG TRỌNG & FCR</span>
+                        <span class="badge bg-info-subtle text-info-emphasis p-2 rounded-3"><i class="bi bi-speedometer2 fs-6"></i></span>
+                    </div>
+                    <div class="fs-2 fw-bold text-dark font-monospace mb-1">
+                        @(Model.AdgBinhQuan.HasValue ? $"+{Model.AdgBinhQuan.Value:N0}" : "—") 
+                        <span class="fs-6 fw-normal text-muted">g/ngày</span>
+                    </div>
+                    <div class="small text-muted mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
+                        <span>FCR ước tính: <strong class="text-success">@(Model.FcrUocTinh.HasValue ? Model.FcrUocTinh.Value.ToString("N2") : "Theo dõi")</strong></span>
+                        <a asp-controller="BaoCao" asp-action="Index" class="text-decoration-none text-primary fw-semibold" style="font-size: 0.75rem;">
+                            Báo cáo &rarr;
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 4: Kiểm soát ca trực hôm nay -->
+            <div class="col-sm-6 col-xl">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">TIẾN ĐỘ CA HÔM NAY</span>
+                        <span class="badge bg-warning-subtle text-warning-emphasis p-2 rounded-3"><i class="bi bi-calendar2-check-fill fs-6"></i></span>
+                    </div>
+                    <div class="fs-2 fw-bold text-dark font-monospace mb-1">
+                        @Model.SoLoHoanThanhChecklistHomNay/@Model.TongLoChecklistHomNay 
+                        <span class="fs-6 fw-normal text-muted">lô xong</span>
+                    </div>
+                    <div class="small text-muted mt-auto pt-2 border-top">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="@(Model.LoChuaChotHomNay > 0 ? "text-danger fw-bold" : "text-success fw-bold")">
+                                @(Model.LoChuaChotHomNay > 0 ? $"{Model.LoChuaChotHomNay} lô chưa chốt ca" : "Đã chốt 100% ca ngày")
+                            </span>
+                            <span>@checklistPercent%</span>
+                        </div>
+                        <div class="progress" style="height: 6px; border-radius: 99px; background-color: #e2e8f0;">
+                            <div class="progress-bar @(checklistPercent >= 100 ? "bg-success" : "bg-warning")" role="progressbar" style="width: @checklistPercent%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 5: Phiếu chờ duyệt -->
+            <div class="col-sm-6 col-xl">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">CHỜ DUYỆT NGHIỆP VỤ</span>
+                        <span class="badge bg-danger-subtle text-danger p-2 rounded-3 position-relative">
+                            <i class="bi bi-hourglass-split fs-6"></i>
+                            @if (Model.PhieuChoDuyet > 0)
+                            {
+                                <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle"></span>
+                            }
+                        </span>
+                    </div>
+                    <div class="fs-2 fw-bold text-dark font-monospace mb-1">
+                        @Model.PhieuChoDuyet <span class="fs-6 fw-normal text-muted">phiếu</span>
+                    </div>
+                    <div class="small text-muted mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
+                        <span class="text-muted">Xuất bán: <strong class="@(Model.DonXuatBanChoDuyet > 0 ? "text-danger" : "text-dark")">@Model.DonXuatBanChoDuyet</strong></span>
+                        <a asp-controller="PhieuNghiepVu" asp-action="@(canApprove ? "PendingApproval" : "Index")" class="text-decoration-none text-danger fw-bold" style="font-size: 0.75rem;">
+                            Xử lý ngay &rarr;
+                        </a>
+                    </div>
+                </div>
+            </div>
         </div>
-    </div>
-</section>
-}
+
+        <!-- 4. Interactive Analytics & Executive Charts Hub -->
+        <section class="card border-0 shadow-sm p-4 mb-4 rounded-4 bg-white" aria-label="Biểu đồ phân tích vận hành">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-2">
+                <div>
+                    <div class="location-badge mb-1" style="font-size: 0.68rem;">
+                        <span class="status-dot"></span> PHÂN TÍCH TRỰC QUAN & XU HƯỚNG
+                    </div>
+                    <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                        <i class="bi bi-bar-chart-line-fill text-success"></i>
+                        <span>Biểu Đồ Vận Hành & Cơ Cấu Đàn Heo</span>
+                    </h5>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-light text-muted border px-2 py-1 small">
+                        <i class="bi bi-clock-history me-1"></i> Số liệu từ Sổ phát sinh
+                    </span>
+                    <a asp-controller="BaoCao" asp-action="Index" class="btn btn-sm btn-outline-success">
+                        Xem chi tiết báo cáo FCR/ADG &rarr;
+                    </a>
+                </div>
+            </div>
+
+            @if (!Model.ActiveBatches.Any())
+            {
+                <div class="p-4 text-center text-muted">
+                    <i class="bi bi-bar-chart fs-1 text-muted d-block mb-2"></i>
+                    <p class="mb-0">Chưa có dữ liệu lô nuôi đang hoạt động để hiển thị biểu đồ phân tích.</p>
+                </div>
+            }
+            else
+            {
+                <div class="row g-4 align-items-stretch">
+                    <!-- Chart 1: Bar Chart - Quy mô đàn & Sức chứa theo từng Lô -->
+                    <div class="col-lg-7 col-xl-8">
+                        <div class="p-3 rounded-3 bg-light bg-opacity-50 border h-100 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <div>
+                                    <strong class="text-dark small d-block">Quy Mô Đàn Thực Tế & Sức Chứa Thiết Kế</strong>
+                                    <small class="text-muted" style="font-size: 0.75rem;">So sánh số heo hiện tại với sức chứa chuồng và trọng lượng bình quân (kg/con)</small>
+                                </div>
+                                <div class="d-flex gap-2 small" style="font-size: 0.72rem;">
+                                    <span class="d-flex align-items-center gap-1"><span style="width: 10px; height: 10px; background-color: #16a34a; border-radius: 2px; display: inline-block;"></span> Đàn hiện tại</span>
+                                    <span class="d-flex align-items-center gap-1"><span style="width: 10px; height: 10px; background-color: #cbd5e1; border-radius: 2px; display: inline-block;"></span> Sức chứa</span>
+                                    <span class="d-flex align-items-center gap-1"><span style="width: 10px; height: 10px; background-color: #f59e0b; border-radius: 50%; display: inline-block;"></span> TLBQ (kg)</span>
+                                </div>
+                            </div>
+                            <div class="chart-container flex-grow-1" style="position: relative; min-height: 260px;">
+                                <canvas id="chartBatchCapacity"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chart 2: Doughnut Chart - Cơ cấu đàn theo 4 Giai đoạn Vòng đời -->
+                    <div class="col-lg-5 col-xl-4">
+                        <div class="p-3 rounded-3 bg-light bg-opacity-50 border h-100 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <div>
+                                    <strong class="text-dark small d-block">Cơ Cấu Đàn Theo 4 Giai Đoạn</strong>
+                                    <small class="text-muted" style="font-size: 0.75rem;">Phân bổ đàn heo theo lộ trình 120 ngày</small>
+                                </div>
+                            </div>
+                            <div class="chart-container flex-grow-1 d-flex align-items-center justify-content-center" style="position: relative; min-height: 200px;">
+                                <canvas id="chartLifecycleDoughnut"></canvas>
+                            </div>
+                            <div class="row g-1 pt-2 border-top mt-2 text-center" style="font-size: 0.7rem;">
+                                <div class="col-3">
+                                    <div class="p-1 rounded" style="background-color: #e0f2fe; color: #0369a1;">
+                                        <div class="fw-bold">@gd1Count con</div>
+                                        <div class="text-truncate" title="Giai đoạn 1: Nhập đàn">GĐ1: Nhập</div>
+                                    </div>
+                                </div>
+                                <div class="col-3">
+                                    <div class="p-1 rounded" style="background-color: #dcfce7; color: #15803d;">
+                                        <div class="fw-bold">@gd2Count con</div>
+                                        <div class="text-truncate" title="Giai đoạn 2: Tăng trưởng">GĐ2: Lớn</div>
+                                    </div>
+                                </div>
+                                <div class="col-3">
+                                    <div class="p-1 rounded" style="background-color: #fef3c7; color: #b45309;">
+                                        <div class="fw-bold">@gd3Count con</div>
+                                        <div class="text-truncate" title="Giai đoạn 3: Vỗ béo">GĐ3: Béo</div>
+                                    </div>
+                                </div>
+                                <div class="col-3">
+                                    <div class="p-1 rounded" style="background-color: #ffedd5; color: #c2410c;">
+                                        <div class="fw-bold">@gd4Count con</div>
+                                        <div class="text-truncate" title="Giai đoạn 4: Xuất bán">GĐ4: Xuất</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </section>
+
+        <!-- 5. Strategic Operations Grid (Main Table Left + Executive Hub Right) -->
+        <div class="row g-4 mb-4">
+            <!-- Cột Trái: Bảng Giám Sát Hạm Đội Lô Nuôi (Fleet Monitor) -->
+            <div class="col-xl-8">
+                <section class="card card-modern border-0 shadow-sm rounded-4 h-100">
+                    <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <div class="location-badge mb-1" style="font-size: 0.68rem;">
+                                <span class="status-dot"></span> GIÁM SÁT CHI TIẾT ĐÀN HEO
+                            </div>
+                            <h5 class="fw-bold mb-0 text-dark">
+                                Danh Sách Lô Nuôi Đang Hoạt Động 
+                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-2">@Model.ActiveBatches.Count lô</span>
+                            </h5>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="search-input-wrapper" style="width: 220px;">
+                                <i class="bi bi-search"></i>
+                                <input type="text" class="form-control form-control-sm" placeholder="Tìm lô, chuồng..." data-table-search="dashboardBatchesTable">
+                            </div>
+                            <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-sm btn-outline-secondary">
+                                Xem tất cả &rarr;
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive-modern">
+                        <table class="table-farm mb-0" id="dashboardBatchesTable">
+                            <thead>
+                                <tr>
+                                    <th>LÔ NUÔI & CHUỒNG</th>
+                                    <th>NGÀY TUỔI</th>
+                                    <th class="text-end">TỒN ĐÀN</th>
+                                    <th class="text-end">BQ GẦN NHẤT</th>
+                                    <th class="text-center">CÁM HÔM NAY</th>
+                                    <th class="text-center">CHỐT CA</th>
+                                    <th>QUẢN LÝ / NHÂN VIÊN</th>
+                                    <th class="text-center">DỰ KIẾN XUẤT</th>
+                                    <th class="text-end">THAO TÁC</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!Model.ActiveBatches.Any())
+                                {
+                                    <tr>
+                                        <td colspan="9" class="text-center py-5 text-muted">
+                                            <i class="bi bi-collection fs-2 d-block mb-2 text-muted"></i>
+                                            Hiện tại chưa có lô nuôi nào đang hoạt động.
+                                            @if (Model.IsChuTrai)
+                                            {
+                                                <div class="mt-2">
+                                                    <a asp-controller="LoNuoi" asp-action="Create" class="btn btn-sm btn-farm-primary">
+                                                        + Khởi tạo hồ sơ lô đầu tiên
+                                                    </a>
+                                                </div>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                                @foreach (var b in Model.ActiveBatches)
+                                {
+                                    var fillRate = b.SucChuaChuong > 0 ? (int)Math.Round((double)b.SoConHienTai * 100 / b.SucChuaChuong) : 0;
+                                    <tr>
+                                        <td>
+                                            <a class="fw-bold text-dark text-decoration-none d-block" asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId">
+                                                @b.MaLo
+                                            </a>
+                                            <small class="text-muted"><i class="bi bi-house-door me-1"></i>@b.TenChuong</small>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border">@b.SoNgayNuoi ngày</span>
+                                            <small class="d-block text-muted" style="font-size: 0.72rem;">Mở: @b.NgayBatDau.ToString("dd/MM")</small>
+                                        </td>
+                                        <td class="text-end font-monospace">
+                                            <span class="fw-bold text-dark fs-6">@b.SoConHienTai.ToString("N0")</span>
+                                            <small class="text-muted">con</small>
+                                            @if (b.SoConBanDau > 0)
+                                            {
+                                                <div class="text-success small fw-semibold" style="font-size: 0.75rem;">
+                                                    Sống @b.TyLeSong.ToString("0.0")%
+                                                </div>
+                                            }
+                                        </td>
+                                        <td class="text-end">
+                                            @if (b.TrongLuongBinhQuanKg.HasValue)
+                                            {
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace">
+                                                    ~@b.TrongLuongBinhQuanKg.Value.ToString("N1") kg
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">—</span>
+                                            }
+                                        </td>
+                                        <td class="text-center">
+                                            @if (b.SoConBanDau == 0)
+                                            {
+                                                <span class="badge bg-light text-muted border">Chờ mở</span>
+                                            }
+                                            else if (b.DaCapCamHomNay)
+                                            {
+                                                <span class="badge-status active py-1 px-2" style="font-size: 0.72rem;">
+                                                    <i class="bi bi-check-circle-fill"></i> Đã cấp
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge-status pending py-1 px-2" style="font-size: 0.72rem;">
+                                                    <i class="bi bi-clock"></i> Chưa cấp
+                                                </span>
+                                            }
+                                        </td>
+                                        <td class="text-center">
+                                            @if (b.SoConBanDau == 0)
+                                            {
+                                                <span class="badge bg-light text-muted border">Chưa mở</span>
+                                            }
+                                            else if (b.DaChotHomNay)
+                                            {
+                                                <span class="badge-status active py-1 px-2" style="font-size: 0.72rem;">
+                                                    <i class="bi bi-check-circle-fill"></i> Đã chốt
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge-status pending py-1 px-2" style="font-size: 0.72rem;">
+                                                    <i class="bi bi-clock-fill"></i> Chưa chốt
+                                                </span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark small" style="max-width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                                <i class="bi bi-person-badge text-primary me-1"></i>@b.QuanLyPhuTrach
+                                            </div>
+                                            <small class="text-muted d-block" style="font-size: 0.72rem; max-width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                                <i class="bi bi-person me-1"></i>@b.NhanVienPhuTrach
+                                            </small>
+                                        </td>
+                                        <td class="text-center">
+                                            @if (b.DuKienXuatBan.HasValue)
+                                            {
+                                                var days = b.SoNgayConLaiDenHanXuat ?? 0;
+                                                <div class="small fw-bold @(days < 0 ? "text-danger" : (days <= 7 ? "text-warning-emphasis" : "text-dark"))">
+                                                    @b.DuKienXuatBan.Value.ToString("dd/MM/yy")
+                                                </div>
+                                                <span class="badge @(days < 0 ? "bg-danger text-white" : (days <= 7 ? "bg-warning text-dark" : "bg-light text-muted border"))" style="font-size: 0.68rem;">
+                                                    @(days < 0 ? $"Quá {Math.Abs(days)} ngày" : (days == 0 ? "Đến hạn hôm nay" : $"Còn ~{days} ngày"))
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">—</span>
+                                            }
+                                        </td>
+                                        <td class="text-end">
+                                            <div class="d-inline-flex gap-1">
+                                                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId" class="btn btn-sm btn-light border" title="Xem chi tiết hồ sơ lô">
+                                                    <i class="bi bi-eye"></i>
+                                                </a>
+                                                @if (b.SoConHienTai > 0 && canApprove)
+                                                {
+                                                    <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" asp-route-loId="@b.LoId" class="btn btn-sm btn-light border text-primary" title="Lập phiếu xuất bán cho lô này">
+                                                        <i class="bi bi-truck"></i>
+                                                    </a>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Cột Phải: Executive Hub (AI Copilot, Vận hành chuẩn, Hoạt động gần đây) -->
+            <div class="col-xl-4">
+                <div class="d-flex flex-column gap-3">
+                    <!-- Thẻ 1: Khẩu Lệnh Trợ Lý AI PigFarm Copilot -->
+                    <div class="card border-0 shadow-sm rounded-4 p-3" 
+                         style="background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 50%, #e0f2fe 100%); border: 1px solid #bbf7d0 !important;">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center shadow-xs" style="width: 32px; height: 32px;">
+                                    <i class="bi bi-robot fs-6"></i>
+                                </span>
+                                <div>
+                                    <h6 class="fw-bold mb-0 text-dark">PIGFARM COPILOT AI</h6>
+                                    <small class="text-muted" style="font-size: 0.72rem;">Trợ lý số liệu chăn nuôi thông minh</small>
+                                </div>
+                            </div>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Trực tuyến</span>
+                        </div>
+                        <p class="text-secondary small mb-3">
+                            Phân tích tức thời chỉ số FCR, ADG, dự báo thức ăn và cảnh báo rủi ro dựa trên dữ liệu thật toàn trang trại.
+                        </p>
+                        
+                        <!-- Quick Question Chips -->
+                        <div class="d-flex flex-column gap-1 mb-3">
+                            <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-sm btn-white bg-white border text-dark text-start shadow-xs py-1 px-2 d-flex justify-content-between align-items-center" style="font-size: 0.78rem;">
+                                <span><i class="bi bi-stars text-warning me-1"></i>Đánh giá chỉ số FCR & ADG toàn trại?</span>
+                                <i class="bi bi-arrow-right text-muted"></i>
+                            </a>
+                            <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-sm btn-white bg-white border text-dark text-start shadow-xs py-1 px-2 d-flex justify-content-between align-items-center" style="font-size: 0.78rem;">
+                                <span><i class="bi bi-exclamation-triangle text-danger me-1"></i>Lô nào hao hụt cao cần lưu ý?</span>
+                                <i class="bi bi-arrow-right text-muted"></i>
+                            </a>
+                            <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-sm btn-white bg-white border text-dark text-start shadow-xs py-1 px-2 d-flex justify-content-between align-items-center" style="font-size: 0.78rem;">
+                                <span><i class="bi bi-calendar-event text-primary me-1"></i>Kế hoạch xuất chuồng tháng này?</span>
+                                <i class="bi bi-arrow-right text-muted"></i>
+                            </a>
+                        </div>
+
+                        <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-farm-primary btn-sm w-100 rounded-pill shadow-sm justify-content-center">
+                            Mở Trợ Lý AI Toàn Màn Hình <i class="bi bi-arrow-up-right ms-1"></i>
+                        </a>
+                    </div>
+
+                    <!-- Thẻ 2: Chuỗi Quy Trình Vận Hành Tiêu Chuẩn -->
+                    <div class="card card-modern border-0 shadow-sm rounded-4 p-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">QUY TRÌNH CHUẨN TRANG TRẠI</span>
+                            <span class="badge bg-light text-muted border">4 Bước</span>
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            <a asp-controller="LoNuoi" asp-action="Create" class="p-2 rounded-3 border bg-light text-decoration-none text-dark d-flex align-items-center justify-content-between hover-lift">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-primary text-white rounded-circle p-1" style="width: 22px; height: 22px;">1</span>
+                                    <div>
+                                        <div class="fw-semibold small">Khởi tạo lô & Mở đàn</div>
+                                        <div class="text-muted" style="font-size: 0.7rem;">Cân giống & ghi tăng đàn vào sổ</div>
+                                    </div>
+                                </div>
+                                <i class="bi bi-chevron-right text-muted small"></i>
+                            </a>
+                            <a asp-controller="NhatKyNgay" asp-action="Index" class="p-2 rounded-3 border bg-light text-decoration-none text-dark d-flex align-items-center justify-content-between hover-lift">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-success text-white rounded-circle p-1" style="width: 22px; height: 22px;">2</span>
+                                    <div>
+                                        <div class="fw-semibold small">Ghi cám & Chốt 3 cờ ca</div>
+                                        <div class="text-muted" style="font-size: 0.7rem;">Chống tích khống, rà soát dịch bệnh</div>
+                                    </div>
+                                </div>
+                                <i class="bi bi-chevron-right text-muted small"></i>
+                            </a>
+                            <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" class="p-2 rounded-3 border bg-light text-decoration-none text-dark d-flex align-items-center justify-content-between hover-lift">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-info text-white rounded-circle p-1" style="width: 22px; height: 22px;">3</span>
+                                    <div>
+                                        <div class="fw-semibold small">Cân mẫu định kỳ (ADG)</div>
+                                        <div class="text-muted" style="font-size: 0.7rem;">Mốc ngày 45, 60, 90, 110 đo tăng trọng</div>
+                                    </div>
+                                </div>
+                                <i class="bi bi-chevron-right text-muted small"></i>
+                            </a>
+                            <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" class="p-2 rounded-3 border bg-light text-decoration-none text-dark d-flex align-items-center justify-content-between hover-lift">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-warning text-dark rounded-circle p-1" style="width: 22px; height: 22px;">4</span>
+                                    <div>
+                                        <div class="fw-semibold small">Xuất bán & Đóng lứa</div>
+                                        <div class="text-muted" style="font-size: 0.7rem;">Ghi số kg xuất, chứng từ & thanh toán</div>
+                                    </div>
+                                </div>
+                                <i class="bi bi-chevron-right text-muted small"></i>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Thẻ 3: Nhật Ký Nghiệp Vụ Gần Đây -->
+                    <div class="card card-modern border-0 shadow-sm rounded-4 p-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">HOẠT ĐỘNG GẦN ĐÂY</span>
+                            <span class="text-muted small" style="font-size: 0.7rem;">Trang trại số liệu thực</span>
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            @if (!Model.RecentActivities.Any())
+                            {
+                                <div class="text-center text-muted py-3 small">
+                                    Chưa ghi nhận hoạt động nào gần đây.
+                                </div>
+                            }
+                            @foreach (var act in Model.RecentActivities.Take(5))
+                            {
+                                <div class="p-2 rounded-3 bg-light border-0 d-flex align-items-start gap-2">
+                                    <span class="badge bg-@act.BadgeColor-subtle text-@act.BadgeColor p-1 rounded-circle flex-shrink-0 mt-1">
+                                        <i class="bi @act.Icon fs-6"></i>
+                                    </span>
+                                    <div class="min-width-0 flex-grow-1">
+                                        <div class="fw-semibold text-dark text-truncate small" title="@act.MoTa">@act.MoTa</div>
+                                        <div class="d-flex justify-content-between text-muted" style="font-size: 0.7rem;">
+                                            <span>Bởi: <strong>@act.NguoiThucHien</strong></span>
+                                            <span>@act.ThoiGian.ToString("HH:mm dd/MM")</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof Chart === 'undefined') return;
+
+            // Global Chart defaults
+            Chart.defaults.font.family = "'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif";
+            Chart.defaults.color = '#64748b';
+
+            // 1. Bar Chart: Batch Capacity vs Stock
+            const canvasCapacity = document.getElementById('chartBatchCapacity');
+            if (canvasCapacity) {
+                const labels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchLabels));
+                const stocks = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchStocks));
+                const capacities = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchCapacities));
+                const weights = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchWeights));
+
+                new Chart(canvasCapacity, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: 'Đàn hiện tại (con)',
+                                data: stocks,
+                                backgroundColor: '#16a34a',
+                                borderRadius: 6,
+                                maxBarThickness: 32,
+                                yAxisID: 'y'
+                            },
+                            {
+                                label: 'Sức chứa chuồng (con)',
+                                data: capacities,
+                                backgroundColor: '#e2e8f0',
+                                borderRadius: 6,
+                                maxBarThickness: 32,
+                                yAxisID: 'y'
+                            },
+                            {
+                                type: 'line',
+                                label: 'Trọng lượng BQ (kg/con)',
+                                data: weights,
+                                borderColor: '#f59e0b',
+                                backgroundColor: '#fef3c7',
+                                borderWidth: 2,
+                                pointBackgroundColor: '#f59e0b',
+                                pointBorderColor: '#ffffff',
+                                pointBorderWidth: 2,
+                                pointRadius: 5,
+                                tension: 0.3,
+                                yAxisID: 'y1'
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: {
+                            mode: 'index',
+                            intersect: false
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                                titleFont: { size: 13, weight: 'bold' },
+                                bodyFont: { size: 12 },
+                                padding: 10,
+                                cornerRadius: 8
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { display: false }
+                            },
+                            y: {
+                                type: 'linear',
+                                display: true,
+                                position: 'left',
+                                title: { display: true, text: 'Số con' },
+                                grid: { color: '#f1f5f9' },
+                                beginAtZero: true
+                            },
+                            y1: {
+                                type: 'linear',
+                                display: true,
+                                position: 'right',
+                                title: { display: true, text: 'Trọng lượng (kg)' },
+                                grid: { drawOnChartArea: false },
+                                beginAtZero: true
+                            }
+                        }
+                    }
+                });
+            }
+
+            // 2. Doughnut Chart: 4 Lifecycle Stages
+            const canvasDoughnut = document.getElementById('chartLifecycleDoughnut');
+            if (canvasDoughnut) {
+                const gd1 = @gd1Count;
+                const gd2 = @gd2Count;
+                const gd3 = @gd3Count;
+                const gd4 = @gd4Count;
+                const total = gd1 + gd2 + gd3 + gd4;
+
+                new Chart(canvasDoughnut, {
+                    type: 'doughnut',
+                    data: {
+                        labels: [
+                            '1. Nhập đàn (1-20 ngày)',
+                            '2. Tăng trưởng (21-60 ngày)',
+                            '3. Vỗ béo (61-100 ngày)',
+                            '4. Xuất bán (>100 ngày)'
+                        ],
+                        datasets: [{
+                            data: total > 0 ? [gd1, gd2, gd3, gd4] : [1],
+                            backgroundColor: total > 0 
+                                ? ['#0284c7', '#16a34a', '#f59e0b', '#ea580c']
+                                : ['#e2e8f0'],
+                            borderWidth: 2,
+                            borderColor: '#ffffff',
+                            hoverOffset: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '68%',
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    boxWidth: 10,
+                                    boxHeight: 10,
+                                    padding: 8,
+                                    font: { size: 11 }
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function (context) {
+                                        if (total === 0) return ' Chưa có dữ liệu đàn';
+                                        const val = context.raw || 0;
+                                        const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+                                        return ` ${context.label}: ${val} con (${pct}%)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    </script>
 }

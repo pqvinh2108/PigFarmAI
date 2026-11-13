@@ -11,6 +11,12 @@ public class BaoCaoTongHopViewModel
     public decimal TongCamKg { get; set; }
     public decimal TongKgXuatBan { get; set; }
     public double TyLeSongChung => TongMoDan > 0 ? Math.Round(100d * (TongTonHienTai + TongXuatBan) / TongMoDan, 1) : 0;
+    
+    // Chỉ số hiệu suất toàn trại (Giai đoạn 4)
+    public decimal? AdgBinhQuanToanTrai { get; set; }
+    public decimal? FcrBinhQuanToanTrai { get; set; }
+    public decimal? TongKgTangTrong { get; set; }
+
     public List<BaoCaoLoItemViewModel> Items { get; set; } = [];
 }
 
@@ -32,5 +38,14 @@ public class BaoCaoLoItemViewModel
     public decimal TongKgXuatBan { get; set; }
     public double TyLeSong => SoMoDan > 0 ? Math.Round(100d * (TonHienTai + SoXuatBan) / SoMoDan, 1) : 0;
     public decimal TrongLuongBinhQuanXuat => SoXuatBan > 0 ? Math.Round(TongKgXuatBan / SoXuatBan, 1) : 0;
-}
 
+    // Bổ sung các chỉ số chuyên sâu (Mục 18 - Giai đoạn 4)
+    public decimal? TongKgGiong { get; set; }
+    public decimal? TrongLuongGiongBinhQuan { get; set; }
+    public decimal? KhoiLuongCanMauGanNhatKg { get; set; }
+    public DateTime? NgayCanMauGanNhat { get; set; }
+    public decimal? TrongLuongHienTaiBinhQuan { get; set; }
+    public decimal? AdgGramNgay { get; set; } // Tốc độ tăng trọng bình quân (g/con/ngày)
+    public decimal? Fcr { get; set; } // Hệ số tiêu tốn thức ăn (kg cám / kg tăng trọng)
+    public DateTime? DuKienXuatBan { get; set; }
+}

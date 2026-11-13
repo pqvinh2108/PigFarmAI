@@ -30,7 +30,7 @@ public class BaoCaoController(
 
         var model = await BuildReportAsync(trangThai);
         var sb = new StringBuilder();
-        sb.AppendLine("MaLo,Chuong,TrangThai,NgayTao,NgayMoDan,SoNgayNuoi,MoDanCon,HeoChetCon,XuatBanCon,TonHienTaiCon,TyLeSongPhanTram,TongCamKg,TongXuatBanKg,TrongLuongBinhQuanXuatKg");
+        sb.AppendLine("MaLo,Chuong,TrangThai,NgayTao,NgayMoDan,SoNgayNuoi,MoDanCon,HeoChetCon,XuatBanCon,TonHienTaiCon,TyLeSongPhanTram,TongCamKg,TongXuatBanKg,TrongLuongBinhQuanXuatKg,TrongLuongGiongBQKg,TrongLuongCanMauGanNhatKg,AdgGramNgay,Fcr");
 
         foreach (var item in model.Items)
         {
@@ -48,7 +48,11 @@ public class BaoCaoController(
                 item.TyLeSong.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
                 item.TongCamKg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
                 item.TongKgXuatBan.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
-                item.TrongLuongBinhQuanXuat.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                item.TrongLuongBinhQuanXuat.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
+                item.TrongLuongGiongBinhQuan.HasValue ? item.TrongLuongGiongBinhQuan.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "",
+                item.KhoiLuongCanMauGanNhatKg.HasValue ? item.KhoiLuongCanMauGanNhatKg.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "",
+                item.AdgGramNgay.HasValue ? item.AdgGramNgay.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "",
+                item.Fcr.HasValue ? item.Fcr.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : ""
             ));
         }
 
@@ -91,8 +95,32 @@ public class BaoCaoController(
                 .Select(g => new { LoId = g.Key, TotalKg = g.Sum(x => x.SoKg ?? 0m) })
                 .ToDictionaryAsync(x => x.LoId, x => x.TotalKg);
 
+        // Bổ sung truy vấn phiếu Mở lô chính thức (lấy khối lượng heo giống & ngày dự kiến xuất)
+        var moLoTickets = loIds.Count == 0 ? [] : await context.PhieuNghiepVus.AsNoTracking()
+            .Include(p => p.ChiTietGhiNhans)
+            .Where(p => loIds.Contains(p.LoId)
+                     && p.LoaiPhieu == LoaiPhieuConstants.MoLo
+                     && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+            .ToListAsync();
+        var moLoByLo = moLoTickets.GroupBy(p => p.LoId).ToDictionary(g => g.Key, g => g.OrderBy(p => p.TaoLuc).First());
+
+        // Bổ sung truy vấn phiếu Cân mẫu chính thức (lấy lịch sử & cân mẫu gần nhất)
+        var canMauRecords = loIds.Count == 0 ? [] : await context.ChiTietGhiNhans.AsNoTracking()
+            .Include(c => c.PhieuNghiepVu)
+            .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau
+                     && c.PhieuNghiepVu != null
+                     && loIds.Contains(c.PhieuNghiepVu.LoId)
+                     && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+            .OrderBy(c => c.PhatSinhLuc)
+            .ToListAsync();
+        var canMauByLo = canMauRecords.GroupBy(c => c.PhieuNghiepVu!.LoId).ToDictionary(g => g.Key, g => g.ToList());
+
         var entriesByLo = ledgerEntries.GroupBy(s => s.PhieuCanCu!.LoId).ToDictionary(g => g.Key, g => g.ToList());
         var model = new BaoCaoTongHopViewModel { TrangThaiFilter = filter };
+
+        decimal totalFarmWeightGain = 0m;
+        decimal totalFarmAdgAccumulated = 0m;
+        int batchesWithAdg = 0;
 
         foreach (var batch in batches)
         {
@@ -157,6 +185,80 @@ public class BaoCaoController(
             var soNgay = Math.Max(0, (endRef - startRef).Days);
             camByLo.TryGetValue(batch.LoId, out var camKg);
 
+            // Xử lý dữ liệu Giống & Mở lô
+            moLoByLo.TryGetValue(batch.LoId, out var phieuMoLo);
+            decimal? tongKgGiong = phieuMoLo?.ChiTietGhiNhans
+                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)
+                .Sum(c => c.SoKg);
+            decimal? trongLuongGiongBinhQuan = (tongKgGiong.HasValue && moDan > 0)
+                ? Math.Round(tongKgGiong.Value / moDan, 1)
+                : null;
+            DateTime? duKienXuatBan = phieuMoLo?.DuKienLuc;
+
+            // Xử lý dữ liệu Cân mẫu
+            canMauByLo.TryGetValue(batch.LoId, out var canMauList);
+            canMauList ??= [];
+            var canMauGanNhat = canMauList.OrderByDescending(c => c.PhatSinhLuc).FirstOrDefault();
+            decimal? kgCanMauGanNhat = (canMauGanNhat != null && canMauGanNhat.SoKg.HasValue && canMauGanNhat.SoCon > 0)
+                ? Math.Round(canMauGanNhat.SoKg.Value / canMauGanNhat.SoCon.Value, 1)
+                : null;
+            DateTime? ngayCanMauGanNhat = canMauGanNhat?.PhatSinhLuc;
+
+            // Xác định trọng lượng bình quân hiện tại
+            decimal? trongLuongHienTai = kgCanMauGanNhat;
+            if (!trongLuongHienTai.HasValue)
+            {
+                if (batch.DangHoatDong && soNgay > 0)
+                {
+                    decimal giongKhoiDau = trongLuongGiongBinhQuan ?? 20m;
+                    trongLuongHienTai = Math.Round(Math.Min(120m, giongKhoiDau + (soNgay * 0.70m)), 1);
+                }
+                else if (!batch.DangHoatDong && xuatBan > 0 && kgXuat > 0)
+                {
+                    trongLuongHienTai = Math.Round(kgXuat / xuatBan, 1);
+                }
+                else
+                {
+                    trongLuongHienTai = trongLuongGiongBinhQuan;
+                }
+            }
+
+            // Tính toán ADG (gam/con/ngày)
+            decimal? adg = null;
+            if (kgCanMauGanNhat.HasValue && trongLuongGiongBinhQuan.HasValue && canMauGanNhat != null)
+            {
+                int daysBetween = Math.Max(1, (canMauGanNhat.PhatSinhLuc.Date - startRef).Days);
+                decimal delta = kgCanMauGanNhat.Value - trongLuongGiongBinhQuan.Value;
+                if (delta > 0)
+                {
+                    adg = Math.Round((delta / daysBetween) * 1000m, 0);
+                }
+            }
+            else if (!batch.DangHoatDong && xuatBan > 0 && soNgay > 0 && trongLuongHienTai.HasValue && trongLuongGiongBinhQuan.HasValue)
+            {
+                decimal delta = trongLuongHienTai.Value - trongLuongGiongBinhQuan.Value;
+                if (delta > 0)
+                {
+                    adg = Math.Round((delta / soNgay) * 1000m, 0);
+                }
+            }
+
+            if (adg.HasValue)
+            {
+                totalFarmAdgAccumulated += adg.Value;
+                batchesWithAdg++;
+            }
+
+            // Tính toán FCR = Tổng cám / Tổng kg tăng trọng
+            decimal? fcr = null;
+            decimal baseWeight = trongLuongGiongBinhQuan ?? 20m;
+            decimal kgTangTrongHienTai = (ton * (trongLuongHienTai ?? baseWeight)) + kgXuat - (moDan * baseWeight);
+            if (kgTangTrongHienTai > 0 && camKg > 0)
+            {
+                fcr = Math.Round(camKg / kgTangTrongHienTai, 2);
+                totalFarmWeightGain += kgTangTrongHienTai;
+            }
+
             var row = new BaoCaoLoItemViewModel
             {
                 LoId = batch.LoId,
@@ -172,7 +274,17 @@ public class BaoCaoController(
                 SoXuatBan = xuatBan,
                 TonHienTai = ton,
                 TongCamKg = camKg,
-                TongKgXuatBan = kgXuat
+                TongKgXuatBan = kgXuat,
+
+                // Chỉ số chuyên sâu Giai đoạn 4
+                TongKgGiong = tongKgGiong,
+                TrongLuongGiongBinhQuan = trongLuongGiongBinhQuan,
+                KhoiLuongCanMauGanNhatKg = kgCanMauGanNhat,
+                NgayCanMauGanNhat = ngayCanMauGanNhat,
+                TrongLuongHienTaiBinhQuan = trongLuongHienTai,
+                AdgGramNgay = adg,
+                Fcr = fcr,
+                DuKienXuatBan = duKienXuatBan
             };
             model.Items.Add(row);
 
@@ -185,6 +297,16 @@ public class BaoCaoController(
         }
 
         model.TongSoLo = model.Items.Count;
+        model.TongKgTangTrong = totalFarmWeightGain > 0 ? totalFarmWeightGain : null;
+        if (totalFarmWeightGain > 0 && model.TongCamKg > 0)
+        {
+            model.FcrBinhQuanToanTrai = Math.Round(model.TongCamKg / totalFarmWeightGain, 2);
+        }
+        if (batchesWithAdg > 0)
+        {
+            model.AdgBinhQuanToanTrai = Math.Round(totalFarmAdgAccumulated / batchesWithAdg, 0);
+        }
+
         return model;
     }
 
@@ -198,4 +320,3 @@ public class BaoCaoController(
         return text;
     }
 }
-

@@ -7,11 +7,11 @@
 <div class="page-container">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
-            <div class="eyebrow">TỔNG HỢP SỐ LIỆU CHÍNH THỨC TỪ SỔ PHÁT SINH</div>
+            <div class="eyebrow">TỔNG HỢP HIỆU SUẤT VẬN HÀNH & KỸ THUẬT CHĂN NUÔI</div>
             <h3 class="fw-bold mb-1 text-dark">
                 <i class="bi bi-bar-chart-line text-success me-2"></i>@ViewData["Title"]
             </h3>
-            <p class="text-muted small mb-0">Cân đối số đàn, tiêu thụ cám và kết quả xuất bán theo từng lô trong phạm vi phụ trách.</p>
+            <p class="text-muted small mb-0">Theo dõi tồn đàn, tốc độ tăng trọng (ADG), hệ số tiêu tốn thức ăn (FCR) và kết quả xuất bán.</p>
         </div>
         <div class="d-flex gap-2">
             <a asp-action="ExportCsv" asp-route-trangThai="@Model.TrangThaiFilter" class="btn btn-farm-primary shadow-sm">
@@ -20,29 +20,35 @@
         </div>
     </div>
 
+    <!-- KPI Grid Chuyên Sâu (Giai đoạn 4) -->
     <div class="metric-grid mb-4">
         <article class="metric-card metric-featured">
             <div class="metric-label">Tồn đàn hiện tại <i class="bi bi-collection"></i></div>
             <div class="metric-value">@Model.TongTonHienTai.ToString("N0")<span>con</span></div>
-            <div class="metric-caption">Trong @Model.TongSoLo lô đang xem</div>
+            <div class="metric-caption">Trong @Model.TongSoLo lô | Tỉ lệ sống: <strong>@Model.TyLeSongChung.ToString("0.0")%</strong></div>
         </article>
         <article class="metric-card">
-            <div class="metric-label">Tổng mở đàn / xuất bán <i class="bi bi-truck"></i></div>
-            <div class="metric-value">@Model.TongXuatBan.ToString("N0")<span>/ @Model.TongMoDan.ToString("N0") con</span></div>
-            <div class="metric-caption">@Model.TongKgXuatBan.ToString("N1") kg heo xuất chuồng</div>
+            <div class="metric-label">Tốc độ tăng trọng TB (ADG) <i class="bi bi-speedometer2 text-info"></i></div>
+            <div class="metric-value">
+                @(Model.AdgBinhQuanToanTrai.HasValue ? $"+{Model.AdgBinhQuanToanTrai.Value:N0}" : "—")<span>g/ngày</span>
+            </div>
+            <div class="metric-caption">Đánh giá qua các đợt cân mẫu định kỳ</div>
         </article>
         <article class="metric-card">
-            <div class="metric-label">Tỉ lệ sống tổng hợp <i class="bi bi-heart-pulse"></i></div>
-            <div class="metric-value">@Model.TyLeSongChung.ToString("0.0")<span>%</span></div>
-            <div class="metric-caption">Hao hụt (chết): @Model.TongChet.ToString("N0") con</div>
+            <div class="metric-label">Hệ số tiêu tốn thức ăn (FCR) <i class="bi bi-graph-up-arrow text-primary"></i></div>
+            <div class="metric-value">
+                @(Model.FcrBinhQuanToanTrai.HasValue ? Model.FcrBinhQuanToanTrai.Value.ToString("N2") : "—")<span>kg/kg</span>
+            </div>
+            <div class="metric-caption">Tổng cám / Tổng kg tăng trọng lũy kế</div>
         </article>
         <article class="metric-card">
-            <div class="metric-label">Tổng cám đã cấp <i class="bi bi-bag"></i></div>
+            <div class="metric-label">Tổng cám đã cấp <i class="bi bi-bag-check"></i></div>
             <div class="metric-value">@Model.TongCamKg.ToString("N1")<span>kg</span></div>
-            <div class="metric-caption">Tính từ phiếu chăm sóc chính thức</div>
+            <div class="metric-caption">Đã xuất bán: @Model.TongXuatBan.ToString("N0") con (@Model.TongKgXuatBan.ToString("N1") kg)</div>
         </article>
     </div>
 
+    <!-- Bộ lọc & Tìm kiếm -->
     <div class="filter-toolbar mb-4">
         <form asp-action="Index" method="get" class="d-flex flex-wrap align-items-center gap-3 w-100">
             <div class="search-input-wrapper flex-grow-1" style="max-width: 320px;">
@@ -65,28 +71,30 @@
         </form>
     </div>
 
+    <!-- Bảng Báo Cáo Kỹ Thuật Tổng Hợp -->
     <div class="card-modern">
         <div class="table-responsive-modern">
-            <table class="table-farm" id="tableBaoCaoLo">
+            <table class="table-farm mb-0" id="tableBaoCaoLo">
                 <thead>
                     <tr>
                         <th>LÔ NUÔI / CHUỒNG</th>
                         <th class="text-center">TRẠNG THÁI</th>
                         <th class="text-center">NGÀY NUÔI</th>
-                        <th class="text-end">MỞ ĐÀN (+)</th>
-                        <th class="text-end">CHẾT (-)</th>
-                        <th class="text-end">XUẤT BÁN (-)</th>
+                        <th class="text-end">MỞ ĐÀN (BQ)</th>
+                        <th class="text-end">CÂN MẪU GẦN NHẤT</th>
                         <th class="text-end">TỒN ĐÀN</th>
-                        <th class="text-end">TỈ LỆ SỐNG</th>
+                        <th class="text-end">CHẾT (SỐNG)</th>
+                        <th class="text-end">ADG (G/NGÀY)</th>
+                        <th class="text-end">FCR</th>
+                        <th class="text-end">XUẤT BÁN (BQ)</th>
                         <th class="text-end">CÁM (KG)</th>
-                        <th class="text-end">KG XUẤT (BQ/CON)</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (!Model.Items.Any())
                     {
                         <tr>
-                            <td colspan="10" class="text-center py-5 text-muted">
+                            <td colspan="11" class="text-center py-5 text-muted">
                                 Chưa có dữ liệu lô nuôi trong phạm vi bộ lọc.
                             </td>
                         </tr>
@@ -108,29 +116,90 @@
                                     <span class="badge-status nhap">Đã kết thúc</span>
                                 }
                             </td>
-                            <td class="text-center">@item.SoNgayNuoi ngày</td>
-                            <td class="text-end fw-semibold">@item.SoMoDan.ToString("N0")</td>
-                            <td class="text-end text-danger">@item.SoChet.ToString("N0")</td>
-                            <td class="text-end text-primary fw-semibold">@item.SoXuatBan.ToString("N0")</td>
-                            <td class="text-end fw-bold text-dark">@item.TonHienTai.ToString("N0")</td>
-                            <td class="text-end">@item.TyLeSong.ToString("0.0")%</td>
-                            <td class="text-end">@item.TongCamKg.ToString("N1")</td>
+                            <td class="text-center">
+                                <span class="fw-semibold">@item.SoNgayNuoi</span> ngày
+                            </td>
                             <td class="text-end">
-                                @if (item.SoXuatBan > 0)
+                                <span class="fw-semibold text-dark">@item.SoMoDan.ToString("N0") con</span>
+                                @if (item.TrongLuongGiongBinhQuan.HasValue)
                                 {
-                                    <strong>@item.TongKgXuatBan.ToString("N1")</strong>
-                                    <small class="d-block text-muted">~@item.TrongLuongBinhQuanXuat.ToString("0.0") kg/con</small>
+                                    <small class="d-block text-muted">~@item.TrongLuongGiongBinhQuan.Value.ToString("N1") kg</small>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (item.KhoiLuongCanMauGanNhatKg.HasValue)
+                                {
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                        @item.KhoiLuongCanMauGanNhatKg.Value.ToString("N1") kg
+                                    </span>
+                                    @if (item.NgayCanMauGanNhat.HasValue)
+                                    {
+                                        <small class="d-block text-muted" style="font-size: 0.72rem;">@item.NgayCanMauGanNhat.Value.ToString("dd/MM")</small>
+                                    }
                                 }
                                 else
                                 {
                                     <span class="text-muted">—</span>
                                 }
                             </td>
+                            <td class="text-end fw-bold text-dark fs-6">
+                                @item.TonHienTai.ToString("N0")
+                            </td>
+                            <td class="text-end">
+                                <span class="text-danger fw-semibold">@item.SoChet.ToString("N0")</span>
+                                <small class="d-block text-success fw-medium">@item.TyLeSong.ToString("0.0")% sống</small>
+                            </td>
+                            <td class="text-end">
+                                @if (item.AdgGramNgay.HasValue)
+                                {
+                                    <span class="badge bg-info-subtle text-info-emphasis border">
+                                        +@item.AdgGramNgay.Value.ToString("N0")
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (item.Fcr.HasValue)
+                                {
+                                    <strong class="@(item.Fcr.Value <= 2.8m ? "text-success" : "text-warning-emphasis")">
+                                        @item.Fcr.Value.ToString("N2")
+                                    </strong>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (item.SoXuatBan > 0)
+                                {
+                                    <strong class="text-primary">@item.SoXuatBan.ToString("N0") con</strong>
+                                    <small class="d-block text-muted">~@item.TrongLuongBinhQuanXuat.ToString("0.0") kg</small>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                            <td class="text-end fw-semibold">
+                                @item.TongCamKg.ToString("N1")
+                            </td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
+        <div class="card-footer-modern bg-light p-3 small text-muted d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <i class="bi bi-info-circle me-1"></i>
+                <strong>Giải thích chỉ số:</strong> <strong>ADG</strong> = Tăng trọng bình quân mỗi con mỗi ngày (gam/ngày). <strong>FCR</strong> = Tỷ lệ cám tiêu thụ / kg tăng trọng (càng thấp hiệu quả càng cao, chuẩn 2.4 - 2.8).
+            </div>
+            <div>
+                Dữ liệu được đối soát tự động từ <strong>Sổ phát sinh</strong> & <strong>Phiếu chính thức</strong>.
+            </div>
+        </div>
     </div>
 </div>
-

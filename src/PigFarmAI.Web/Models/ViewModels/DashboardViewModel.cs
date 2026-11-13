@@ -15,7 +15,21 @@ public class DashboardViewModel
     public decimal TongCamTieuThuKg { get; set; }
     public double TyLeSongTrungBinh { get; set; }
 
-    // Cảnh báo vận hành trong ngày
+    // Chỉ số bổ sung Giai đoạn 4
+    public decimal? AdgBinhQuan { get; set; }
+    public decimal? FcrUocTinh { get; set; }
+    public int SoLoHoanThanhChecklistHomNay { get; set; }
+    public int TongLoChecklistHomNay { get; set; }
+    public int SoLoCanhBaoChetCao { get; set; }
+    public int SoLoDenLichCanMau { get; set; }
+    public int SoLoSapXuatBan { get; set; }
+
+    // Phân quyền Dashboard
+    public bool IsChuTrai { get; set; }
+    public bool IsQuanLy { get; set; }
+    public bool IsNhanVien { get; set; }
+
+    // Cảnh báo vận hành thông minh trong ngày (Mục 17)
     public List<DashboardAlertViewModel> Alerts { get; set; } = [];
 
     // Danh sách lô đang nuôi
@@ -30,12 +44,14 @@ public class DashboardViewModel
 
 public class DashboardAlertViewModel
 {
-    public string Level { get; set; } = "warning";
+    public string Level { get; set; } = "warning"; // danger, warning, info, success
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string Controller { get; set; } = "Home";
     public string Action { get; set; } = "Index";
     public string ActionText { get; set; } = "Kiểm tra";
+    public string? BatchCode { get; set; }
+    public string? Badge { get; set; }
 }
 
 public class ActiveBatchItemViewModel
@@ -49,10 +65,19 @@ public class ActiveBatchItemViewModel
     public int SoConBanDau { get; set; }
     public int SoConHienTai { get; set; }
     public double TyLeSong => SoConBanDau > 0 ? Math.Round((double)SoConHienTai / SoConBanDau * 100, 1) : 0;
+    public decimal TyLeHaoHut => SoConBanDau > 0 ? Math.Round((decimal)(SoConBanDau - SoConHienTai) / SoConBanDau * 100, 1) : 0m;
     public bool DaChotHomNay { get; set; }
+    public bool DaCapCamHomNay { get; set; }
     public string QuanLyPhuTrach { get; set; } = string.Empty;
+    public string NhanVienPhuTrach { get; set; } = string.Empty;
     public string TrangThai { get; set; } = "Đang nuôi";
     public int SucChuaChuong { get; set; }
+
+    // Thông tin kỹ thuật & ngày xuất (Giai đoạn 4)
+    public decimal? TrongLuongBinhQuanKg { get; set; }
+    public DateTime? DuKienXuatBan { get; set; }
+    public int? SoNgayConLaiDenHanXuat => DuKienXuatBan.HasValue ? (int)(DuKienXuatBan.Value.Date - DateTime.Today).TotalDays : null;
+    public bool CoLichCanMauSapToi { get; set; }
 }
 
 public class RecentActivityViewModel
@@ -65,4 +90,3 @@ public class RecentActivityViewModel
     public string BadgeColor { get; set; } = "success";
     public string LoaiHanhDong { get; set; } = string.Empty;
 }
-
