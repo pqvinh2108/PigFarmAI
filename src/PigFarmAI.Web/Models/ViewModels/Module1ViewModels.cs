@@ -141,4 +141,73 @@ public class PhanCongIndexViewModel
     public long? SelectedLoId { get; set; }
 }
 
+public class AdminCreateUserViewModel
+{
+    [Required(ErrorMessage = "Tên đăng nhập là bắt buộc")]
+    [StringLength(50, MinimumLength = 3, ErrorMessage = "Tên đăng nhập từ 3 đến 50 ký tự")]
+    [Display(Name = "Tên đăng nhập")]
+    public string UserName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Email là bắt buộc")]
+    [EmailAddress(ErrorMessage = "Email không hợp lệ")]
+    [Display(Name = "Địa chỉ Email")]
+    public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Họ và tên là bắt buộc")]
+    [StringLength(100, ErrorMessage = "Họ và tên tối đa 100 ký tự")]
+    [Display(Name = "Họ và tên")]
+    public string HoTen { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Mật khẩu là bắt buộc")]
+    [StringLength(100, MinimumLength = 6, ErrorMessage = "Mật khẩu tối thiểu 6 ký tự")]
+    [DataType(DataType.Password)]
+    [Display(Name = "Mật khẩu khởi tạo")]
+    public string Password { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Vui lòng chọn vai trò")]
+    [Display(Name = "Vai trò hệ thống")]
+    public string Role { get; set; } = string.Empty;
+}
+
+public class AdminResetPasswordViewModel
+{
+    [Required]
+    public string UserId { get; set; } = string.Empty;
+
+    public string UserName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Mật khẩu mới là bắt buộc")]
+    [StringLength(100, MinimumLength = 6, ErrorMessage = "Mật khẩu tối thiểu 6 ký tự")]
+    [DataType(DataType.Password)]
+    [Display(Name = "Mật khẩu mới")]
+    public string NewPassword { get; set; } = string.Empty;
+}
+
+public class AdminDashboardViewModel
+{
+    public int TongSoUsers { get; set; }
+    public int SoAdmin { get; set; }
+    public int SoChuTrai { get; set; }
+    public int SoQuanLy { get; set; }
+    public int SoNhanVien { get; set; }
+    public int SoChuaPhanQuyen { get; set; }
+    public int SoBiKhoa { get; set; }
+
+    public bool OpenAiConfigured { get; set; }
+    public string OpenAiModel { get; set; } = string.Empty;
+
+    public int TongSoChuong { get; set; }
+    public int TongSoLo { get; set; }
+
+    public List<AdminAuditLogItemViewModel> RecentAuditLogs { get; set; } = new();
+}
+
+public class AdminAuditLogItemViewModel
+{
+    public DateTime ThoiGian { get; set; }
+    public string NguoiThucHien { get; set; } = string.Empty;
+    public string HanhDong { get; set; } = string.Empty;
+    public string NoiDung { get; set; } = string.Empty;
+}
+
 

@@ -4,21 +4,50 @@
     ViewData["Title"] = "Quản lý Người Dùng & Phân Quyền";
     var roles = ViewBag.AvailableRoles as string[] ?? [];
     var pendingRoleCount = Model.Count(u => !u.Roles.Any());
+    var currentFilter = (ViewBag.RoleFilter as string ?? "ALL").ToUpperInvariant();
 }
 
 <div class="page-container">
+    <!-- Notifications -->
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show shadow-sm border-0 mb-3" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i>@TempData["SuccessMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show shadow-sm border-0 mb-3" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["ErrorMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+
     <!-- Header Page Toolbar -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-people-fill text-success me-2"></i>Quản Lý Người Dùng & Phân Quyền
-            </h3>
-            <p class="text-muted small mb-0">Cấp phát 4 vai trò hệ thống: ADMIN, CHUTRAI, QUANLY, NHANVIEN (Quy trình quản trị an toàn)</p>
+            <div class="location-badge mb-2">
+                <span class="status-dot"></span>
+                QUẢN TRỊ HỆ THỐNG · ADMIN
+            </div>
+            <h1 class="header-title fs-2 mb-1">
+                Quản Lý Người Dùng & Phân Quyền<span class="text-success">.</span>
+            </h1>
+            <p class="text-muted small mb-0">Cấp phát 4 vai trò hệ thống: ADMIN, CHUTRAI, QUANLY, NHANVIEN và quản lý an toàn thông tin tài khoản.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Index" class="btn btn-farm-outline">
+                <i class="bi bi-speedometer2 me-1"></i> Tổng quan hệ thống
+            </a>
+            <button type="button" class="btn btn-farm-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#createUserModal">
+                <i class="bi bi-person-plus-fill me-1"></i> Thêm người dùng mới
+            </button>
         </div>
     </div>
 
     <!-- Alert Security Guideline -->
-    @if (pendingRoleCount > 0)
+    @if (pendingRoleCount > 0 && currentFilter != "PENDING")
     {
         <div class="alert alert-warning border shadow-sm rounded-3 p-3 mb-4 d-flex align-items-center justify-content-between gap-3">
             <div class="d-flex align-items-center gap-3">
@@ -30,30 +59,49 @@
                     <div class="text-muted small">Vui lòng kiểm tra và chọn vai trò thích hợp (CHUTRAI, QUANLY, NHANVIEN) để kích hoạt quyền làm việc cho nhân sự.</div>
                 </div>
             </div>
-            <span class="badge bg-warning text-dark fs-6 px-3 py-2">@pendingRoleCount tài khoản</span>
+            <a asp-action="Users" asp-route-roleFilter="PENDING" class="btn btn-sm btn-dark text-nowrap">
+                Lọc xem danh sách <i class="bi bi-arrow-right ms-1"></i>
+            </a>
         </div>
     }
 
-    <div class="alert alert-light border rounded-3 p-3 mb-4 d-flex align-items-center gap-3">
-        <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
-            <i class="bi bi-shield-check fs-5"></i>
-        </div>
-        <div>
-            <div class="fw-bold text-dark">Nguyên tắc phân quyền hệ thống PigFarmAI:</div>
-            <div class="text-muted small">
-                Người dùng đăng ký ban đầu sẽ <strong>chưa có quyền truy cập</strong> dữ liệu chăn nuôi. Quản trị viên (<code>ADMIN</code>) xem xét danh tính và gán vai trò tương ứng để bảo đảm nguyên tắc bảo mật thông tin trang trại.
-            </div>
-        </div>
+    <!-- Quick Role Filter Pills -->
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a asp-action="Users" asp-route-roleFilter="ALL" class="btn btn-sm @(currentFilter == "ALL" ? "btn-dark" : "btn-light border")">
+            Tất cả
+        </a>
+        <a asp-action="Users" asp-route-roleFilter="PENDING" class="btn btn-sm @(currentFilter == "PENDING" ? "btn-warning text-dark fw-bold" : "btn-light border")">
+            Chờ cấp quyền
+            @if (pendingRoleCount > 0)
+            {
+                <span class="badge bg-danger ms-1">@pendingRoleCount</span>
+            }
+        </a>
+        <a asp-action="Users" asp-route-roleFilter="ADMIN" class="btn btn-sm @(currentFilter == "ADMIN" ? "btn-dark" : "btn-light border")">
+            ADMIN
+        </a>
+        <a asp-action="Users" asp-route-roleFilter="CHUTRAI" class="btn btn-sm @(currentFilter == "CHUTRAI" ? "btn-success" : "btn-light border")">
+            CHỦ TRẠI
+        </a>
+        <a asp-action="Users" asp-route-roleFilter="QUANLY" class="btn btn-sm @(currentFilter == "QUANLY" ? "btn-primary" : "btn-light border")">
+            QUẢN LÝ
+        </a>
+        <a asp-action="Users" asp-route-roleFilter="NHANVIEN" class="btn btn-sm @(currentFilter == "NHANVIEN" ? "btn-info text-white" : "btn-light border")">
+            NHÂN VIÊN
+        </a>
+        <a asp-action="Users" asp-route-roleFilter="LOCKED" class="btn btn-sm @(currentFilter == "LOCKED" ? "btn-danger" : "btn-light border")">
+            Bị khóa
+        </a>
     </div>
 
     <!-- Search & Filter Bar -->
-    <div class="filter-toolbar">
+    <div class="filter-toolbar mb-3">
         <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
             <i class="bi bi-search"></i>
             <input type="text" class="form-control" placeholder="Tìm theo tên đăng nhập, họ tên, email..." data-table-search="tableUsers">
         </div>
         <div class="d-flex align-items-center gap-2">
-            <span class="text-muted small">Tổng cộng: <strong>@Model.Count()</strong> tài khoản</span>
+            <span class="text-muted small">Hiển thị: <strong>@Model.Count()</strong> tài khoản</span>
         </div>
     </div>
 
@@ -67,86 +115,220 @@
                         <th>HỌ VÀ TÊN</th>
                         <th class="text-center">TRẠNG THÁI</th>
                         <th>VAI TRÒ HIỆN TẠI</th>
-                        <th class="text-end">CẤP PHÁT / ĐỔI VAI TRÒ</th>
+                        <th class="text-end">CẤP PHÁT / ĐẶT LẠI MẬT KHẨU / KHÓA</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var user in Model.OrderBy(u => u.Roles.Any() ? 1 : 0).ThenBy(u => u.UserName))
+                    @if (!Model.Any())
                     {
-                        <tr class="@(!user.Roles.Any() ? "table-warning bg-opacity-10" : "")">
-                            <td>
-                                <div class="fw-bold text-dark">@user.UserName</div>
-                                <small class="text-muted">@user.Email</small>
-                            </td>
-                            <td>
-                                <span class="fw-semibold">@user.HoTen</span>
-                            </td>
-                            <td class="text-center">
-                                @if (user.DangHoatDong)
-                                {
-                                    <span class="badge-status active">
-                                        <i class="bi bi-check-circle-fill"></i> Hoạt động
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span class="badge-status rejected">
-                                        <i class="bi bi-lock-fill"></i> Tạm khóa
-                                    </span>
-                                }
-                            </td>
-                            <td>
-                                @if (user.Roles.Any())
-                                {
-                                    foreach (var r in user.Roles)
-                                    {
-                                        var badgeColor = r switch {
-                                            "ADMIN" => "dark",
-                                            "CHUTRAI" => "success",
-                                            "QUANLY" => "primary",
-                                            "NHANVIEN" => "info",
-                                            _ => "secondary"
-                                        };
-                                        <span class="badge bg-@badgeColor text-white me-1">@r</span>
-                                    }
-                                }
-                                else
-                                {
-                                    <span class="badge bg-light text-muted border">Chưa cấp quyền</span>
-                                }
-                            </td>
-                            <td class="text-end">
-                                <div class="d-inline-flex align-items-center gap-2">
-                                    <form asp-action="AssignRole" method="post" class="d-inline-flex align-items-center gap-1">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="userId" value="@user.UserId" />
-                                        <select name="roleName" class="form-select form-select-sm" style="width: auto;">
-                                            <option value="" disabled selected="@(!user.Roles.Any())">Chọn vai trò</option>
-                                            @foreach (var role in roles)
-                                            {
-                                                <option value="@role" selected="@(user.Roles.Contains(role))">@role</option>
-                                            }
-                                        </select>
-                                        <button type="submit" class="btn btn-sm btn-light border text-primary" title="Lưu vai trò">
-                                            <i class="bi bi-check-lg"></i> Gán
-                                        </button>
-                                    </form>
-
-                                    <form asp-action="ToggleUserStatus" method="post" class="d-inline">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="userId" value="@user.UserId" />
-                                        <button type="submit" class="btn btn-sm btn-light border @(user.DangHoatDong ? "text-danger" : "text-success")" 
-                                                title="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
-                                                onclick="return confirm('Bạn có chắc chắn muốn thay đổi trạng thái hoạt động của người dùng này?');">
-                                            <i class="bi @(user.DangHoatDong ? "bi-lock" : "bi-unlock")"></i>
-                                        </button>
-                                    </form>
-                                </div>
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-muted">
+                                Không tìm thấy tài khoản nào phù hợp bộ lọc.
                             </td>
                         </tr>
+                    }
+                    else
+                    {
+                        @foreach (var user in Model.OrderBy(u => u.Roles.Any() ? 1 : 0).ThenBy(u => u.UserName))
+                        {
+                            <tr class="@(!user.Roles.Any() ? "table-warning bg-opacity-10" : "")">
+                                <td>
+                                    <div class="fw-bold text-dark">@user.UserName</div>
+                                    <small class="text-muted">@user.Email</small>
+                                </td>
+                                <td>
+                                    <span class="fw-semibold">@user.HoTen</span>
+                                </td>
+                                <td class="text-center">
+                                    @if (user.DangHoatDong)
+                                    {
+                                        <span class="badge-status active">
+                                            <i class="bi bi-check-circle-fill"></i> Hoạt động
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-status rejected">
+                                            <i class="bi bi-lock-fill"></i> Tạm khóa
+                                        </span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (user.Roles.Any())
+                                    {
+                                        foreach (var r in user.Roles)
+                                        {
+                                            var badgeColor = r switch {
+                                                "ADMIN" => "dark",
+                                                "CHUTRAI" => "success",
+                                                "QUANLY" => "primary",
+                                                "NHANVIEN" => "info",
+                                                _ => "secondary"
+                                            };
+                                            <span class="badge bg-@badgeColor text-white me-1">@r</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark border">Chờ cấp quyền</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex align-items-center gap-2">
+                                        <!-- Form đổi vai trò -->
+                                        <form asp-action="AssignRole" method="post" class="d-inline-flex align-items-center gap-1">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="userId" value="@user.UserId" />
+                                            <select name="roleName" class="form-select form-select-sm" style="width: auto;">
+                                                <option value="" disabled selected="@(!user.Roles.Any())">Chọn vai trò</option>
+                                                @foreach (var role in roles)
+                                                {
+                                                    <option value="@role" selected="@(user.Roles.Contains(role))">@role</option>
+                                                }
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-light border text-primary" title="Lưu vai trò">
+                                                <i class="bi bi-check-lg"></i> Gán
+                                            </button>
+                                        </form>
+
+                                        <!-- Nút mở modal Đặt lại mật khẩu -->
+                                        <button type="button" class="btn btn-sm btn-light border text-warning" 
+                                                title="Đặt lại mật khẩu cho người dùng này"
+                                                onclick="openResetPasswordModal('@user.UserId', '@user.UserName', '@user.HoTen')">
+                                            <i class="bi bi-key-fill"></i>
+                                        </button>
+
+                                        <!-- Form Khóa / Mở khóa -->
+                                        <form asp-action="ToggleUserStatus" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="userId" value="@user.UserId" />
+                                            <button type="submit" class="btn btn-sm btn-light border @(user.DangHoatDong ? "text-danger" : "text-success")" 
+                                                    title="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
+                                                    onclick="return confirm('Bạn có chắc chắn muốn thay đổi trạng thái hoạt động của tài khoản @user.UserName?');">
+                                                <i class="bi @(user.DangHoatDong ? "bi-lock" : "bi-unlock")"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>
         </div>
     </div>
 </div>
+
+<!-- Modal Thêm Người Dùng Mới (Direct Provisioning) -->
+<div class="modal fade" id="createUserModal" tabindex="-1" aria-labelledby="createUserModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form asp-action="CreateUser" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title fw-bold text-dark" id="createUserModalLabel">
+                        <i class="bi bi-person-plus-fill text-success me-2"></i>Thêm Tài Khoản Người Dùng Mới
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Tên đăng nhập (Username) <span class="text-danger">*</span></label>
+                        <input type="text" name="UserName" class="form-control" placeholder="vd: nguyenvanan" required minlength="3" maxlength="50" autocomplete="off" />
+                        <div class="form-text">Dùng để đăng nhập vào hệ thống, không dấu cách.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Họ và tên nhân sự <span class="text-danger">*</span></label>
+                        <input type="text" name="HoTen" class="form-control" placeholder="vd: Nguyễn Văn An" required maxlength="100" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Địa chỉ Email <span class="text-danger">*</span></label>
+                        <input type="email" name="Email" class="form-control" placeholder="vd: an.nguyen@pigfarm.vn" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Mật khẩu khởi tạo <span class="text-danger">*</span></label>
+                        <input type="password" name="Password" class="form-control" placeholder="Tối thiểu 6 ký tự" required minlength="6" value="PigFarm@2026" />
+                        <div class="form-text">Mật khẩu mặc định gợi ý: <code>PigFarm@2026</code></div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Vai trò hệ thống <span class="text-danger">*</span></label>
+                        <select name="Role" class="form-select" required>
+                            <option value="" disabled>-- Chọn vai trò chỉ định --</option>
+                            <option value="NHANVIEN" selected>NHÂN VIÊN (Chăm sóc đàn, ghi nhật ký, cân mẫu)</option>
+                            <option value="QUANLY">QUẢN LÝ (Giám sát chuồng, lập lô, duyệt phiếu)</option>
+                            <option value="CHUTRAI">CHỦ TRẠI (Toàn quyền trang trại, xuất bán, báo cáo)</option>
+                            <option value="ADMIN">ADMIN (Quản trị hệ thống & bảo mật)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
+                    <button type="submit" class="btn btn-farm-primary shadow-sm">
+                        <i class="bi bi-check2-circle me-1"></i> Tạo tài khoản
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Đặt Lại Mật Khẩu (Password Reset) -->
+<div class="modal fade" id="resetPasswordModal" tabindex="-1" aria-labelledby="resetPasswordModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form asp-action="ResetPassword" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="resetUserId" name="UserId" value="" />
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title fw-bold text-dark" id="resetPasswordModalLabel">
+                        <i class="bi bi-key-fill text-warning me-2"></i>Đặt Lại Mật Khẩu Người Dùng
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="alert alert-light border rounded-3 p-3 mb-3">
+                        <div class="text-muted small">Đang đặt lại mật khẩu cho tài khoản:</div>
+                        <div class="fw-bold fs-6 text-dark" id="resetUserDisplay">nguyenvanan (Nguyễn Văn An)</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Mật khẩu mới <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <input type="password" id="resetNewPassword" name="NewPassword" class="form-control" placeholder="Tối thiểu 6 ký tự" required minlength="6" />
+                            <button class="btn btn-outline-secondary" type="button" onclick="togglePasswordVisibility('resetNewPassword')">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <div class="form-text">Mật khẩu mới có hiệu lực ngay sau khi lưu. Người dùng sẽ dùng mật khẩu này để đăng nhập lại.</div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold shadow-sm">
+                        <i class="bi bi-check2 me-1"></i> Cập nhật mật khẩu
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openResetPasswordModal(userId, userName, hoTen) {
+            document.getElementById('resetUserId').value = userId;
+            document.getElementById('resetUserDisplay').innerText = userName + (hoTen ? ' (' + hoTen + ')' : '');
+            document.getElementById('resetNewPassword').value = '';
+            var modal = new bootstrap.Modal(document.getElementById('resetPasswordModal'));
+            modal.show();
+        }
+
+        function togglePasswordVisibility(fieldId) {
+            var input = document.getElementById(fieldId);
+            if (input.type === 'password') {
+                input.type = 'text';
+            } else {
+                input.type = 'password';
+            }
+        }
+    </script>
+}

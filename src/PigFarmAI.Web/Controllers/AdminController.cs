@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Constants;
+using PigFarmAI.Web.Models.Entities;
 using PigFarmAI.Web.Models.ViewModels;
 using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Services;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace PigFarmAI.Web.Controllers;
@@ -16,18 +18,68 @@ public class AdminController : Controller
     private readonly RoleManager<IdentityRole> _roleManager;
     private readonly ApplicationDbContext _context;
     private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly IOpenAiChatService _chatService;
 
     public AdminController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager,
-        ApplicationDbContext context, SignInManager<ApplicationUser> signInManager)
+        ApplicationDbContext context, SignInManager<ApplicationUser> signInManager,
+        IOpenAiChatService chatService)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _context = context;
         _signInManager = signInManager;
+        _chatService = chatService;
+    }
+
+    // GET: Admin/Index
+    // Dashboard Quản trị & Giám sát hệ thống cho ADMIN
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<IActionResult> Index()
+    {
+        var users = await _userManager.Users.ToListAsync();
+        var model = new AdminDashboardViewModel
+        {
+            TongSoUsers = users.Count,
+            SoBiKhoa = users.Count(u => !u.DangHoatDong),
+            OpenAiConfigured = _chatService.IsConfigured,
+            OpenAiModel = "gpt-4.1-mini",
+            TongSoChuong = await _context.Chuongs.CountAsync(),
+            TongSoLo = await _context.LoNuois.CountAsync()
+        };
+
+        foreach (var u in users)
+        {
+            var r = (await _userManager.GetRolesAsync(u)).FirstOrDefault();
+            switch (r)
+            {
+                case AppRoles.Admin: model.SoAdmin++; break;
+                case AppRoles.ChuTrai: model.SoChuTrai++; break;
+                case AppRoles.QuanLy: model.SoQuanLy++; break;
+                case AppRoles.NhanVien: model.SoNhanVien++; break;
+                default: model.SoChuaPhanQuyen++; break;
+            }
+        }
+
+        // Lấy 8 nhật ký hoạt động quản trị gần nhất
+        var auditLogs = await _context.LichSuXuLys.AsNoTracking()
+            .Include(l => l.NguoiDung)
+            .Where(l => l.PhieuId == null)
+            .OrderByDescending(l => l.ThoiDiem)
+            .Take(8)
+            .ToListAsync();
+
+        model.RecentAuditLogs = auditLogs.Select(l => new AdminAuditLogItemViewModel
+        {
+            ThoiGian = l.ThoiDiem,
+            NguoiThucHien = l.NguoiDung?.HoTen ?? l.NguoiDung?.UserName ?? "Hệ thống",
+            HanhDong = l.HanhDong,
+            NoiDung = l.NoiDung ?? ""
+        }).ToList();
+
+        return View(model);
     }
 
     // GET: Admin/FirstTimeSetup
-    // Quy trình an toàn: Chỉ cho phép thiết lập tài khoản Admin đầu tiên khi hệ thống CHƯA CÓ bất kỳ Admin nào
     [Authorize]
     [HttpGet]
     public async Task<IActionResult> FirstTimeSetup()
@@ -63,7 +115,6 @@ public class AdminController : Controller
         if (currentUser == null) return Challenge();
         if (!currentUser.DangHoatDong) return Forbid();
 
-        // Đảm bảo role ADMIN tồn tại
         if (!await _roleManager.RoleExistsAsync(AppRoles.Admin))
         {
             var roleResult = await _roleManager.CreateAsync(new IdentityRole(AppRoles.Admin));
@@ -87,10 +138,20 @@ public class AdminController : Controller
         var result = await _userManager.AddToRoleAsync(currentUser, AppRoles.Admin);
         if (result.Succeeded)
         {
+            // Ghi nhật ký khởi tạo
+            _context.LichSuXuLys.Add(new LichSuXuLy
+            {
+                NguoiDungId = currentUser.Id,
+                ThoiDiem = DateTime.Now,
+                HanhDong = "KHOI_TAO_ADMIN",
+                NoiDung = $"Khởi tạo tài khoản Quản trị viên (ADMIN) đầu tiên: {currentUser.UserName}"
+            });
+            await _context.SaveChangesAsync();
+
             await transaction.CommitAsync();
             await _signInManager.RefreshSignInAsync(currentUser);
             TempData["SuccessMessage"] = $"Tài khoản {currentUser.UserName} đã được cấp vai trò Quản trị viên (ADMIN) thành công!";
-            return RedirectToAction(nameof(Users));
+            return RedirectToAction(nameof(Index));
         }
 
         TempData["ErrorMessage"] = "Có lỗi xảy ra khi gán vai trò: " + string.Join(", ", result.Errors.Select(e => e.Description));
@@ -98,30 +159,169 @@ public class AdminController : Controller
     }
 
     // GET: Admin/Users
-    // Quản lý danh sách tài khoản & phân quyền
+    // Quản lý danh sách tài khoản, tìm kiếm & bộ lọc vai trò
     [Authorize(Roles = AppRoles.Admin)]
-    public async Task<IActionResult> Users()
+    public async Task<IActionResult> Users(string? roleFilter)
     {
         var users = await _userManager.Users.OrderBy(u => u.UserName).ToListAsync();
         var viewModels = new List<UserRoleViewModel>();
 
+        string filter = (roleFilter ?? "ALL").Trim().ToUpperInvariant();
+
         foreach (var u in users)
         {
             var roles = await _userManager.GetRolesAsync(u);
-            viewModels.Add(new UserRoleViewModel
+            string primaryRole = roles.FirstOrDefault() ?? "";
+
+            bool match = filter switch
             {
-                UserId = u.Id,
-                UserName = u.UserName ?? string.Empty,
-                Email = u.Email ?? string.Empty,
-                HoTen = u.HoTen,
-                DangHoatDong = u.DangHoatDong,
-                Roles = roles.ToList(),
-                SelectedRole = roles.FirstOrDefault() ?? string.Empty
-            });
+                "PENDING" => roles.Count == 0,
+                "LOCKED" => !u.DangHoatDong,
+                "ADMIN" => primaryRole == AppRoles.Admin,
+                "CHUTRAI" => primaryRole == AppRoles.ChuTrai,
+                "QUANLY" => primaryRole == AppRoles.QuanLy,
+                "NHANVIEN" => primaryRole == AppRoles.NhanVien,
+                _ => true
+            };
+
+            if (match)
+            {
+                viewModels.Add(new UserRoleViewModel
+                {
+                    UserId = u.Id,
+                    UserName = u.UserName ?? string.Empty,
+                    Email = u.Email ?? string.Empty,
+                    HoTen = u.HoTen,
+                    DangHoatDong = u.DangHoatDong,
+                    Roles = roles.ToList(),
+                    SelectedRole = primaryRole
+                });
+            }
         }
 
+        ViewBag.RoleFilter = filter;
         ViewBag.AvailableRoles = AppRoles.AllRoles;
         return View(viewModels);
+    }
+
+    // POST: Admin/CreateUser
+    // Tạo tài khoản mới trực tiếp từ giao diện Admin
+    [Authorize(Roles = AppRoles.Admin)]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateUser(AdminCreateUserViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Thông tin tạo tài khoản không hợp lệ. Vui lòng kiểm tra lại.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        if (!AppRoles.AllRoles.Contains(model.Role))
+        {
+            TempData["ErrorMessage"] = "Vai trò được chọn không hợp lệ.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        // Kiểm tra trùng username hoặc email
+        if (await _userManager.FindByNameAsync(model.UserName) != null)
+        {
+            TempData["ErrorMessage"] = $"Tên đăng nhập '{model.UserName}' đã tồn tại.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        if (await _userManager.FindByEmailAsync(model.Email) != null)
+        {
+            TempData["ErrorMessage"] = $"Địa chỉ email '{model.Email}' đã được sử dụng.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        await using var transaction = await BeginAdminTransactionAsync();
+
+        var newUser = new ApplicationUser
+        {
+            UserName = model.UserName.Trim(),
+            Email = model.Email.Trim(),
+            HoTen = model.HoTen.Trim(),
+            DangHoatDong = true,
+            EmailConfirmed = true
+        };
+
+        var createResult = await _userManager.CreateAsync(newUser, model.Password);
+        if (!createResult.Succeeded)
+        {
+            SetIdentityError(createResult);
+            return RedirectToAction(nameof(Users));
+        }
+
+        var roleResult = await _userManager.AddToRoleAsync(newUser, model.Role);
+        if (!roleResult.Succeeded)
+        {
+            SetIdentityError(roleResult);
+            return RedirectToAction(nameof(Users));
+        }
+
+        // Ghi nhật ký kiểm toán
+        var currentAdminId = _userManager.GetUserId(User) ?? "";
+        _context.LichSuXuLys.Add(new LichSuXuLy
+        {
+            NguoiDungId = currentAdminId,
+            ThoiDiem = DateTime.Now,
+            HanhDong = "TAO_TAI_KHOAN",
+            NoiDung = $"Tạo tài khoản mới '{newUser.UserName}' ({newUser.HoTen}) với vai trò '{model.Role}'"
+        });
+        await _context.SaveChangesAsync();
+
+        await transaction.CommitAsync();
+        TempData["SuccessMessage"] = $"Đã tạo thành công tài khoản '{newUser.UserName}' với vai trò '{model.Role}'.";
+        return RedirectToAction(nameof(Users));
+    }
+
+    // POST: Admin/ResetPassword
+    // Đặt lại mật khẩu mới cho người dùng
+    [Authorize(Roles = AppRoles.Admin)]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetPassword(AdminResetPasswordViewModel model)
+    {
+        if (string.IsNullOrWhiteSpace(model.UserId) || string.IsNullOrWhiteSpace(model.NewPassword) || model.NewPassword.Length < 6)
+        {
+            TempData["ErrorMessage"] = "Mật khẩu mới phải có tối thiểu 6 ký tự.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        var targetUser = await _userManager.FindByIdAsync(model.UserId);
+        if (targetUser == null) return NotFound();
+
+        await using var transaction = await BeginAdminTransactionAsync();
+
+        var token = await _userManager.GeneratePasswordResetTokenAsync(targetUser);
+        var result = await _userManager.ResetPasswordAsync(targetUser, token, model.NewPassword);
+
+        if (result.Succeeded)
+        {
+            await _userManager.UpdateSecurityStampAsync(targetUser);
+
+            // Ghi nhật ký kiểm toán
+            var currentAdminId = _userManager.GetUserId(User) ?? "";
+            _context.LichSuXuLys.Add(new LichSuXuLy
+            {
+                NguoiDungId = currentAdminId,
+                ThoiDiem = DateTime.Now,
+                HanhDong = "DAT_LAI_MAT_KHAU",
+                NoiDung = $"Đặt lại mật khẩu cho tài khoản '{targetUser.UserName}'"
+            });
+            await _context.SaveChangesAsync();
+
+            await transaction.CommitAsync();
+            TempData["SuccessMessage"] = $"Đã đặt lại mật khẩu mới cho tài khoản '{targetUser.UserName}' thành công.";
+        }
+        else
+        {
+            SetIdentityError(result);
+        }
+
+        return RedirectToAction(nameof(Users));
     }
 
     // POST: Admin/AssignRole
@@ -148,6 +348,8 @@ public class AdminController : Controller
         }
 
         var currentRoles = await _userManager.GetRolesAsync(targetUser);
+        string oldRole = currentRoles.FirstOrDefault() ?? "Chưa gán";
+
         if (currentRoles.Contains(AppRoles.Admin) && roleName != AppRoles.Admin)
         {
             var activeAdmins = (await _userManager.GetUsersInRoleAsync(AppRoles.Admin)).Count(u => u.DangHoatDong);
@@ -158,7 +360,6 @@ public class AdminController : Controller
             }
         }
 
-        // Quy tắc: 1 tài khoản chỉ có 1 vai trò chính trong hệ thống
         if (currentRoles.Count > 0)
         {
             var removal = await _userManager.RemoveFromRolesAsync(targetUser, currentRoles);
@@ -172,7 +373,6 @@ public class AdminController : Controller
         var result = await _userManager.AddToRoleAsync(targetUser, roleName);
         if (result.Succeeded)
         {
-            // Tự động kết thúc các phân công lô nuôi nếu chuyển sang ADMIN
             if (roleName == AppRoles.Admin)
             {
                 var activeAssignments = await _context.PhanCongs
@@ -188,6 +388,17 @@ public class AdminController : Controller
                     await _context.SaveChangesAsync();
                 }
             }
+
+            // Ghi nhật ký kiểm toán
+            var currentAdminId = _userManager.GetUserId(User) ?? "";
+            _context.LichSuXuLys.Add(new LichSuXuLy
+            {
+                NguoiDungId = currentAdminId,
+                ThoiDiem = DateTime.Now,
+                HanhDong = "DOI_VAI_TRO",
+                NoiDung = $"Đổi vai trò tài khoản '{targetUser.UserName}' từ '{oldRole}' sang '{roleName}'"
+            });
+            await _context.SaveChangesAsync();
 
             await _userManager.UpdateSecurityStampAsync(targetUser);
             await transaction.CommitAsync();
@@ -229,7 +440,6 @@ public class AdminController : Controller
         }
         targetUser.DangHoatDong = !targetUser.DangHoatDong;
 
-        // Nếu tài khoản bị tạm khóa, tự động đóng toàn bộ phân công đang hoạt động
         if (!targetUser.DangHoatDong)
         {
             var activeAssignments = await _context.PhanCongs
@@ -246,13 +456,26 @@ public class AdminController : Controller
             }
         }
 
-        // Đổi security stamp cùng trạng thái để phiên cũ không sống lại sau khi mở khóa.
         var result = await _userManager.UpdateSecurityStampAsync(targetUser);
         if (!result.Succeeded)
         {
             SetIdentityError(result);
             return RedirectToAction(nameof(Users));
         }
+
+        // Ghi nhật ký kiểm toán
+        var currentAdminId = _userManager.GetUserId(User) ?? "";
+        _context.LichSuXuLys.Add(new LichSuXuLy
+        {
+            NguoiDungId = currentAdminId,
+            ThoiDiem = DateTime.Now,
+            HanhDong = targetUser.DangHoatDong ? "MO_KHOA_TAI_KHOAN" : "KHOA_TAI_KHOAN",
+            NoiDung = targetUser.DangHoatDong 
+                ? $"Mở khóa tài khoản '{targetUser.UserName}'" 
+                : $"Tạm khóa tài khoản '{targetUser.UserName}'"
+        });
+        await _context.SaveChangesAsync();
+
         await transaction.CommitAsync();
 
         TempData["SuccessMessage"] = targetUser.DangHoatDong 
@@ -270,7 +493,6 @@ public class AdminController : Controller
         var transaction = await _context.Database.BeginTransactionAsync();
         try
         {
-            // Chung một khóa cho cả cấp quyền và khóa tài khoản, kể cả khi chạy nhiều web instance.
             await _context.Database.ExecuteSqlRawAsync("""
                 DECLARE @result int;
                 EXEC @result = sys.sp_getapplock @Resource = N'PigFarmAI.AdminManagement',
@@ -286,4 +508,3 @@ public class AdminController : Controller
         }
     }
 }
-

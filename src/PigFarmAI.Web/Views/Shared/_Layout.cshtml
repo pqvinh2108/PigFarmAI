@@ -84,7 +84,10 @@
         else
         {
             <div class="sidebar-group-title">QUẢN TRỊ HỆ THỐNG</div>
-            <nav class="sidebar-nav"><a class="nav-link active" asp-controller="Admin" asp-action="Users"><i class="bi bi-person-gear"></i><span>Tài khoản & vai trò</span></a></nav>
+            <nav class="sidebar-nav">
+                <a class="nav-link @(controller == "Admin" && action == "Index" ? "active" : "")" asp-controller="Admin" asp-action="Index"><i class="bi bi-speedometer2"></i><span>Tổng quan hệ thống</span></a>
+                <a class="nav-link @(controller == "Admin" && action == "Users" ? "active" : "")" asp-controller="Admin" asp-action="Users"><i class="bi bi-people-fill"></i><span>Tài khoản & vai trò</span></a>
+            </nav>
         }
         @if (canUseAi)
         {

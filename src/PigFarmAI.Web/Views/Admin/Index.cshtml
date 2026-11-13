@@ -1,0 +1,261 @@
+@model PigFarmAI.Web.Models.ViewModels.AdminDashboardViewModel
+@{
+    ViewData["Title"] = "Trung tâm Quản trị Hệ thống";
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <div class="location-badge mb-2">
+                <span class="status-dot"></span>
+                QUẢN TRỊ HỆ THỐNG · ADMIN
+            </div>
+            <h1 class="header-title fs-2 mb-1">
+                Trung tâm Quản trị & Giám sát Hệ thống<span class="text-success">.</span>
+            </h1>
+            <p class="text-muted small mb-0">
+                Tổng hợp trạng thái tài khoản, phân quyền 4 vai trò, giám sát dịch vụ AI & nhật ký an toàn PigFarmAI.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Users" class="btn btn-farm-primary shadow-sm">
+                <i class="bi bi-people-fill me-1"></i> Quản lý & Phân quyền
+            </a>
+            <a asp-action="Users" asp-route-roleFilter="PENDING" class="btn btn-farm-outline position-relative">
+                <i class="bi bi-person-exclamation text-warning me-1"></i> Tài khoản chờ duyệt
+                @if (Model.SoChuaPhanQuyen > 0)
+                {
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark">
+                        @Model.SoChuaPhanQuyen
+                    </span>
+                }
+            </a>
+        </div>
+    </div>
+
+    <!-- Alert cảnh báo nếu có tài khoản chưa gán vai trò -->
+    @if (Model.SoChuaPhanQuyen > 0)
+    {
+        <div class="alert alert-warning border shadow-sm rounded-3 p-3 mb-4 d-flex align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle bg-warning text-dark d-flex align-items-center justify-content-center flex-shrink-0" style="width: 40px; height: 40px;">
+                    <i class="bi bi-shield-exclamation fs-5"></i>
+                </div>
+                <div>
+                    <div class="fw-bold text-dark">Có @Model.SoChuaPhanQuyen tài khoản mới chưa được cấp vai trò:</div>
+                    <div class="text-muted small">Người dùng chưa được cấp vai trò sẽ bị chặn truy cập dữ liệu chăn nuôi theo nguyên tắc an toàn. Vui lòng cấp quyền để họ bắt đầu công việc.</div>
+                </div>
+            </div>
+            <a asp-action="Users" asp-route-roleFilter="PENDING" class="btn btn-sm btn-dark text-nowrap">
+                Cấp quyền ngay <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+    }
+
+    <!-- Thống kê Tài khoản & Vai trò -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card card-modern h-100 p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small fw-semibold text-uppercase">Tổng người dùng</span>
+                    <span class="badge bg-success-subtle text-success p-2 rounded-2"><i class="bi bi-people fs-6"></i></span>
+                </div>
+                <div class="fs-2 fw-bold text-dark">@Model.TongSoUsers</div>
+                <div class="small text-muted mt-auto pt-2 border-top">
+                    Đang hoạt động: <strong class="text-success">@(Model.TongSoUsers - Model.SoBiKhoa)</strong> · Khóa: <strong class="text-danger">@Model.SoBiKhoa</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card card-modern h-100 p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small fw-semibold text-uppercase">Chủ trại & Quản lý</span>
+                    <span class="badge bg-primary-subtle text-primary p-2 rounded-2"><i class="bi bi-person-badge fs-6"></i></span>
+                </div>
+                <div class="fs-2 fw-bold text-primary">@(Model.SoChuTrai + Model.SoQuanLy)</div>
+                <div class="small text-muted mt-auto pt-2 border-top">
+                    Chủ trại: <strong>@Model.SoChuTrai</strong> | Quản lý: <strong>@Model.SoQuanLy</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card card-modern h-100 p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small fw-semibold text-uppercase">Nhân viên kỹ thuật</span>
+                    <span class="badge bg-info-subtle text-info p-2 rounded-2"><i class="bi bi-person-workspace fs-6"></i></span>
+                </div>
+                <div class="fs-2 fw-bold text-info">@Model.SoNhanVien</div>
+                <div class="small text-muted mt-auto pt-2 border-top">
+                    Trực tiếp ghi nhận chăm sóc & cân mẫu
+                </div>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card card-modern h-100 p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small fw-semibold text-uppercase">Quản trị viên (ADMIN)</span>
+                    <span class="badge bg-dark-subtle text-dark p-2 rounded-2"><i class="bi bi-shield-lock fs-6"></i></span>
+                </div>
+                <div class="fs-2 fw-bold text-dark">@Model.SoAdmin</div>
+                <div class="small text-muted mt-auto pt-2 border-top">
+                    Quản trị danh tính & bảo mật hệ thống
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hệ thống & Cơ sở hạ tầng -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-6">
+            <div class="card card-modern h-100 p-4">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h5 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-robot text-primary me-2"></i>Trợ lý Thông minh AI Copilot
+                    </h5>
+                    @if (Model.OpenAiConfigured)
+                    {
+                        <span class="badge bg-success text-white px-2 py-1">
+                            <i class="bi bi-check-circle me-1"></i> OpenAI Kết nối sẵn sàng
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary text-white px-2 py-1">
+                            <i class="bi bi-info-circle me-1"></i> Chế độ Phân tích Offline
+                        </span>
+                    }
+                </div>
+                <p class="text-muted small mb-3">
+                    Hệ thống AI phân tích dữ liệu trang trại tích hợp các phạm vi (Chung, 1 Lô, Toàn trại) và tự động gán dữ liệu thực tế từ Database theo đúng quyền hạn từng người dùng.
+                </p>
+                <ul class="list-unstyled mb-0 small">
+                    <li class="py-1 d-flex justify-content-between border-bottom">
+                        <span class="text-muted">Mô hình AI hoạt động:</span>
+                        <strong class="text-dark">@(Model.OpenAiConfigured ? Model.OpenAiModel : "Quy tắc ngữ nghĩa dự phòng (Fallback Engine)")</strong>
+                    </li>
+                    <li class="py-1 d-flex justify-content-between border-bottom">
+                        <span class="text-muted">Hỗ trợ phân tích:</span>
+                        <strong class="text-dark">FCR, ADG, Cảnh báo tỷ lệ chết, Đề xuất thức ăn</strong>
+                    </li>
+                    <li class="py-1 d-flex justify-content-between">
+                        <span class="text-muted">Tự động ngắt khi Admin:</span>
+                        <strong class="text-success">Bảo mật SoD (Không hiển thị dữ liệu đàn cho Admin)</strong>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card card-modern h-100 p-4">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h5 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-shield-check text-success me-2"></i>Quy định Tách biệt Nhiệm vụ (SoD)
+                    </h5>
+                    <span class="badge bg-light text-dark border">Bảo mật dữ liệu</span>
+                </div>
+                <p class="text-muted small mb-3">
+                    Nhằm đảm bảo tính trung thực và ngăn ngừa gian lận dữ liệu vật tư, heo giống và tài chính:
+                </p>
+                <div class="p-3 bg-light rounded-3 small">
+                    <div class="mb-2">
+                        <i class="bi bi-check2-circle text-success me-1"></i>
+                        <strong>ADMIN:</strong> Toàn quyền cấp phát/thu hồi vai trò, đặt lại mật khẩu, khóa/mở khóa tài khoản.
+                    </div>
+                    <div class="mb-2">
+                        <i class="bi bi-check2-circle text-success me-1"></i>
+                        <strong>CHUTRAI & QUANLY:</strong> Quản lý chuồng, lập lô, phân công nhân sự, phê duyệt phiếu nghiệp vụ và xem báo cáo FCR/ADG.
+                    </div>
+                    <div>
+                        <i class="bi bi-check2-circle text-success me-1"></i>
+                        <strong>NHANVIEN:</strong> Thực hiện công việc hằng ngày, lập phiếu chăm sóc & cân mẫu cho lô được phân công.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Nhật ký Quản trị & Hoạt động Bảo mật -->
+    <div class="card-modern">
+        <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+            <div>
+                <h5 class="fw-bold mb-0 text-dark">
+                    <i class="bi bi-clock-history text-secondary me-2"></i>Nhật Ký Quản Trị & Bảo Mật Gần Đây
+                </h5>
+                <small class="text-muted">Ghi nhận các tác vụ: tạo tài khoản, đổi vai trò, đặt lại mật khẩu, khóa/mở khóa người dùng</small>
+            </div>
+            <a asp-action="Users" class="btn btn-sm btn-outline-secondary">
+                Xem toàn bộ người dùng <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+        <div class="table-responsive-modern">
+            <table class="table-farm mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 180px;">THỜI GIAN</th>
+                        <th style="width: 200px;">NGƯỜI THỰC HIỆN</th>
+                        <th style="width: 180px;">HÀNH ĐỘNG</th>
+                        <th>NỘI DUNG CHI TIẾT</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.RecentAuditLogs.Any())
+                    {
+                        <tr>
+                            <td colspan="4" class="text-center py-4 text-muted">
+                                <i class="bi bi-journal-check fs-4 d-block mb-1"></i>
+                                Chưa có ghi nhận nhật ký quản trị mới.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var log in Model.RecentAuditLogs)
+                        {
+                            var badgeClass = log.HanhDong switch
+                            {
+                                "TAO_TAI_KHOAN" => "bg-success text-white",
+                                "DAT_LAI_MAT_KHAU" => "bg-warning text-dark",
+                                "DOI_VAI_TRO" => "bg-primary text-white",
+                                "KHOA_TAI_KHOAN" => "bg-danger text-white",
+                                "MO_KHOA_TAI_KHOAN" => "bg-info text-dark",
+                                "KHOI_TAO_ADMIN" => "bg-dark text-white",
+                                _ => "bg-secondary text-white"
+                            };
+
+                            var hanhDongText = log.HanhDong switch
+                            {
+                                "TAO_TAI_KHOAN" => "Tạo tài khoản",
+                                "DAT_LAI_MAT_KHAU" => "Đặt lại mật khẩu",
+                                "DOI_VAI_TRO" => "Đổi vai trò",
+                                "KHOA_TAI_KHOAN" => "Khóa tài khoản",
+                                "MO_KHOA_TAI_KHOAN" => "Mở khóa tài khoản",
+                                "KHOI_TAO_ADMIN" => "Khởi tạo Admin",
+                                _ => log.HanhDong
+                            };
+
+                            <tr>
+                                <td class="text-muted font-monospace small">
+                                    @log.ThoiGian.ToString("dd'/'MM'/'yyyy HH:mm:ss")
+                                </td>
+                                <td>
+                                    <strong>@log.NguoiThucHien</strong>
+                                </td>
+                                <td>
+                                    <span class="badge @badgeClass">@hanhDongText</span>
+                                </td>
+                                <td>
+                                    <span class="text-dark">@log.NoiDung</span>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
