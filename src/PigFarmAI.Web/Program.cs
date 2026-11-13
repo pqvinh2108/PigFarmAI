@@ -1,21 +1,57 @@
+
+using System.Net;
+using System.Net.Mail;
+using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Data;
 using PigFarmAI.Web.Models;
+using PigFarmAI.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+// ==========================================
+// 1. CẤU HÌNH SQL SERVER
+// ==========================================
+
+var connectionString = builder.Configuration
+    .GetConnectionString("DefaultConnection");
+
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "Chưa cấu hình ConnectionStrings:DefaultConnection. " +
+        "Vui lòng kiểm tra appsettings.json hoặc " +
+        "appsettings.Development.json.");
+}
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+{
+    options.UseSqlServer(connectionString);
+});
+
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
-builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
+
+// ==========================================
+// 2. ASP.NET CORE IDENTITY
+// ==========================================
+
+builder.Services
+    .AddDefaultIdentity<ApplicationUser>(options =>
     {
+        // Giữ tương thích với tài khoản hiện tại.
         options.SignIn.RequireConfirmedAccount = false;
-        // Cho phép mật khẩu chữ thường và số trong môi trường phát triển local.
+
+        // Chỉ bật sau khi OTP đã hoạt động đầy đủ.
+        options.SignIn.RequireConfirmedEmail =
+            builder.Configuration.GetValue<bool>(
+                "Authentication:RequireConfirmedEmail",
+                false);
+
+        // Giữ chính sách mật khẩu hiện tại.
         if (builder.Environment.IsDevelopment())
         {
             options.Password.RequireUppercase = false;
@@ -24,55 +60,180 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
     })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
+
+
+// ==========================================
+// 3. GMAIL SMTP - EMAIL SENDER
+// ==========================================
+
+// Đăng ký dịch vụ gửi email cho ASP.NET Identity.
+// Nếu dự án đã có IEmailSender riêng,
+// cần chọn một implementation phù hợp,
+// tránh đăng ký trùng không chủ ý.
+
+builder.Services.AddTransient<
+    Microsoft.AspNetCore.Identity.UI.Services.IEmailSender,
+    GmailIdentityEmailSender>();
+
+
+// ==========================================
+// 4. MVC, RAZOR PAGES VÀ MEMORY CACHE
+// ==========================================
+
 builder.Services.AddControllersWithViews();
 builder.Services.AddMemoryCache();
-builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
+
+// -----------------------------------------------------
+// Email & OTP services (real OTP)
+builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
+builder.Services.AddTransient<IAppEmailSender, EmailSender>();   // MailKit email sender
+builder.Services.AddTransient<IOtpService, OtpService>();    // OTP generator + validator
+// -----------------------------------------------------
+
+// ==========================================
+// 5. SECURITY STAMP VALIDATION
+// ==========================================
+
+builder.Services.Configure<
+    SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.Zero;
+});
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Events.OnValidatePrincipal = async cookie =>
     {
-        await SecurityStampValidator.ValidatePrincipalAsync(cookie);
-        if (cookie.Principal?.Identity?.IsAuthenticated != true) return;
-        var users = cookie.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+        await SecurityStampValidator
+            .ValidatePrincipalAsync(cookie);
+
+        if (cookie.Principal?.Identity?.IsAuthenticated != true)
+            return;
+
+        var users = cookie.HttpContext.RequestServices
+            .GetRequiredService<UserManager<ApplicationUser>>();
+
         var user = await users.GetUserAsync(cookie.Principal);
+
         if (user == null || !user.DangHoatDong)
         {
             cookie.RejectPrincipal();
-            await cookie.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+
+            await cookie.HttpContext.SignOutAsync(
+                IdentityConstants.ApplicationScheme);
         }
     };
 });
 
-// Đăng ký các dịch vụ nghiệp vụ
-builder.Services.AddScoped<PigFarmAI.Web.Services.ISoPhatSinhService, PigFarmAI.Web.Services.SoPhatSinhService>();
-builder.Services.AddScoped<PigFarmAI.Web.Services.ILivestockAuthorizationService, PigFarmAI.Web.Services.LivestockAuthorizationService>();
 
-builder.Services.Configure<PigFarmAI.Web.Services.OpenAiOptions>(builder.Configuration.GetSection("OpenAI"));
-builder.Services.PostConfigure<PigFarmAI.Web.Services.OpenAiOptions>(options =>
+// ==========================================
+// 6. DỊCH VỤ QUẢN LÝ TRANG TRẠI
+// ==========================================
+
+builder.Services.AddScoped<
+    ISoPhatSinhService,
+    SoPhatSinhService>();
+
+builder.Services.AddScoped<
+    ILivestockAuthorizationService,
+    LivestockAuthorizationService>();
+
+
+// ==========================================
+// 7. OPENAI CHAT SERVICE
+// ==========================================
+
+builder.Services.Configure<OpenAiOptions>(
+    builder.Configuration.GetSection("OpenAI"));
+
+builder.Services.PostConfigure<OpenAiOptions>(options =>
 {
-    if (string.IsNullOrWhiteSpace(options.ApiKey)) options.ApiKey = builder.Configuration["OPENAI_API_KEY"] ?? "";
+    if (string.IsNullOrWhiteSpace(options.ApiKey))
+    {
+        options.ApiKey =
+            builder.Configuration["OPENAI_API_KEY"] ?? "";
+    }
 });
-builder.Services.AddHttpClient<PigFarmAI.Web.Services.IOpenAiChatService, PigFarmAI.Web.Services.OpenAiChatService>(client => client.Timeout = TimeSpan.FromSeconds(45));
+
+builder.Services.AddHttpClient<
+    IOpenAiChatService,
+    OpenAiChatService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(45);
+});
+
+
+// ==========================================
+// 8. RATE LIMITER
+// ==========================================
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
-    options.AddPolicy("ai-chat", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-        context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anonymous",
-        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
-    options.OnRejected = async (context, token) => await context.HttpContext.Response.WriteAsJsonAsync(new { error = "Bạn đã gửi quá nhiều câu hỏi. Vui lòng chờ một phút rồi thử lại." }, token);
+
+    options.AddPolicy(
+        "ai-chat",
+        context =>
+            System.Threading.RateLimiting
+                .RateLimitPartition.GetFixedWindowLimiter(
+                    context.User.FindFirst(
+                        System.Security.Claims
+                            .ClaimTypes.NameIdentifier
+                    )?.Value ?? "anonymous",
+                    _ => new System.Threading.RateLimiting
+                        .FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 10,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+
+    options.OnRejected = async (context, token) =>
+    {
+        await context.HttpContext.Response
+            .WriteAsJsonAsync(
+                new
+                {
+                    error =
+                        "Bạn đã gửi quá nhiều câu hỏi. " +
+                        "Vui lòng chờ một phút rồi thử lại."
+                },
+                token);
+    };
 });
+
+
+// ==========================================
+// 9. BUILD APPLICATION
+// ==========================================
 
 var app = builder.Build();
 
-// Seed các vai trò hệ thống và tài khoản mặc định (mật khẩu lấy từ User Secrets)
-if (builder.Configuration.GetValue("SeedData:Enabled", true))
-using (var scope = app.Services.CreateScope())
+
+// ==========================================
+// 10. KHỞI TẠO ROLE VÀ TÀI KHOẢN
+// ==========================================
+
+// Giữ nguyên cơ chế seed dữ liệu hiện có.
+// Không tự động xóa hoặc tạo lại database.
+
+if (builder.Configuration.GetValue(
+        "SeedData:Enabled", true))
 {
+    using var scope = app.Services.CreateScope();
+
     var services = scope.ServiceProvider;
-    await DbInitializer.SeedRolesAndDefaultUsersAsync(services, builder.Configuration);
+
+    await DbInitializer.SeedRolesAndDefaultUsersAsync(
+        services,
+        builder.Configuration);
 }
 
-// Configure the HTTP request pipeline.
+
+// ==========================================
+// 11. HTTP REQUEST PIPELINE
+// ==========================================
+
 if (app.Environment.IsDevelopment())
 {
     app.UseMigrationsEndPoint();
@@ -80,7 +241,6 @@ if (app.Environment.IsDevelopment())
 else
 {
     app.UseExceptionHandler("/Home/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
@@ -91,14 +251,96 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
+
+// ==========================================
+// 12. STATIC FILES VÀ ROUTING
+// ==========================================
+
 app.MapStaticAssets();
 
 app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}")
+        name: "default",
+        pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
 
 app.MapRazorPages()
-   .WithStaticAssets();
+    .WithStaticAssets();
+
+
+// ==========================================
+// 13. RUN APPLICATION
+// ==========================================
 
 app.Run();
+
+
+// ==========================================
+// 14. GMAIL SMTP EMAIL SENDER
+// ==========================================
+
+// Sử dụng cho ASP.NET Core Identity.
+// Không tự tạo hoặc xác minh OTP.
+
+public sealed class GmailIdentityEmailSender : IEmailSender
+{
+    private readonly IConfiguration _configuration;
+
+    public GmailIdentityEmailSender(
+        IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
+    public async Task SendEmailAsync(
+        string email,
+        string subject,
+        string htmlMessage)
+    {
+        var smtp = _configuration.GetSection("Smtp");
+
+        var host = smtp["Host"];
+        var username = smtp["Username"];
+        var password = smtp["Password"];
+        var fromEmail = smtp["FromEmail"];
+        var fromName = smtp["FromName"] ?? "PigFarmAI";
+
+        var port = smtp.GetValue<int>("Port", 587);
+        var enableSsl = smtp.GetValue<bool>(
+            "EnableSsl", true);
+
+        if (string.IsNullOrWhiteSpace(host) ||
+            string.IsNullOrWhiteSpace(username) ||
+            string.IsNullOrWhiteSpace(password) ||
+            string.IsNullOrWhiteSpace(fromEmail))
+        {
+            throw new InvalidOperationException(
+                "Cấu hình SMTP chưa đầy đủ. " +
+                "Kiểm tra Smtp trong appsettings " +
+                "và Smtp:Password trong User Secrets.");
+        }
+
+        using var message = new MailMessage
+        {
+            From = new MailAddress(
+                fromEmail, fromName),
+            Subject = subject,
+            Body = htmlMessage,
+            IsBodyHtml = true,
+            SubjectEncoding = Encoding.UTF8,
+            BodyEncoding = Encoding.UTF8
+        };
+
+        message.To.Add(email);
+
+        using var client = new SmtpClient(host, port)
+        {
+            EnableSsl = enableSsl,
+            Credentials = new NetworkCredential(
+                username, password),
+            DeliveryMethod = SmtpDeliveryMethod.Network,
+            Timeout = 30000
+        };
+
+        await client.SendMailAsync(message);
+    }
+}

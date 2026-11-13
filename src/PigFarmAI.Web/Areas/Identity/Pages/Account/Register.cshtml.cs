@@ -1,3 +1,4 @@
+using PigFarmAI.Web.Models;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,7 +7,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Caching.Memory;
-using PigFarmAI.Web.Models;
+using PigFarmAI.Web.Services;
+
 
 namespace PigFarmAI.Web.Areas.Identity.Pages.Account;
 
@@ -16,13 +18,15 @@ public class RegisterModel(
     SignInManager<ApplicationUser> signInManager,
     IMemoryCache cache,
     IWebHostEnvironment env,
-    ILogger<RegisterModel> logger) : PageModel
+    ILogger<RegisterModel> logger,
+    IAppEmailSender emailSender) : PageModel
 {
     private readonly UserManager<ApplicationUser> _userManager = userManager;
     private readonly SignInManager<ApplicationUser> _signInManager = signInManager;
     private readonly IMemoryCache _cache = cache;
     private readonly IWebHostEnvironment _env = env;
     private readonly ILogger<RegisterModel> _logger = logger;
+    private readonly IAppEmailSender _emailSender = emailSender;
 
     private static readonly TimeSpan OtpLifetime = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(30);
@@ -187,6 +191,45 @@ public class RegisterModel(
         _cache.Set(CacheKey(challengeId), challenge, OtpLifetime);
         _logger.LogInformation("Đã tạo mã OTP xác thực đăng ký cho {Email} (Challenge: {ChallengeId}).", email, challengeId);
 
+        // Gửi email chứa mã OTP thực tế qua Gmail SMTP
+        try
+        {
+            var emailSubject = "PigFarm AI - Mã xác thực OTP đăng ký tài khoản";
+            var emailBody = $@"
+<div style=""font-family: 'Segoe UI', Arial, sans-serif; max-width: 560px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;"">
+    <div style=""background: linear-gradient(135deg, #166534 0%, #15803d 100%); padding: 28px 24px; text-align: center; color: #ffffff;"">
+        <h1 style=""margin: 0; font-size: 22px; font-weight: 700;"">PigFarm AI</h1>
+        <p style=""margin: 6px 0 0 0; font-size: 13px; opacity: 0.9;"">Hệ thống Quản lý Trang trại Thông minh</p>
+    </div>
+    <div style=""padding: 28px 24px; color: #1e293b;"">
+        <p style=""margin: 0 0 14px 0; font-size: 15px;"">Xin chào <strong>{System.Net.WebUtility.HtmlEncode(hoTen)}</strong>,</p>
+        <p style=""margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #475569;"">Bạn vừa yêu cầu đăng ký tài khoản tại <strong>PigFarm AI</strong>. Vui lòng sử dụng mã xác thực OTP sau để hoàn tất quá trình đăng ký:</p>
+        
+        <div style=""text-align: center; margin: 24px 0; padding: 18px; background-color: #f0fdf4; border: 2px dashed #86efac; border-radius: 8px;"">
+            <span style=""font-family: Consolas, monospace, sans-serif; font-size: 34px; font-weight: 700; letter-spacing: 6px; color: #15803d;"">{otp}</span>
+            <p style=""margin: 8px 0 0 0; font-size: 12px; color: #166534;"">Mã có hiệu lực trong vòng <strong>5 phút</strong></p>
+        </div>
+        
+        <p style=""margin: 0 0 10px 0; font-size: 13px; color: #dc2626; line-height: 1.5;"">
+            ⚠️ <strong>Bảo mật:</strong> Tuyệt đối không cung cấp mã OTP này cho bất kỳ ai để đảm bảo an toàn cho tài khoản.
+        </p>
+        <p style=""margin: 0; font-size: 12px; color: #94a3b8;"">Nếu bạn không gửi yêu cầu này, vui lòng bỏ qua email.</p>
+    </div>
+    <div style=""background-color: #f8fafc; padding: 14px 24px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 12px; color: #94a3b8;"">
+        © {DateTime.UtcNow.Year} PigFarm AI · Hỗ trợ vận hành trang trại liên tục.
+    </div>
+</div>";
+
+            await _emailSender.SendAsync(email, emailSubject, emailBody);
+            _logger.LogInformation("Đã gửi email OTP thật thành công tới {Email}", email);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi khi gửi email OTP thật tới {Email}", email);
+            _cache.Remove(CacheKey(challengeId));
+            return BadRequest(new { ok = false, message = "Không thể gửi email OTP qua máy chủ Gmail. Vui lòng kiểm tra lại địa chỉ email hoặc thử lại sau." });
+        }
+
         return new JsonResult(new
         {
             ok = true,
@@ -194,7 +237,7 @@ public class RegisterModel(
             maskedEmail = MaskEmail(email),
             expiresInSeconds = (int)OtpLifetime.TotalSeconds,
             cooldownSeconds = (int)ResendCooldown.TotalSeconds,
-            devOtpHint = _env.IsDevelopment() ? otp : null
+            devOtpHint = (string?)null
         });
     }
 
@@ -268,7 +311,7 @@ public class RegisterModel(
         });
     }
 
-    public IActionResult OnPostResendOtpAsync([FromBody] OtpResendRequest? request)
+    public async Task<IActionResult> OnPostResendOtpAsync([FromBody] OtpResendRequest? request)
     {
         if (request == null || string.IsNullOrWhiteSpace(request.ChallengeId))
             return BadRequest(new { ok = false, message = "Phiên xác thực không tồn tại." });
@@ -284,7 +327,8 @@ public class RegisterModel(
             return BadRequest(new { ok = false, message = $"Vui lòng chờ {waitSec} giây trước khi gửi lại mã." });
         }
 
-        challenge.OtpCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        var newOtp = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        challenge.OtpCode = newOtp;
         challenge.ExpiresAtUtc = now.Add(OtpLifetime);
         challenge.ResendAvailableAtUtc = now.Add(ResendCooldown);
         challenge.Attempts = 0;
@@ -292,12 +336,49 @@ public class RegisterModel(
         _cache.Set(key, challenge, OtpLifetime);
         _logger.LogInformation("Đã cấp lại mã OTP mới cho {Email}.", challenge.Email);
 
+        try
+        {
+            var emailSubject = "PigFarm AI - Cấp lại mã xác thực OTP đăng ký";
+            var emailBody = $@"
+<div style=""font-family: 'Segoe UI', Arial, sans-serif; max-width: 560px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;"">
+    <div style=""background: linear-gradient(135deg, #166534 0%, #15803d 100%); padding: 28px 24px; text-align: center; color: #ffffff;"">
+        <h1 style=""margin: 0; font-size: 22px; font-weight: 700;"">PigFarm AI</h1>
+        <p style=""margin: 6px 0 0 0; font-size: 13px; opacity: 0.9;"">Cấp lại mã xác thực OTP</p>
+    </div>
+    <div style=""padding: 28px 24px; color: #1e293b;"">
+        <p style=""margin: 0 0 14px 0; font-size: 15px;"">Xin chào <strong>{System.Net.WebUtility.HtmlEncode(challenge.HoTen)}</strong>,</p>
+        <p style=""margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #475569;"">Đây là mã OTP mới được tạo theo yêu cầu gửi lại của bạn để đăng ký tài khoản tại <strong>PigFarm AI</strong>:</p>
+        
+        <div style=""text-align: center; margin: 24px 0; padding: 18px; background-color: #f0fdf4; border: 2px dashed #86efac; border-radius: 8px;"">
+            <span style=""font-family: Consolas, monospace, sans-serif; font-size: 34px; font-weight: 700; letter-spacing: 6px; color: #15803d;"">{newOtp}</span>
+            <p style=""margin: 8px 0 0 0; font-size: 12px; color: #166534;"">Mã có hiệu lực trong vòng <strong>5 phút</strong></p>
+        </div>
+        
+        <p style=""margin: 0 0 10px 0; font-size: 13px; color: #dc2626; line-height: 1.5;"">
+            ⚠️ <strong>Bảo mật:</strong> Tuyệt đối không cung cấp mã OTP này cho bất kỳ ai để đảm bảo an toàn cho tài khoản.
+        </p>
+        <p style=""margin: 0; font-size: 12px; color: #94a3b8;"">Nếu bạn không gửi yêu cầu này, vui lòng bỏ qua email.</p>
+    </div>
+    <div style=""background-color: #f8fafc; padding: 14px 24px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 12px; color: #94a3b8;"">
+        © {DateTime.UtcNow.Year} PigFarm AI · Hỗ trợ vận hành trang trại liên tục.
+    </div>
+</div>";
+
+            await _emailSender.SendAsync(challenge.Email, emailSubject, emailBody);
+            _logger.LogInformation("Đã gửi email cấp lại OTP thật tới {Email}", challenge.Email);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi khi gửi email cấp lại OTP thật tới {Email}", challenge.Email);
+            return BadRequest(new { ok = false, message = "Không thể gửi lại email OTP qua máy chủ Gmail. Vui lòng thử lại sau." });
+        }
+
         return new JsonResult(new
         {
             ok = true,
             expiresInSeconds = (int)OtpLifetime.TotalSeconds,
             cooldownSeconds = (int)ResendCooldown.TotalSeconds,
-            devOtpHint = _env.IsDevelopment() ? challenge.OtpCode : null
+            devOtpHint = (string?)null
         });
     }
 

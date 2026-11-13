@@ -3,6 +3,7 @@
     opacity: 0;
     transform: translateY(14px);
   }
+
   to {
     opacity: 1;
     transform: none;
@@ -10,30 +11,40 @@
 }
 
 @keyframes authPanelShow {
-  0%, 49.99% {
+
+  0%,
+  49.99% {
     opacity: 0;
     z-index: 1;
   }
-  50%, 100% {
+
+  50%,
+  100% {
     opacity: 1;
     z-index: 5;
   }
 }
 
 @keyframes hillFloat {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: rotate(-15deg) translateY(0);
   }
+
   50% {
     transform: rotate(-14.5deg) translateY(-7px);
   }
 }
 
 @keyframes sunGlow {
-  0%, 100% {
+
+  0%,
+  100% {
     opacity: 0.55;
     transform: scale(1);
   }
+
   50% {
     opacity: 0.85;
     transform: scale(1.06);
@@ -58,16 +69,36 @@ body {
    ANIMATED SLIDING PANEL SHELL (LOGIN / REGISTER)
    ========================================================================== */
 .auth-page {
+  position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
+  overflow: hidden;
+}
+
+.auth-page::before,
+.login-shell::before {
+  content: "";
+  position: fixed;
+  inset: -20px;
+  background-image:
+    linear-gradient(135deg, rgba(16, 42, 24, 0.72) 0%, rgba(24, 60, 36, 0.62) 50%, rgba(12, 32, 18, 0.78) 100%),
+    url('../images/auth/farm-hero.jpg');
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  filter: blur(8px);
+  transform: scale(1.05);
+  z-index: 0;
+  pointer-events: none;
 }
 
 .auth-slider {
   position: relative;
+  z-index: 1;
   width: 960px;
   max-width: 100%;
   min-height: 620px;
@@ -141,9 +172,12 @@ body {
 }
 
 @keyframes farmPhotoFloat {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: scale(1.02) translate3d(0, 0, 0);
   }
+
   50% {
     transform: scale(1.05) translate3d(-6px, -2px, 0);
   }
@@ -454,11 +488,18 @@ body {
    SHARED AUTH FORM CONTROLS & STANDALONE PAGES (ForgotPassword / Lockout)
    ========================================================================== */
 .login-shell {
+  position: relative;
   display: grid;
   grid-template-columns: 1.05fr 1fr;
   min-height: 100vh;
   padding: 20px;
   gap: 20px;
+  overflow: hidden;
+}
+
+.login-shell>* {
+  position: relative;
+  z-index: 1;
 }
 
 .login-landscape {
@@ -818,24 +859,31 @@ a:focus-visible {
   .login-shell {
     grid-template-columns: 0.85fr 1fr;
   }
+
   .login-landscape {
     padding: 28px;
   }
+
   .landscape-copy h1 {
     font-size: 34px;
   }
+
   .login-side {
     padding: 20px;
   }
+
   .login-form {
     padding: 28px 24px;
   }
+
   .auth-form-panel {
     padding: 28px 26px;
   }
+
   .auth-overlay-panel {
     padding: 26px 18px 255px;
   }
+
   .auth-editorial-card {
     padding: 18px 18px 18px;
   }
@@ -846,12 +894,15 @@ a:focus-visible {
     min-height: auto;
     border-radius: 18px;
   }
+
   .auth-overlay-wrap {
     display: none;
   }
+
   .auth-mobile-tabs {
     display: flex;
   }
+
   .auth-form-panel {
     position: relative;
     width: 100%;
@@ -859,39 +910,50 @@ a:focus-visible {
     padding: 24px 22px 28px;
     transform: none !important;
   }
+
   .auth-slider:not(.right-panel-active) .auth-panel-signup {
     display: none;
   }
+
   .auth-slider.right-panel-active .auth-panel-signin {
     display: none;
   }
+
   .auth-slider.right-panel-active .auth-panel-signup {
     display: flex;
     opacity: 1;
     pointer-events: auto;
   }
+
   .login-shell {
     display: block;
     padding: 0;
   }
+
   .login-landscape {
     display: none;
   }
+
   .login-side {
     min-height: 100vh;
     padding: 24px 18px;
   }
+
   .login-mobile-brand {
     display: flex;
     margin-bottom: 34px;
   }
+
   .login-form h2 {
     font-size: 25px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
@@ -902,23 +964,55 @@ a:focus-visible {
    ANIMATED OTP VERIFICATION MODAL WITH BACKDROP BLUR
    ========================================================================== */
 @keyframes otpShake {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-7px); }
-  40% { transform: translateX(7px); }
-  60% { transform: translateX(-5px); }
-  80% { transform: translateX(5px); }
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  20% {
+    transform: translateX(-7px);
+  }
+
+  40% {
+    transform: translateX(7px);
+  }
+
+  60% {
+    transform: translateX(-5px);
+  }
+
+  80% {
+    transform: translateX(5px);
+  }
 }
 
 @keyframes otpPulseRing {
-  0% { box-shadow: 0 0 0 0 rgba(36, 116, 68, 0.35); }
-  70% { box-shadow: 0 0 0 12px rgba(36, 116, 68, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(36, 116, 68, 0); }
+  0% {
+    box-shadow: 0 0 0 0 rgba(36, 116, 68, 0.35);
+  }
+
+  70% {
+    box-shadow: 0 0 0 12px rgba(36, 116, 68, 0);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(36, 116, 68, 0);
+  }
 }
 
 @keyframes otpSuccessPop {
-  0% { transform: scale(0.75); }
-  60% { transform: scale(1.1); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(0.75);
+  }
+
+  60% {
+    transform: scale(1.1);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
 
 .otp-backdrop {
@@ -1132,6 +1226,7 @@ a:focus-visible {
   .otp-modal {
     padding: 24px 18px 20px;
   }
+
   .otp-digit {
     height: 46px;
     font-size: 18px;
