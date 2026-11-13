@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Quản lý Người Dùng & Phân Quyền";
     var roles = ViewBag.AvailableRoles as string[] ?? [];
+    var pendingRoleCount = Model.Count(u => !u.Roles.Any());
 }
 
 <div class="page-container">
@@ -17,6 +18,22 @@
     </div>
 
     <!-- Alert Security Guideline -->
+    @if (pendingRoleCount > 0)
+    {
+        <div class="alert alert-warning border shadow-sm rounded-3 p-3 mb-4 d-flex align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle bg-warning text-dark d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                    <i class="bi bi-person-exclamation fs-5"></i>
+                </div>
+                <div>
+                    <div class="fw-bold text-dark">Có @pendingRoleCount tài khoản mới đăng ký đang chờ cấp vai trò:</div>
+                    <div class="text-muted small">Vui lòng kiểm tra và chọn vai trò thích hợp (CHUTRAI, QUANLY, NHANVIEN) để kích hoạt quyền làm việc cho nhân sự.</div>
+                </div>
+            </div>
+            <span class="badge bg-warning text-dark fs-6 px-3 py-2">@pendingRoleCount tài khoản</span>
+        </div>
+    }
+
     <div class="alert alert-light border rounded-3 p-3 mb-4 d-flex align-items-center gap-3">
         <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
             <i class="bi bi-shield-check fs-5"></i>
@@ -54,9 +71,9 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var user in Model)
+                    @foreach (var user in Model.OrderBy(u => u.Roles.Any() ? 1 : 0).ThenBy(u => u.UserName))
                     {
-                        <tr>
+                        <tr class="@(!user.Roles.Any() ? "table-warning bg-opacity-10" : "")">
                             <td>
                                 <div class="fw-bold text-dark">@user.UserName</div>
                                 <small class="text-muted">@user.Email</small>

@@ -63,7 +63,13 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
             return true; // Chủ trại toàn quyền xem mọi lô
         }
 
-        // Quyền thao tác trên lô chỉ có hiệu lực trong khoảng phân công hiện tại.
+        if (await _userManager.IsInRoleAsync(appUser, AppRoles.QuanLy))
+        {
+            // Quản lý: Có quyền xem và quản lý các lô mình đang phụ trách hoặc đã từng phụ trách (kể cả lô đã đóng)
+            return await _context.PhanCongs.AnyAsync(p => p.LoId == loId && p.NguoiDungId == appUser.Id);
+        }
+
+        // Nhân viên: Quyền thao tác trên lô chỉ có hiệu lực trong khoảng phân công hiện tại
         return await _context.PhanCongs.AnyAsync(p => p.LoId == loId && p.NguoiDungId == appUser.Id && p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now));
     }
 
@@ -84,7 +90,17 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
             return await _context.LoNuois.Select(l => l.LoId).ToListAsync();
         }
 
-        // Quản lý hoặc Nhân viên: Trả về danh sách lô mà người dùng được phân công
+        if (await _userManager.IsInRoleAsync(appUser, AppRoles.QuanLy))
+        {
+            // Quản lý: Trả về danh sách lô đang phụ trách hoặc đã từng phụ trách (để theo dõi lịch sử và báo cáo lô đã đóng)
+            return await _context.PhanCongs
+                .Where(p => p.NguoiDungId == appUser.Id)
+                .Select(p => p.LoId)
+                .Distinct()
+                .ToListAsync();
+        }
+
+        // Nhân viên: Trả về danh sách lô mà nhân viên đang được phân công trong ca trực hiệu lực
         return await _context.PhanCongs
             .Where(p => p.NguoiDungId == appUser.Id && (p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now)))
             .Select(p => p.LoId)

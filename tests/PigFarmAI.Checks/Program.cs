@@ -17,7 +17,60 @@ foreach (var check in checks)
     Console.WriteLine($"PASS: {check.Name}");
 }
 Console.WriteLine($"All {checks.Length} stock timeline checks passed.");
+Phase2Checks.Run();
 await OpenAiChecks.RunAsync();
+
+static class Phase2Checks
+{
+    public static void Run()
+    {
+        // 1. Cân mẫu: Tính toán trọng lượng bình quân
+        var canMau = new PigFarmAI.Web.Models.ViewModels.CanMauCreateViewModel
+        {
+            SoConCanMau = 15,
+            TongKhoiLuongMauKg = 825.0m
+        };
+        if (canMau.TrongLuongBinhQuan != 55.0m)
+            throw new Exception($"FAIL: CanMau TrongLuongBinhQuan expected 55.0, got {canMau.TrongLuongBinhQuan}");
+        Console.WriteLine("PASS: CanMau TrongLuongBinhQuan auto-calculation");
+
+        // 2. Mở đàn: Tính toán trọng lượng heo giống bình quân
+        var moLo = new PigFarmAI.Web.Models.ViewModels.MoLoCreateViewModel
+        {
+            SoLuongHeo = 120,
+            TongKhoiLuongKg = 2700.0m,
+            NguonGiong = "Trại giống CP Củ Chi"
+        };
+        if (moLo.TrongLuongBinhQuan != 22.5m)
+            throw new Exception($"FAIL: MoLo TrongLuongBinhQuan expected 22.5, got {moLo.TrongLuongBinhQuan}");
+        if (moLo.NguonGiong != "Trại giống CP Củ Chi")
+            throw new Exception("FAIL: MoLo NguonGiong mapping");
+        Console.WriteLine("PASS: MoLo weight and origin mapping");
+
+        // 3. Xuất bán: Tính toán trọng lượng heo xuất bình quân & trường chứng từ, dự kiến
+        var now = DateTime.Now;
+        var xuatBan = new PigFarmAI.Web.Models.ViewModels.XuatBanCreateViewModel
+        {
+            SoLuongXuat = 80,
+            TongKhoiLuongKg = 8800.0m,
+            ThuongLai = "Công ty CP Chăn Nuôi CP",
+            SoChungTu = "HD-2026-0099",
+            DuKienLuc = now.AddDays(2)
+        };
+        if (xuatBan.TrongLuongBinhQuan != 110.0m)
+            throw new Exception($"FAIL: XuatBan TrongLuongBinhQuan expected 110.0, got {xuatBan.TrongLuongBinhQuan}");
+        if (xuatBan.ThuongLai != "Công ty CP Chăn Nuôi CP" || xuatBan.SoChungTu != "HD-2026-0099")
+            throw new Exception("FAIL: XuatBan metadata fields");
+        Console.WriteLine("PASS: XuatBan weight, trader and certificate fields");
+
+        // 4. Kiểm tra hằng số LoaiGhiNhanConstants.CanMau
+        if (PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.CanMau != "CAN_MAU")
+            throw new Exception("FAIL: LoaiGhiNhanConstants.CanMau constant");
+        Console.WriteLine("PASS: CanMau constants registered correctly");
+
+        Console.WriteLine("All Phase 2 business logic checks passed.");
+    }
+}
 
 static class OpenAiChecks
 {

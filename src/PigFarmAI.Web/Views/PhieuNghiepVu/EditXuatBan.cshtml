@@ -52,7 +52,7 @@
                             <div class="col-md-4">
                                 <label asp-for="SoLuongXuat" class="form-label"></label>
                                 <div class="input-group">
-                                    <input asp-for="SoLuongXuat" type="number" min="1" class="form-control" />
+                                    <input asp-for="SoLuongXuat" id="editXuatSoLuong" type="number" min="1" class="form-control" />
                                     <span class="input-group-text">con</span>
                                 </div>
                                 <span asp-validation-for="SoLuongXuat" class="text-danger small"></span>
@@ -60,17 +60,37 @@
                             <div class="col-md-4">
                                 <label asp-for="TongKhoiLuongKg" class="form-label"></label>
                                 <div class="input-group">
-                                    <input asp-for="TongKhoiLuongKg" type="number" step="0.1" min="0.1" class="form-control" />
+                                    <input asp-for="TongKhoiLuongKg" id="editXuatTongKg" type="number" step="0.1" min="0.1" class="form-control" />
                                     <span class="input-group-text">kg</span>
                                 </div>
                                 <span asp-validation-for="TongKhoiLuongKg" class="text-danger small"></span>
                             </div>
                         </div>
 
+                        <!-- Live calculation badge -->
+                        <div class="p-2 mb-3 bg-light rounded border d-flex justify-content-between align-items-center">
+                            <span class="text-muted small"><i class="bi bi-calculator me-1"></i>Trọng lượng xuất bình quân:</span>
+                            <span id="txtEditXuatBinhQuan" class="fw-bold text-success fs-6">-- kg/con</span>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="ThuongLai" class="form-label"></label>
+                                <input asp-for="ThuongLai" class="form-control" placeholder="Tên thương lái, công ty thu mua, biển số xe..." />
+                                <span asp-validation-for="ThuongLai" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="SoChungTu" class="form-label"></label>
+                                <input asp-for="SoChungTu" class="form-control" placeholder="Số phiếu cân xe, hóa đơn giao nhận..." />
+                                <span asp-validation-for="SoChungTu" class="text-danger small"></span>
+                            </div>
+                        </div>
+
                         <div class="mb-3">
-                            <label asp-for="ThuongLai" class="form-label"></label>
-                            <input asp-for="ThuongLai" class="form-control" placeholder="Cập nhật thương lái / đơn vị mua (nếu cần)..." />
-                            <span asp-validation-for="ThuongLai" class="text-danger small"></span>
+                            <label asp-for="DuKienLuc" class="form-label"></label>
+                            <input asp-for="DuKienLuc" type="datetime-local" class="form-control" />
+                            <div class="form-text small">Thời điểm dự kiến bàn giao heo hoặc dự kiến thương lái đến bốc hàng.</div>
+                            <span asp-validation-for="DuKienLuc" class="text-danger small"></span>
                         </div>
 
                         <div class="mb-3">
@@ -99,4 +119,20 @@
 
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <script>
+        function updateEditXuatBinhQuan() {
+            var con = parseFloat(document.getElementById('editXuatSoLuong')?.value) || 0;
+            var kg = parseFloat(document.getElementById('editXuatTongKg')?.value) || 0;
+            var txt = document.getElementById('txtEditXuatBinhQuan');
+            if (con > 0 && kg > 0) {
+                var bq = (kg / con).toFixed(2);
+                txt.textContent = bq + ' kg/con';
+            } else {
+                txt.textContent = '-- kg/con';
+            }
+        }
+        document.getElementById('editXuatSoLuong')?.addEventListener('input', updateEditXuatBinhQuan);
+        document.getElementById('editXuatTongKg')?.addEventListener('input', updateEditXuatBinhQuan);
+        updateEditXuatBinhQuan();
+    </script>
 }

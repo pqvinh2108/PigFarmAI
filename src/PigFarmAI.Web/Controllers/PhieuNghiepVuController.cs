@@ -95,6 +95,9 @@ public class PhieuNghiepVuController : Controller
                 NguoiXacNhan = p.NguoiXacNhan != null ? (!string.IsNullOrEmpty(p.NguoiXacNhan.HoTen) ? p.NguoiXacNhan.HoTen : p.NguoiXacNhan.UserName ?? "") : "",
                 XacNhanLuc = p.XacNhanLuc,
                 GhiChu = p.GhiChu,
+                BenNhan = p.BenNhan,
+                SoChungTu = p.SoChungTu,
+                DuKienLuc = p.DuKienLuc,
                 SoLuongChiTiet = p.ChiTietGhiNhans.Count
             })
             .ToListAsync();
@@ -157,6 +160,38 @@ public class PhieuNghiepVuController : Controller
         var isQuanLy = user != null && await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
         var isNhanVien = user != null && await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
 
+        // Tìm lý do từ chối nếu có
+        string? lyDoTuChoi = null;
+        if (phieu.TrangThai == TrangThaiPhieuConstants.TraLai)
+        {
+            var rejectLog = phieu.LichSuXuLys
+                .OrderByDescending(l => l.ThoiDiem)
+                .FirstOrDefault(l => l.HanhDong == LichSuHanhDongConstants.TraLai);
+            if (rejectLog != null && !string.IsNullOrWhiteSpace(rejectLog.NoiDung))
+            {
+                var prefix = "Lý do: ";
+                var idx = rejectLog.NoiDung.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+                lyDoTuChoi = idx >= 0 ? rejectLog.NoiDung.Substring(idx + prefix.Length).Trim() : rejectLog.NoiDung;
+            }
+            if (string.IsNullOrWhiteSpace(lyDoTuChoi) && !string.IsNullOrWhiteSpace(phieu.GhiChu) && phieu.GhiChu.Contains("[Trả lại:"))
+            {
+                var start = phieu.GhiChu.IndexOf("[Trả lại:");
+                var end = phieu.GhiChu.IndexOf("]", start);
+                if (end > start)
+                {
+                    lyDoTuChoi = phieu.GhiChu.Substring(start + 9, end - (start + 9)).Trim();
+                }
+            }
+        }
+
+        // Tính trọng lượng bình quân (cho phiếu Cân mẫu, Mở đàn, hoặc Xuất bán)
+        decimal? trongLuongBinhQuan = null;
+        var firstDetail = phieu.ChiTietGhiNhans.FirstOrDefault();
+        if (firstDetail != null && firstDetail.SoCon.HasValue && firstDetail.SoCon.Value > 0 && firstDetail.SoKg.HasValue && firstDetail.SoKg.Value > 0)
+        {
+            trongLuongBinhQuan = Math.Round(firstDetail.SoKg.Value / firstDetail.SoCon.Value, 2);
+        }
+
         var viewModel = new PhieuNghiepVuDetailViewModel
         {
             PhieuId = phieu.PhieuId,
@@ -172,6 +207,12 @@ public class PhieuNghiepVuController : Controller
             NguoiXacNhan = phieu.NguoiXacNhan != null ? (!string.IsNullOrEmpty(phieu.NguoiXacNhan.HoTen) ? phieu.NguoiXacNhan.HoTen : phieu.NguoiXacNhan.UserName ?? "") : "",
             XacNhanLuc = phieu.XacNhanLuc,
             GhiChu = phieu.GhiChu,
+            BenNhan = phieu.BenNhan,
+            SoChungTu = phieu.SoChungTu,
+            DuKienLuc = phieu.DuKienLuc,
+            PhuongPhap = phieu.PhuongPhap,
+            LyDoTuChoi = lyDoTuChoi,
+            TrongLuongBinhQuan = trongLuongBinhQuan,
             SucChuaTaiMo = phieu.SucChuaTaiMo,
             RowVersionBase64 = phieu.RowVersion != null ? Convert.ToBase64String(phieu.RowVersion) : null,
             RequestKey = phieu.RequestKey,
@@ -346,6 +387,7 @@ public class PhieuNghiepVuController : Controller
                     LoaiPhieu = LoaiPhieuConstants.MoLo,
                     TaoLuc = DateTime.Now,
                     TrangThai = directConfirm ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan,
+                    BenNhan = model.NguonGiong?.Trim(),
                     GhiChu = model.GhiChu?.Trim(),
                     SucChuaTaiMo = lo.Chuong?.SucChua,
                     RequestKey = model.RequestKey
@@ -363,7 +405,8 @@ public class PhieuNghiepVuController : Controller
                     LoaiGhiNhan = LoaiGhiNhanConstants.MoDan,
                     PhatSinhLuc = model.PhatSinhLuc,
                     SoCon = model.SoLuongHeo,
-                    NoiDung = $"Mở đàn ban đầu {model.SoLuongHeo} con. {model.GhiChu}"
+                    SoKg = model.TongKhoiLuongKg,
+                    NoiDung = $"Mở đàn ban đầu {model.SoLuongHeo} con{(model.TongKhoiLuongKg.HasValue ? $", tổng {model.TongKhoiLuongKg.Value:N1} kg (Bình quân {model.TrongLuongBinhQuan:N2} kg/con)" : "")}. {(string.IsNullOrWhiteSpace(model.NguonGiong) ? "" : $"Nguồn giống: {model.NguonGiong.Trim()}. ")}{model.GhiChu}".Trim()
                 };
                 phieu.ChiTietGhiNhans.Add(chiTiet);
 
@@ -484,7 +527,7 @@ public class PhieuNghiepVuController : Controller
     // POST: PhieuNghiepVu/CreateChamSoc
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateChamSoc(ChamSocCreateViewModel model)
+    public async Task<IActionResult> CreateChamSoc(ChamSocCreateViewModel model, string submitAction = "send")
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
@@ -554,8 +597,9 @@ public class PhieuNghiepVuController : Controller
 
         if (ModelState.IsValid && lo != null)
         {
+            bool isDraft = submitAction == "draft" || model.LuuNhap;
             // Nhân viên KHÔNG BAO GIỜ được tự xác nhận
-            bool directConfirm = (isChuTrai || isQuanLy) && model.XacNhanNgay;
+            bool directConfirm = !isDraft && (isChuTrai || isQuanLy) && model.XacNhanNgay;
 
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
@@ -571,7 +615,7 @@ public class PhieuNghiepVuController : Controller
                     NguoiLapId = user.Id,
                     LoaiPhieu = LoaiPhieuConstants.ChamSoc,
                     TaoLuc = DateTime.Now,
-                    TrangThai = directConfirm ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan,
+                    TrangThai = isDraft ? TrangThaiPhieuConstants.Nhap : (directConfirm ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan),
                     RequestKey = model.RequestKey
                 };
 
@@ -631,9 +675,11 @@ public class PhieuNghiepVuController : Controller
                 // Ghi nhật ký kiểm toán
                 await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
                     directConfirm ? LichSuHanhDongConstants.PheDuyet : LichSuHanhDongConstants.TaoMoi,
-                    directConfirm
-                        ? $"Ghi nhận và xác nhận chính thức nhật ký chăm sóc {phieu.MaPhieu}."
-                        : $"Tạo phiếu chăm sóc {phieu.MaPhieu}, gửi chờ Quản lý xác nhận.");
+                    isDraft
+                        ? $"Lưu nháp nhật ký chăm sóc {phieu.MaPhieu}."
+                        : (directConfirm
+                            ? $"Ghi nhận và xác nhận chính thức nhật ký chăm sóc {phieu.MaPhieu}."
+                            : $"Tạo phiếu chăm sóc {phieu.MaPhieu}, gửi chờ Quản lý xác nhận."));
 
                 // Nếu xác nhận chính thức ngay -> cập nhật sổ phát sinh và cờ nhật ký ngày
                 if (directConfirm)
@@ -653,9 +699,11 @@ public class PhieuNghiepVuController : Controller
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
-                TempData["SuccessMessage"] = directConfirm
-                    ? $"Đã ghi nhận và xác nhận chính thức nhật ký chăm sóc {phieu.MaPhieu}."
-                    : $"Đã gửi phiếu chăm sóc {phieu.MaPhieu} thành công. Phiếu đang ở trạng thái 'Chờ xác nhận' từ Quản lý.";
+                TempData["SuccessMessage"] = isDraft
+                    ? $"Đã lưu nháp phiếu chăm sóc {phieu.MaPhieu}. Bạn có thể chỉnh sửa và gửi duyệt bất kỳ lúc nào."
+                    : (directConfirm
+                        ? $"Đã ghi nhận và xác nhận chính thức nhật ký chăm sóc {phieu.MaPhieu}."
+                        : $"Đã gửi phiếu chăm sóc {phieu.MaPhieu} thành công. Phiếu đang ở trạng thái 'Chờ xác nhận' từ Quản lý.");
 
                 return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
             }
@@ -688,6 +736,188 @@ public class PhieuNghiepVuController : Controller
         ViewBag.LoList = new SelectList(loListReload, "LoId", "TenHienThi", model.LoId);
         ViewBag.IsQuanLy = isQuanLy;
         ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.IsNhanVien = isNhanVien;
+        return View(model);
+    }
+
+    // GET: PhieuNghiepVu/CreateCanMau
+    public async Task<IActionResult> CreateCanMau(long? loId)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+        var isNhanVien = await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
+
+        ViewBag.LoList = await BuildOpenedBatchSelectListAsync(isChuTrai, loId);
+        ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.IsQuanLy = isQuanLy;
+        ViewBag.IsNhanVien = isNhanVien;
+
+        var model = new CanMauCreateViewModel
+        {
+            LoId = loId ?? 0,
+            MaPhieu = $"CM-{DateTime.Now:yyyyMMddHHmmss}",
+            PhatSinhLuc = DateTime.Now,
+            SoConCanMau = 10,
+            PhuongPhap = "Cân ngẫu nhiên ô đại diện",
+            RequestKey = Guid.NewGuid()
+        };
+
+        if (loId.HasValue)
+        {
+            var lo = await _context.LoNuois.Include(l => l.Chuong).FirstOrDefaultAsync(l => l.LoId == loId.Value);
+            if (lo != null)
+            {
+                model.MaLo = lo.MaLo;
+                model.TenChuong = lo.Chuong?.TenChuong;
+                model.SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(lo.LoId);
+            }
+        }
+
+        return View(model);
+    }
+
+    // POST: PhieuNghiepVu/CreateCanMau
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateCanMau(CanMauCreateViewModel model, string submitAction = "send")
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+        var isNhanVien = await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
+
+        if (await _context.PhieuNghiepVus.AnyAsync(p => p.RequestKey == model.RequestKey))
+        {
+            TempData["ErrorMessage"] = "Yêu cầu này đã được gửi trước đó (trùng RequestKey).";
+            return RedirectToAction(nameof(Index), new { loId = model.LoId });
+        }
+
+        var lo = await _context.LoNuois.Include(l => l.Chuong).FirstOrDefaultAsync(l => l.LoId == model.LoId);
+        if (lo == null)
+        {
+            ModelState.AddModelError("LoId", "Lô nuôi không tồn tại.");
+        }
+        else
+        {
+            var canAccess = await _authService.CanAccessLoAsync(User, lo.LoId);
+            if (!canAccess) return Forbid();
+
+            var isOpened = await _context.PhieuNghiepVus.AnyAsync(p =>
+                p.LoId == lo.LoId && p.LoaiPhieu == LoaiPhieuConstants.MoLo && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc);
+            if (!lo.DangHoatDong || !isOpened)
+                ModelState.AddModelError("LoId", "Chỉ được cân mẫu cho lô đang hoạt động và đã mở đàn chính thức.");
+
+            if (model.PhatSinhLuc > DateTime.Now)
+                ModelState.AddModelError("PhatSinhLuc", "Thời điểm cân mẫu không được ở tương lai.");
+
+            model.SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(lo.LoId);
+            if (model.SoConCanMau <= 0)
+            {
+                ModelState.AddModelError("SoConCanMau", "Số con heo cân mẫu phải lớn hơn 0.");
+            }
+            else if (model.SoConCanMau > model.SoDanHienTai)
+            {
+                ModelState.AddModelError("SoConCanMau", $"Số con cân mẫu ({model.SoConCanMau} con) không được vượt quá tổng đàn hiện có ({model.SoDanHienTai} con).");
+            }
+
+            if (model.TongKhoiLuongMauKg <= 0)
+            {
+                ModelState.AddModelError("TongKhoiLuongMauKg", "Tổng khối lượng mẫu cân phải lớn hơn 0 kg.");
+            }
+        }
+
+        var maPhieuNormalized = model.MaPhieu.Trim().ToUpper();
+        if (await _context.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == maPhieuNormalized))
+            ModelState.AddModelError("MaPhieu", "Mã phiếu đã tồn tại trong hệ thống.");
+
+        if (ModelState.IsValid && lo != null)
+        {
+            bool isDraft = submitAction == "draft" || model.LuuNhap;
+            bool directConfirm = !isDraft && (isChuTrai || isQuanLy) && model.XacNhanNgay;
+
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                await _context.Database.ExecuteSqlRawAsync(
+                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+
+                var phieu = new PhieuNghiepVu
+                {
+                    MaPhieu = maPhieuNormalized,
+                    LoId = lo.LoId,
+                    NguoiLapId = user.Id,
+                    LoaiPhieu = LoaiPhieuConstants.CanMau,
+                    TaoLuc = DateTime.Now,
+                    TrangThai = isDraft ? TrangThaiPhieuConstants.Nhap : (directConfirm ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan),
+                    PhuongPhap = model.PhuongPhap?.Trim(),
+                    GhiChu = model.GhiChu?.Trim(),
+                    RequestKey = model.RequestKey
+                };
+
+                if (directConfirm)
+                {
+                    phieu.NguoiXacNhanId = user.Id;
+                    phieu.XacNhanLuc = DateTime.Now;
+                }
+
+                decimal avgWeight = model.TrongLuongBinhQuan;
+                phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
+                {
+                    STT = 1,
+                    LoaiGhiNhan = LoaiGhiNhanConstants.CanMau,
+                    PhatSinhLuc = model.PhatSinhLuc,
+                    SoCon = model.SoConCanMau,
+                    SoKg = model.TongKhoiLuongMauKg,
+                    NoiDung = $"Cân mẫu {model.SoConCanMau} con, tổng {model.TongKhoiLuongMauKg:N1} kg (Bình quân {avgWeight:N2} kg/con). Phương pháp: {model.PhuongPhap}. {model.GhiChu}".Trim()
+                });
+
+                _context.PhieuNghiepVus.Add(phieu);
+                await _context.SaveChangesAsync();
+
+                await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
+                    directConfirm ? LichSuHanhDongConstants.PheDuyet : LichSuHanhDongConstants.TaoMoi,
+                    isDraft
+                        ? $"Lưu nháp phiếu cân mẫu {phieu.MaPhieu} ({model.SoConCanMau} con, TB {avgWeight:N2} kg/con)."
+                        : (directConfirm
+                            ? $"Ghi nhận và xác nhận chính thức kết quả cân mẫu {phieu.MaPhieu} ({model.SoConCanMau} con, TB {avgWeight:N2} kg/con)."
+                            : $"Tạo phiếu cân mẫu {phieu.MaPhieu} ({model.SoConCanMau} con, TB {avgWeight:N2} kg/con), chờ Quản lý/Chủ trại xác nhận."));
+
+                if (directConfirm)
+                {
+                    var (postOk, postErr) = await _soPhatSinhService.PostApprovedPhieuAsync(phieu.PhieuId, user.Id);
+                    if (!postOk) throw new Exception(postErr ?? "Lỗi xử lý kết quả cân mẫu.");
+                }
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                TempData["SuccessMessage"] = isDraft
+                    ? $"Đã lưu nháp phiếu cân mẫu {phieu.MaPhieu}. Bạn có thể gửi duyệt bất kỳ lúc nào."
+                    : (directConfirm
+                        ? $"Đã xác nhận chính thức kết quả cân mẫu {phieu.MaPhieu} (Trọng lượng bình quân: {avgWeight:N2} kg/con)."
+                        : $"Đã gửi phiếu cân mẫu {phieu.MaPhieu} thành công. Phiếu đang ở trạng thái 'Chờ xác nhận'.");
+
+                return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi khi tạo phiếu cân mẫu: " + ex.Message);
+            }
+        }
+
+        ViewBag.LoList = await BuildOpenedBatchSelectListAsync(isChuTrai, model.LoId);
+        ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.IsQuanLy = isQuanLy;
         ViewBag.IsNhanVien = isNhanVien;
         return View(model);
     }
@@ -749,18 +979,11 @@ public class PhieuNghiepVuController : Controller
                 return RedirectToAction(nameof(Details), new { id });
             }
         }
-        else if (phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc)
+        else if (phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc || phieu.LoaiPhieu == LoaiPhieuConstants.CanMau)
         {
             if (!isChuTrai && !isQuanLy)
             {
-                TempData["ErrorMessage"] = "Chỉ Quản lý hoặc Chủ trang trại mới có thẩm quyền phê duyệt phiếu Chăm sóc.";
-                return RedirectToAction(nameof(Details), new { id });
-            }
-
-            // Phân định trách nhiệm: Người tạo không được tự duyệt phiếu của mình (trừ Chủ trại)
-            if (!isChuTrai && phieu.NguoiLapId == user.Id)
-            {
-                TempData["ErrorMessage"] = "Theo nguyên tắc kiểm toán và phân định trách nhiệm, người lập phiếu không được tự phê duyệt phiếu của chính mình.";
+                TempData["ErrorMessage"] = "Chỉ Quản lý hoặc Chủ trang trại mới có thẩm quyền phê duyệt phiếu Chăm sóc / Cân mẫu.";
                 return RedirectToAction(nameof(Details), new { id });
             }
         }
@@ -1069,11 +1292,6 @@ public class PhieuNghiepVuController : Controller
                 await _context.Database.ExecuteSqlRawAsync(
                     "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
-                var buyerText = string.IsNullOrWhiteSpace(model.ThuongLai) ? "Không ghi rõ đơn vị mua" : model.ThuongLai.Trim();
-                var noteCombined = string.IsNullOrWhiteSpace(model.GhiChu)
-                    ? $"Thương lái: {buyerText}"
-                    : $"Thương lái: {buyerText} | {model.GhiChu.Trim()}";
-
                 var phieu = new PhieuNghiepVu
                 {
                     MaPhieu = maPhieuNormalized,
@@ -1082,7 +1300,10 @@ public class PhieuNghiepVuController : Controller
                     LoaiPhieu = LoaiPhieuConstants.XuatBan,
                     TaoLuc = DateTime.Now,
                     TrangThai = directConfirm ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan,
-                    GhiChu = noteCombined,
+                    BenNhan = model.ThuongLai?.Trim(),
+                    SoChungTu = model.SoChungTu?.Trim(),
+                    DuKienLuc = model.DuKienLuc,
+                    GhiChu = model.GhiChu?.Trim(),
                     RequestKey = model.RequestKey
                 };
 
@@ -1099,7 +1320,7 @@ public class PhieuNghiepVuController : Controller
                     PhatSinhLuc = model.PhatSinhLuc,
                     SoCon = model.SoLuongXuat,
                     SoKg = model.TongKhoiLuongKg,
-                    NoiDung = $"Xuất bán {model.SoLuongXuat} con ({model.TongKhoiLuongKg:N1} kg). {noteCombined}"
+                    NoiDung = $"Xuất bán {model.SoLuongXuat} con ({model.TongKhoiLuongKg:N1} kg, bình quân {model.TrongLuongBinhQuan:N2} kg/con). {(string.IsNullOrWhiteSpace(model.ThuongLai) ? "" : $"Thương lái: {model.ThuongLai.Trim()}. ")}{(string.IsNullOrWhiteSpace(model.SoChungTu) ? "" : $"Chứng từ: {model.SoChungTu.Trim()}. ")}{model.GhiChu}".Trim()
                 });
 
                 _context.PhieuNghiepVus.Add(phieu);
@@ -1176,6 +1397,8 @@ public class PhieuNghiepVuController : Controller
                 SucChuaChuong = phieu.LoNuoi?.Chuong?.SucChua ?? 0,
                 MaPhieu = phieu.MaPhieu,
                 SoLuongHeo = detail?.SoCon ?? 1,
+                TongKhoiLuongKg = detail?.SoKg,
+                NguonGiong = phieu.BenNhan,
                 PhatSinhLuc = detail?.PhatSinhLuc ?? DateTime.Now,
                 GhiChu = phieu.GhiChu,
                 RequestKey = phieu.RequestKey
@@ -1216,6 +1439,30 @@ public class PhieuNghiepVuController : Controller
             return View("EditChamSoc", model);
         }
 
+        if (phieu.LoaiPhieu == LoaiPhieuConstants.CanMau)
+        {
+            var detail = phieu.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau);
+            var model = new CanMauCreateViewModel
+            {
+                PhieuId = phieu.PhieuId,
+                LoId = phieu.LoId,
+                MaLo = phieu.LoNuoi?.MaLo,
+                TenChuong = phieu.LoNuoi?.Chuong?.TenChuong,
+                SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(phieu.LoId),
+                MaPhieu = phieu.MaPhieu,
+                PhatSinhLuc = detail?.PhatSinhLuc ?? DateTime.Now,
+                SoConCanMau = detail?.SoCon ?? 10,
+                TongKhoiLuongMauKg = detail?.SoKg ?? 0m,
+                PhuongPhap = phieu.PhuongPhap ?? "Cân ngẫu nhiên ô đại diện",
+                GhiChu = phieu.GhiChu,
+                RequestKey = phieu.RequestKey
+            };
+            ViewBag.TrangThaiHienTai = phieu.TrangThai;
+            ViewBag.IsChuTrai = isChuTrai;
+            ViewBag.IsQuanLy = isQuanLy;
+            return View("EditCanMau", model);
+        }
+
         if (phieu.LoaiPhieu == LoaiPhieuConstants.XuatBan)
         {
             var detail = phieu.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan);
@@ -1230,6 +1477,9 @@ public class PhieuNghiepVuController : Controller
                 PhatSinhLuc = detail?.PhatSinhLuc ?? DateTime.Now,
                 SoLuongXuat = detail?.SoCon ?? 1,
                 TongKhoiLuongKg = detail?.SoKg ?? 1m,
+                ThuongLai = phieu.BenNhan,
+                SoChungTu = phieu.SoChungTu,
+                DuKienLuc = phieu.DuKienLuc,
                 GhiChu = phieu.GhiChu,
                 RequestKey = phieu.RequestKey
             };
@@ -1294,6 +1544,7 @@ public class PhieuNghiepVuController : Controller
 
                 bool sendNow = submitAction == "send";
                 phieu.MaPhieu = maPhieuNormalized;
+                phieu.BenNhan = model.NguonGiong?.Trim();
                 phieu.GhiChu = model.GhiChu?.Trim();
                 phieu.SucChuaTaiMo = phieu.LoNuoi?.Chuong?.SucChua;
                 if (sendNow) phieu.TrangThai = TrangThaiPhieuConstants.ChoXacNhan;
@@ -1305,7 +1556,8 @@ public class PhieuNghiepVuController : Controller
                     LoaiGhiNhan = LoaiGhiNhanConstants.MoDan,
                     PhatSinhLuc = model.PhatSinhLuc,
                     SoCon = model.SoLuongHeo,
-                    NoiDung = $"Mở đàn ban đầu {model.SoLuongHeo} con. {model.GhiChu?.Trim()}"
+                    SoKg = model.TongKhoiLuongKg,
+                    NoiDung = $"Mở đàn ban đầu {model.SoLuongHeo} con{(model.TongKhoiLuongKg.HasValue ? $", tổng {model.TongKhoiLuongKg.Value:N1} kg (Bình quân {model.TrongLuongBinhQuan:N2} kg/con)" : "")}. {(string.IsNullOrWhiteSpace(model.NguonGiong) ? "" : $"Nguồn giống: {model.NguonGiong.Trim()}. ")}{model.GhiChu}".Trim()
                 });
 
                 await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
@@ -1495,11 +1747,11 @@ public class PhieuNghiepVuController : Controller
                     "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 bool sendNow = submitAction == "send";
-                var buyerText = string.IsNullOrWhiteSpace(model.ThuongLai) ? "" : $"Thương lái: {model.ThuongLai.Trim()}";
-                var noteCombined = string.Join(" | ", new[] { buyerText, model.GhiChu?.Trim() ?? "" }.Where(s => !string.IsNullOrWhiteSpace(s)));
-
                 phieu.MaPhieu = maPhieuNormalized;
-                phieu.GhiChu = string.IsNullOrWhiteSpace(noteCombined) ? null : noteCombined;
+                phieu.BenNhan = model.ThuongLai?.Trim();
+                phieu.SoChungTu = model.SoChungTu?.Trim();
+                phieu.DuKienLuc = model.DuKienLuc;
+                phieu.GhiChu = model.GhiChu?.Trim();
                 if (sendNow) phieu.TrangThai = TrangThaiPhieuConstants.ChoXacNhan;
 
                 _context.ChiTietGhiNhans.RemoveRange(phieu.ChiTietGhiNhans);
@@ -1510,7 +1762,7 @@ public class PhieuNghiepVuController : Controller
                     PhatSinhLuc = model.PhatSinhLuc,
                     SoCon = model.SoLuongXuat,
                     SoKg = model.TongKhoiLuongKg,
-                    NoiDung = $"Xuất bán {model.SoLuongXuat} con ({model.TongKhoiLuongKg:N1} kg). {noteCombined}".Trim()
+                    NoiDung = $"Xuất bán {model.SoLuongXuat} con ({model.TongKhoiLuongKg:N1} kg, bình quân {model.TrongLuongBinhQuan:N2} kg/con). {(string.IsNullOrWhiteSpace(model.ThuongLai) ? "" : $"Thương lái: {model.ThuongLai.Trim()}. ")}{(string.IsNullOrWhiteSpace(model.SoChungTu) ? "" : $"Chứng từ: {model.SoChungTu.Trim()}. ")}{model.GhiChu}".Trim()
                 });
 
                 await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
@@ -1537,6 +1789,104 @@ public class PhieuNghiepVuController : Controller
         ViewBag.TrangThaiHienTai = phieu.TrangThai;
         ViewBag.IsChuTrai = isChuTrai;
         return View("EditXuatBan", model);
+    }
+
+    // POST: PhieuNghiepVu/EditCanMau
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditCanMau(CanMauCreateViewModel model, string submitAction = "save")
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!model.PhieuId.HasValue) return NotFound();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await _userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+        var phieu = await _context.PhieuNghiepVus
+            .Include(p => p.LoNuoi).ThenInclude(l => l!.Chuong)
+            .Include(p => p.ChiTietGhiNhans)
+            .FirstOrDefaultAsync(p => p.PhieuId == model.PhieuId.Value);
+
+        if (phieu == null || phieu.LoaiPhieu != LoaiPhieuConstants.CanMau) return NotFound();
+        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (phieu.NguoiLapId != user.Id) return Forbid();
+        if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
+        {
+            TempData["ErrorMessage"] = "Phiếu không còn ở trạng thái Nháp hoặc Trả lại.";
+            return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+        }
+
+        model.LoId = phieu.LoId;
+        model.MaLo = phieu.LoNuoi?.MaLo;
+        model.TenChuong = phieu.LoNuoi?.Chuong?.TenChuong;
+        model.SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(phieu.LoId);
+
+        if (model.PhatSinhLuc > DateTime.Now)
+            ModelState.AddModelError("PhatSinhLuc", "Thời điểm cân mẫu không được ở tương lai.");
+        if (model.SoConCanMau <= 0)
+            ModelState.AddModelError("SoConCanMau", "Số con heo cân mẫu phải lớn hơn 0.");
+        else if (model.SoConCanMau > model.SoDanHienTai)
+            ModelState.AddModelError("SoConCanMau", $"Số con cân mẫu không được vượt quá tổng đàn hiện có ({model.SoDanHienTai} con).");
+        if (model.TongKhoiLuongMauKg <= 0)
+            ModelState.AddModelError("TongKhoiLuongMauKg", "Tổng khối lượng mẫu phải lớn hơn 0 kg.");
+
+        var maPhieuNormalized = model.MaPhieu.Trim().ToUpper();
+        if (await _context.PhieuNghiepVus.AnyAsync(p => p.PhieuId != phieu.PhieuId && p.MaPhieu == maPhieuNormalized))
+            ModelState.AddModelError("MaPhieu", "Mã phiếu đã tồn tại trong hệ thống.");
+
+        if (ModelState.IsValid)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                await _context.Database.ExecuteSqlRawAsync(
+                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+
+                bool sendNow = submitAction == "send";
+                phieu.MaPhieu = maPhieuNormalized;
+                phieu.PhuongPhap = model.PhuongPhap?.Trim();
+                phieu.GhiChu = model.GhiChu?.Trim();
+                if (sendNow) phieu.TrangThai = TrangThaiPhieuConstants.ChoXacNhan;
+
+                _context.ChiTietGhiNhans.RemoveRange(phieu.ChiTietGhiNhans);
+                decimal avgWeight = model.TrongLuongBinhQuan;
+                phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
+                {
+                    STT = 1,
+                    LoaiGhiNhan = LoaiGhiNhanConstants.CanMau,
+                    PhatSinhLuc = model.PhatSinhLuc,
+                    SoCon = model.SoConCanMau,
+                    SoKg = model.TongKhoiLuongMauKg,
+                    NoiDung = $"Cân mẫu {model.SoConCanMau} con, tổng {model.TongKhoiLuongMauKg:N1} kg (Bình quân {avgWeight:N2} kg/con). Phương pháp: {model.PhuongPhap}. {model.GhiChu}".Trim()
+                });
+
+                await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
+                    sendNow ? LichSuHanhDongConstants.GuiXacNhan : LichSuHanhDongConstants.CapNhat,
+                    sendNow
+                        ? $"Cập nhật phiếu cân mẫu {phieu.MaPhieu} ({model.SoConCanMau} con) và gửi chờ xác nhận."
+                        : $"Cập nhật nội dung phiếu cân mẫu {phieu.MaPhieu} ({model.SoConCanMau} con).");
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                TempData["SuccessMessage"] = sendNow
+                    ? $"Đã cập nhật và gửi lại phiếu cân mẫu {phieu.MaPhieu} chờ xác nhận."
+                    : $"Đã lưu thay đổi cho phiếu cân mẫu {phieu.MaPhieu}.";
+                return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi khi cập nhật phiếu cân mẫu: " + ex.Message);
+            }
+        }
+
+        ViewBag.TrangThaiHienTai = phieu.TrangThai;
+        ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.IsQuanLy = isQuanLy;
+        return View("EditCanMau", model);
     }
 
     private async Task<SelectList> BuildOpenedBatchSelectListAsync(bool isChuTrai, long? selectedLoId)

@@ -32,16 +32,32 @@
 <div class="app-layout">
     <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
     <aside id="appSidebar" class="app-sidebar" aria-label="Điều hướng chính">
-        <div class="sidebar-header"><a class="sidebar-brand" asp-controller="Home" asp-action="Index"><span class="sidebar-brand-icon"><img src="~/images/brand/pigfarm-barn-logo.svg" class="brand-logo-img" alt="" aria-hidden="true" asp-append-version="true" /></span><span>PigFarm<span class="brand-ai">AI</span><small>QUẢN LÝ TRANG TRẠI</small></span></a></div>
+        <div class="sidebar-header">
+            <a class="sidebar-brand" asp-controller="Home" asp-action="Index">
+                <span class="sidebar-brand-icon">
+                    <img src="~/images/brand/pigfarm-barn-logo.svg" class="brand-logo-img" alt="PigFarmAI" aria-hidden="true" asp-append-version="true" />
+                </span>
+                <span class="sidebar-brand-text">
+                    <span class="title">PigFarm<span class="brand-ai">AI</span></span>
+                    <span class="subtitle">HỆ THỐNG TRANG TRẠI</span>
+                </span>
+            </a>
+        </div>
         <div class="sidebar-content">
         @if (!admin)
         {
-            <div class="sidebar-group-title">KHÔNG GIAN LÀM VIỆC</div>
+            <div class="sidebar-group-title">TỔNG QUAN & LÔ NUÔI</div>
             <nav class="sidebar-nav">
                 <a class="nav-link @(controller == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></a>
-                <a class="nav-link @(controller == "Chuong" ? "active" : "")" asp-controller="Chuong" asp-action="Index"><i class="bi bi-house-door"></i><span>Chuồng nuôi</span></a>
+                @if (owner || manager)
+                {
+                    <a class="nav-link @(controller == "Chuong" ? "active" : "")" asp-controller="Chuong" asp-action="Index"><i class="bi bi-house-door"></i><span>Chuồng nuôi</span></a>
+                }
                 <a class="nav-link @(controller == "LoNuoi" ? "active" : "")" asp-controller="LoNuoi" asp-action="Index"><i class="bi bi-collection"></i><span>Lô heo</span></a>
-                <a class="nav-link @(controller == "PhanCong" ? "active" : "")" asp-controller="PhanCong" asp-action="Index"><i class="bi bi-people"></i><span>Phân công nhân sự</span></a>
+                @if (owner || manager)
+                {
+                    <a class="nav-link @(controller == "PhanCong" ? "active" : "")" asp-controller="PhanCong" asp-action="Index"><i class="bi bi-people"></i><span>Phân công nhân sự</span></a>
+                }
             </nav>
             <div class="sidebar-group-title">VẬN HÀNH HẰNG NGÀY</div>
             <nav class="sidebar-nav">
@@ -56,26 +72,72 @@
                 {
                     <a class="nav-link @(controller == "PhieuNghiepVu" && action == "CreateXuatBan" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan"><i class="bi bi-truck"></i><span>Xuất bán heo</span></a>
                 }
-                <a class="nav-link @(controller == "BaoCao" ? "active" : "")" asp-controller="BaoCao" asp-action="Index"><i class="bi bi-bar-chart-line"></i><span>Báo cáo tổng hợp</span></a>
             </nav>
-            <details class="upcoming-nav"><summary>Chức năng sắp triển khai</summary><p>Cân mẫu, kiểm đếm, điều chỉnh, khóa kỳ, nhập Excel.</p></details>
+            @if (owner || manager)
+            {
+                <div class="sidebar-group-title">BÁO CÁO & THỐNG KÊ</div>
+                <nav class="sidebar-nav">
+                    <a class="nav-link @(controller == "BaoCao" ? "active" : "")" asp-controller="BaoCao" asp-action="Index"><i class="bi bi-bar-chart-line"></i><span>Báo cáo tổng hợp</span></a>
+                </nav>
+            }
         }
         else
         {
             <div class="sidebar-group-title">QUẢN TRỊ HỆ THỐNG</div>
             <nav class="sidebar-nav"><a class="nav-link active" asp-controller="Admin" asp-action="Users"><i class="bi bi-person-gear"></i><span>Tài khoản & vai trò</span></a></nav>
         }
-        </div>
         @if (canUseAi)
         {
-            <nav class="sidebar-nav px-2 pb-2"><a class="nav-link @(controller == "TroLyAI" ? "active" : "")" asp-controller="TroLyAI" asp-action="Index"><i class="bi bi-chat-dots"></i><span>Trợ lý AI</span></a></nav>
+            <div class="sidebar-group-title">TRỢ LÝ THÔNG MINH</div>
+            <nav class="sidebar-nav"><a class="nav-link @(controller == "TroLyAI" ? "active" : "")" asp-controller="TroLyAI" asp-action="Index"><i class="bi bi-robot"></i><span>Trợ lý AI PigFarm</span></a></nav>
         }
-        <div class="workspace-note"><span class="status-dot"></span><div><strong>Vận hành có kiểm soát</strong><small>Dữ liệu theo phạm vi phụ trách</small></div></div>
+        </div>
+        <div class="workspace-note"><span class="status-dot"></span><div><strong>Trang trại PigFarmAI</strong><small>Hệ thống vận hành thông minh</small></div></div>
     </aside>
     <div class="app-main">
         <header class="app-header">
-            <div class="d-flex align-items-center gap-3"><button id="sidebarToggle" class="btn btn-light" type="button" aria-label="Đóng mở thanh điều hướng" aria-controls="appSidebar" aria-expanded="true"><i class="bi bi-list"></i></button><div class="header-location"><small>TRANG TRẠI / @(admin ? "QUẢN TRỊ" : "VẬN HÀNH")</small><strong>@ViewData["Title"]</strong></div></div>
-            <div class="d-flex align-items-center gap-3"><span class="header-date d-none d-xl-inline">@DateTime.Now.ToString("dd.MM.yyyy")</span><div class="dropdown"><button class="profile-trigger" data-bs-toggle="dropdown" aria-expanded="false"><span class="profile-monogram">@(name.Length > 0 ? name[..1].ToUpper() : "P")</span><span class="d-none d-md-block text-start"><strong>@name</strong><small>@role</small></span><i class="bi bi-chevron-down"></i></button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" asp-area="Identity" asp-page="/Account/Manage/Index">Thông tin cá nhân</a></li><li><a class="dropdown-item" asp-area="Identity" asp-page="/Account/Manage/ChangePassword">Đổi mật khẩu</a></li><li><hr class="dropdown-divider" /></li><li><form asp-area="Identity" asp-page="/Account/Logout" method="post"><button class="dropdown-item text-danger" type="submit">Đăng xuất</button></form></li></ul></div></div>
+            <div class="d-flex align-items-center gap-3">
+                <button id="sidebarToggle" class="sidebar-toggle-btn" type="button" aria-label="Đóng mở thanh điều hướng" aria-controls="appSidebar" aria-expanded="true">
+                    <i class="bi bi-list fs-5"></i>
+                </button>
+                <div class="header-location">
+                    <span class="location-badge">
+                        <span class="status-dot"></span>
+                        TRANG TRẠI / @(admin ? "QUẢN TRỊ HỆ THỐNG" : "VẬN HÀNH THÔNG MINH")
+                    </span>
+                    <strong class="header-title">@ViewData["Title"]</strong>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <div class="header-date-badge d-none d-lg-flex align-items-center gap-2">
+                    <i class="bi bi-calendar3 text-success"></i>
+                    <span>@DateTime.Now.ToString("dd'/'MM'/'yyyy")</span>
+                </div>
+                <div class="dropdown">
+                    <button class="profile-trigger" data-bs-toggle="dropdown" aria-expanded="false">
+                        <span class="profile-monogram">@(name.Length > 0 ? name[..1].ToUpper() : "P")</span>
+                        <div class="profile-details d-none d-md-block text-start">
+                            <strong class="profile-name">@name</strong>
+                            <small class="profile-role">@role</small>
+                        </div>
+                        <i class="bi bi-chevron-down text-muted small ms-1"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm profile-dropdown-menu">
+                        <li class="px-3 py-2 border-bottom">
+                            <div class="fw-bold text-dark">@name</div>
+                            <small class="text-muted">@account?.Email</small>
+                        </li>
+                        <li><a class="dropdown-item py-2" asp-area="Identity" asp-page="/Account/Manage/Index"><i class="bi bi-person me-2 text-muted"></i>Thông tin cá nhân</a></li>
+                        <li><a class="dropdown-item py-2" asp-area="Identity" asp-page="/Account/Manage/ChangePassword"><i class="bi bi-shield-lock me-2 text-muted"></i>Đổi mật khẩu</a></li>
+                        <li><hr class="dropdown-divider my-1" /></li>
+                        <li>
+                            <form asp-area="Identity" asp-page="/Account/Logout" method="post">
+                                <button class="dropdown-item text-danger py-2" type="submit"><i class="bi bi-box-arrow-right me-2"></i>Đăng xuất</button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+            </div>
         </header>
         <main class="app-content" id="mainContent" tabindex="-1">
             @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success" role="status"><i class="bi bi-check-circle me-2"></i>@success</div> }

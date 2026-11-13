@@ -25,6 +25,12 @@ public class ChuongViewModel
     public bool DangHoatDong { get; set; } = true;
 
     public int SoLoDangNuoi { get; set; }
+
+    [Display(Name = "Số heo hiện tại")]
+    public int SoHeoHienTai { get; set; }
+
+    [Display(Name = "Tỷ lệ lấp đầy (%)")]
+    public double TyLeLapDay => SucChua > 0 ? Math.Clamp(100.0 * SoHeoHienTai / SucChua, 0, 100) : 0;
 }
 
 public class LoNuoiViewModel
@@ -100,4 +106,39 @@ public class UserRoleViewModel
     public List<string> Roles { get; set; } = new();
     public string SelectedRole { get; set; } = string.Empty;
 }
+
+public class StaffWorkloadViewModel
+{
+    public string UserId { get; set; } = string.Empty;
+    public string HoTen { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Role { get; set; } = string.Empty;
+    public bool DangHoatDong { get; set; }
+    public int SoLoDangPhuTrach { get; set; }
+    public List<string> DanhSachMaLo { get; set; } = new();
+}
+
+public class BatchAssignmentDiagramViewModel
+{
+    public long LoId { get; set; }
+    public string MaLo { get; set; } = string.Empty;
+    public long ChuongId { get; set; }
+    public string TenChuong { get; set; } = string.Empty;
+    public string MaChuong { get; set; } = string.Empty;
+    public int SoHeoHienTai { get; set; }
+    public int SucChuaChuong { get; set; }
+    public bool DangHoatDong { get; set; }
+    public PhanCongViewModel? QuanLyPhuTrach { get; set; }
+    public List<PhanCongViewModel> NhanVienPhuTrach { get; set; } = new();
+}
+
+public class PhanCongIndexViewModel
+{
+    public List<PhanCongViewModel> DanhSachPhanCong { get; set; } = new();
+    public List<BatchAssignmentDiagramViewModel> SoDoPhanCong { get; set; } = new();
+    public List<StaffWorkloadViewModel> TaiCongViecNhanSu { get; set; } = new();
+    public long? SelectedLoId { get; set; }
+}
+
 

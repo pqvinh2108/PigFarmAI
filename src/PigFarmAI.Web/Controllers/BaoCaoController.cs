@@ -9,7 +9,7 @@ using PigFarmAI.Web.Services;
 
 namespace PigFarmAI.Web.Controllers;
 
-[Authorize]
+[Authorize(Roles = $"{AppRoles.ChuTrai},{AppRoles.QuanLy}")]
 public class BaoCaoController(
     ApplicationDbContext context,
     ILivestockAuthorizationService authorization) : Controller

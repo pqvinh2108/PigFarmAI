@@ -105,6 +105,38 @@ public class LoNuoiController : Controller
         ViewBag.TongChet = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet).Sum(c => c.SoCon ?? 0);
         ViewBag.TongXuatBan = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(c => c.SoCon ?? 0);
         ViewBag.TongCamKg = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam).Sum(c => c.SoKg ?? 0m);
+
+        var moLoPhieu = await _context.PhieuNghiepVus
+            .Include(p => p.ChiTietGhiNhans)
+            .FirstOrDefaultAsync(p => p.LoId == loNuoi.LoId && p.LoaiPhieu == LoaiPhieuConstants.MoLo && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc);
+
+        var canMauGanNhat = await _context.PhieuNghiepVus
+            .Include(p => p.ChiTietGhiNhans)
+            .Where(p => p.LoId == loNuoi.LoId && p.LoaiPhieu == LoaiPhieuConstants.CanMau && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+            .OrderByDescending(p => p.TaoLuc)
+            .FirstOrDefaultAsync();
+
+        var xuatBanPhieu = await _context.PhieuNghiepVus
+            .Where(p => p.LoId == loNuoi.LoId && p.LoaiPhieu == LoaiPhieuConstants.XuatBan && p.TrangThai != TrangThaiPhieuConstants.Huy)
+            .OrderByDescending(p => p.TaoLuc)
+            .FirstOrDefaultAsync();
+
+        ViewBag.NguonGiong = moLoPhieu?.BenNhan;
+        var moLoDetail = moLoPhieu?.ChiTietGhiNhans.FirstOrDefault();
+        ViewBag.TongKgGiong = moLoDetail?.SoKg;
+        ViewBag.TrongLuongGiongBinhQuan = (moLoDetail?.SoCon > 0 && moLoDetail.SoKg.HasValue) ? Math.Round(moLoDetail.SoKg.Value / moLoDetail.SoCon.Value, 2) : (decimal?)null;
+
+        var cmDetail = canMauGanNhat?.ChiTietGhiNhans.FirstOrDefault();
+        ViewBag.NgayCanMauGanNhat = cmDetail?.PhatSinhLuc;
+        ViewBag.TrongLuongCanMauBinhQuan = (cmDetail?.SoCon > 0 && cmDetail.SoKg.HasValue) ? Math.Round(cmDetail.SoKg.Value / cmDetail.SoCon.Value, 2) : (decimal?)null;
+
+        DateTime? duKienXuat = xuatBanPhieu?.DuKienLuc;
+        if (!duKienXuat.HasValue && moLoDetail != null)
+        {
+            duKienXuat = moLoDetail.PhatSinhLuc.AddDays(125);
+        }
+        ViewBag.DuKienXuatBan = duKienXuat;
+
         ViewBag.PhieuChuaHoanTatCount = await _context.PhieuNghiepVus.CountAsync(p =>
             p.LoId == loNuoi.LoId &&
             (p.TrangThai == TrangThaiPhieuConstants.Nhap || p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan || p.TrangThai == TrangThaiPhieuConstants.TraLai));

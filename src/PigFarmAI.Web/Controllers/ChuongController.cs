@@ -17,15 +17,18 @@ public class ChuongController : Controller
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ILivestockAuthorizationService _authService;
+    private readonly ISoPhatSinhService _soPhatSinhService;
 
     public ChuongController(
         ApplicationDbContext context, 
         UserManager<ApplicationUser> userManager,
-        ILivestockAuthorizationService authService)
+        ILivestockAuthorizationService authService,
+        ISoPhatSinhService soPhatSinhService)
     {
         _context = context;
         _userManager = userManager;
         _authService = authService;
+        _soPhatSinhService = soPhatSinhService;
     }
 
     // GET: Chuong
@@ -46,21 +49,34 @@ public class ChuongController : Controller
             query = query.Where(c => c.LoNuois.Any(l => permittedLoIds.Contains(l.LoId)));
         }
 
-        var chuongs = await query
+        var chuongList = await query
             .OrderBy(c => c.MaChuong)
-            .Select(c => new ChuongViewModel
+            .ToListAsync();
+
+        var viewModels = new List<ChuongViewModel>();
+        foreach (var c in chuongList)
+        {
+            var activeLo = c.LoNuois.FirstOrDefault(l => l.DangHoatDong);
+            int currentStock = 0;
+            if (activeLo != null)
+            {
+                currentStock = await _soPhatSinhService.GetCurrentStockAsync(activeLo.LoId);
+            }
+
+            viewModels.Add(new ChuongViewModel
             {
                 ChuongId = c.ChuongId,
                 MaChuong = c.MaChuong,
                 TenChuong = c.TenChuong,
                 SucChua = c.SucChua,
                 DangHoatDong = c.DangHoatDong,
-                SoLoDangNuoi = c.LoNuois.Count(l => l.DangHoatDong)
-            })
-            .ToListAsync();
+                SoLoDangNuoi = c.LoNuois.Count(l => l.DangHoatDong),
+                SoHeoHienTai = currentStock
+            });
+        }
 
         ViewBag.IsChuTrai = isChuTrai;
-        return View(chuongs);
+        return View(viewModels);
     }
 
     // GET: Chuong/Details/5 (Kiểm tra truy cập trực tiếp bằng URL)

@@ -15,19 +15,30 @@
         {
             canApprove = isChuTrai;
         }
-        else if (Model.LoaiPhieu == "CHAM_SOC")
+        else if (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU")
         {
-            canApprove = isChuTrai || (isQuanLy && !isCreator);
+            canApprove = isChuTrai || isQuanLy;
         }
     }
 
-    bool canReject = (isChuTrai || (isQuanLy && Model.LoaiPhieu == "CHAM_SOC")) && (Model.TrangThai == "CHO_XAC_NHAN");
+    bool canReject = (isChuTrai || (isQuanLy && (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU"))) && (Model.TrangThai == "CHO_XAC_NHAN");
     bool canCancel = (isCreator || isChuTrai || isQuanLy) && (Model.TrangThai != "CHINH_THUC" && Model.TrangThai != "HUY");
     bool canSend = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
     bool canEdit = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
 }
 
 <div class="page-container">
+    @if (Model.TrangThai == "TRA_LAI")
+    {
+        <div class="alert alert-danger d-flex align-items-center mb-4 border-start border-danger border-4 shadow-sm">
+            <i class="bi bi-exclamation-octagon-fill fs-3 text-danger me-3"></i>
+            <div>
+                <h6 class="fw-bold mb-1 text-danger">Phiếu này đã bị cấp trên từ chối / trả lại yêu cầu chỉnh sửa</h6>
+                <div><strong>Lý do từ chối:</strong> @(string.IsNullOrEmpty(Model.LyDoTuChoi) ? (string.IsNullOrEmpty(Model.GhiChu) ? "Cần kiểm tra và cập nhật lại thông tin theo yêu cầu." : Model.GhiChu) : Model.LyDoTuChoi)</div>
+            </div>
+        </div>
+    }
+
     <!-- Header -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
@@ -91,6 +102,36 @@
                         {
                             <dt class="col-sm-4 text-muted">Sức chứa khi mở:</dt>
                             <dd class="col-sm-8">@Model.SucChuaTaiMo con</dd>
+                        }
+
+                        @if (!string.IsNullOrEmpty(Model.BenNhan))
+                        {
+                            <dt class="col-sm-4 text-muted">@(Model.LoaiPhieu == "MO_LO" ? "Nguồn giống:" : (Model.LoaiPhieu == "XUAT_BAN" ? "Thương lái / Mua:" : "Bên nhận:"))</dt>
+                            <dd class="col-sm-8 fw-semibold text-primary">@Model.BenNhan</dd>
+                        }
+
+                        @if (!string.IsNullOrEmpty(Model.SoChungTu))
+                        {
+                            <dt class="col-sm-4 text-muted">Số chứng từ / Cân xe:</dt>
+                            <dd class="col-sm-8 fw-semibold">@Model.SoChungTu</dd>
+                        }
+
+                        @if (Model.DuKienLuc.HasValue)
+                        {
+                            <dt class="col-sm-4 text-muted">Dự kiến xuất chuồng:</dt>
+                            <dd class="col-sm-8 fw-semibold text-warning-emphasis">@Model.DuKienLuc.Value.ToString("dd/MM/yyyy HH:mm")</dd>
+                        }
+
+                        @if (!string.IsNullOrEmpty(Model.PhuongPhap))
+                        {
+                            <dt class="col-sm-4 text-muted">Phương pháp cân:</dt>
+                            <dd class="col-sm-8">@Model.PhuongPhap</dd>
+                        }
+
+                        @if (Model.TrongLuongBinhQuan.HasValue)
+                        {
+                            <dt class="col-sm-4 text-muted">Trọng lượng bình quân:</dt>
+                            <dd class="col-sm-8"><span class="badge bg-success-subtle text-success fs-6">@Model.TrongLuongBinhQuan.Value.ToString("N2") kg/con</span></dd>
                         }
 
                         <dt class="col-sm-4 text-muted">Ghi chú:</dt>

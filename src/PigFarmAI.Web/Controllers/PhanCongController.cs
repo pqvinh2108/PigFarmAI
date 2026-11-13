@@ -18,15 +18,18 @@ public class PhanCongController : Controller
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ILivestockAuthorizationService _authService;
+    private readonly ISoPhatSinhService _soPhatSinhService;
 
     public PhanCongController(
         ApplicationDbContext context, 
         UserManager<ApplicationUser> userManager,
-        ILivestockAuthorizationService authService)
+        ILivestockAuthorizationService authService,
+        ISoPhatSinhService soPhatSinhService)
     {
         _context = context;
         _userManager = userManager;
         _authService = authService;
+        _soPhatSinhService = soPhatSinhService;
     }
 
     // GET: PhanCong
@@ -139,7 +142,121 @@ public class PhanCongController : Controller
                 .ToList();
         }
 
-        return View(viewModels);
+        // 1. Sơ đồ phân công trực quan (Active batches)
+        var permittedLoIds = isChuTrai 
+            ? await _context.LoNuois.Where(l => l.DangHoatDong).Select(l => l.LoId).ToListAsync()
+            : await _authService.GetPermittedLoIdsAsync(User);
+
+        var activeBatches = await _context.LoNuois
+            .Include(l => l.Chuong)
+            .Include(l => l.PhanCongs)
+                .ThenInclude(p => p.NguoiDung)
+            .Where(l => l.DangHoatDong && permittedLoIds.Contains(l.LoId))
+            .OrderBy(l => l.Chuong!.MaChuong)
+            .ThenBy(l => l.MaLo)
+            .ToListAsync();
+
+        var diagramList = new List<BatchAssignmentDiagramViewModel>();
+        foreach (var b in activeBatches)
+        {
+            var stock = await _soPhatSinhService.GetCurrentStockAsync(b.LoId);
+            var activeAssignments = b.PhanCongs
+                .Where(p => p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now))
+                .ToList();
+
+            PhanCongViewModel? managerVm = null;
+            var staffVmList = new List<PhanCongViewModel>();
+
+            foreach (var pc in activeAssignments)
+            {
+                var isTargetQuanLy = pc.NguoiDung != null && await _userManager.IsInRoleAsync(pc.NguoiDung, AppRoles.QuanLy);
+                var vm = new PhanCongViewModel
+                {
+                    PhanCongId = pc.PhanCongId,
+                    LoId = pc.LoId,
+                    MaLo = b.MaLo,
+                    TenChuong = b.Chuong?.TenChuong,
+                    NguoiDungId = pc.NguoiDungId,
+                    TenNguoiDung = !string.IsNullOrEmpty(pc.NguoiDung?.HoTen) ? pc.NguoiDung.HoTen : pc.NguoiDung?.UserName,
+                    EmailNguoiDung = pc.NguoiDung?.Email,
+                    VaiTroNguoiDung = isTargetQuanLy ? "Quản lý" : "Nhân viên",
+                    TuLuc = pc.TuLuc,
+                    DenLuc = pc.DenLuc,
+                    GhiChu = pc.GhiChu
+                };
+
+                if (isTargetQuanLy && managerVm == null)
+                {
+                    managerVm = vm;
+                }
+                else
+                {
+                    staffVmList.Add(vm);
+                }
+            }
+
+            diagramList.Add(new BatchAssignmentDiagramViewModel
+            {
+                LoId = b.LoId,
+                MaLo = b.MaLo,
+                ChuongId = b.ChuongId,
+                TenChuong = b.Chuong?.TenChuong ?? "Chưa gắn chuồng",
+                MaChuong = b.Chuong?.MaChuong ?? "",
+                SucChuaChuong = b.Chuong?.SucChua ?? 0,
+                SoHeoHienTai = stock,
+                DangHoatDong = b.DangHoatDong,
+                QuanLyPhuTrach = managerVm,
+                NhanVienPhuTrach = staffVmList
+            });
+        }
+
+        // 2. Thống kê tải công việc nhân sự (Quản lý & Nhân viên)
+        var workloadList = new List<StaffWorkloadViewModel>();
+        if (isChuTrai || isQuanLy)
+        {
+            var allQuanLy = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
+            var allNhanVien = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
+            var relevantStaff = isChuTrai 
+                ? allQuanLy.Concat(allNhanVien).DistinctBy(u => u.Id).ToList()
+                : allNhanVien.DistinctBy(u => u.Id).ToList();
+
+            var allActiveAssignments = await _context.PhanCongs
+                .Include(p => p.LoNuoi)
+                .Where(p => p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now) && p.LoNuoi!.DangHoatDong)
+                .ToListAsync();
+
+            foreach (var staffMember in relevantStaff.OrderBy(u => u.HoTen ?? u.UserName))
+            {
+                var role = (await _userManager.IsInRoleAsync(staffMember, AppRoles.QuanLy)) ? "Quản lý" : "Nhân viên";
+                var userBatches = allActiveAssignments
+                    .Where(p => p.NguoiDungId == staffMember.Id)
+                    .Select(p => p.LoNuoi!.MaLo)
+                    .Distinct()
+                    .ToList();
+
+                workloadList.Add(new StaffWorkloadViewModel
+                {
+                    UserId = staffMember.Id,
+                    HoTen = staffMember.HoTen ?? "",
+                    UserName = staffMember.UserName ?? "",
+                    Email = staffMember.Email ?? "",
+                    Role = role,
+                    DangHoatDong = staffMember.DangHoatDong,
+                    SoLoDangPhuTrach = userBatches.Count,
+                    DanhSachMaLo = userBatches
+                });
+            }
+        }
+
+        var indexViewModel = new PhanCongIndexViewModel
+        {
+            DanhSachPhanCong = viewModels,
+            SoDoPhanCong = diagramList,
+            TaiCongViecNhanSu = workloadList,
+            SelectedLoId = loId
+        };
+
+        return View(indexViewModel);
     }
 
     // GET: PhanCong/Create

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Data;
@@ -13,11 +14,22 @@ namespace PigFarmAI.Web.Controllers;
 
 [Authorize]
 public class HomeController(ApplicationDbContext context, ILivestockAuthorizationService authorization,
+    UserManager<ApplicationUser> userManager,
     ILogger<HomeController> logger) : Controller
 {
     public async Task<IActionResult> Index()
     {
         if (await authorization.IsAdminRestrictedAsync(User)) return RedirectToAction("Users", "Admin");
+
+        var isChuTrai = User.IsInRole(AppRoles.ChuTrai);
+        var isQuanLy = User.IsInRole(AppRoles.QuanLy);
+        var isNhanVien = User.IsInRole(AppRoles.NhanVien);
+
+        if (!isChuTrai && !isQuanLy && !isNhanVien)
+        {
+            return View("PendingRole");
+        }
+
         var model = new DashboardViewModel { TyLeSongTrungBinh = 0 };
         try
         {
@@ -78,6 +90,9 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     .Select(n => n.LoId)
                     .ToListAsync()).ToHashSet();
 
+            var quanLyUsers = await userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
+            var quanLyIds = quanLyUsers.Select(u => u.Id).ToHashSet();
+
             var now = DateTime.Now;
             foreach (var batch in batches)
             {
@@ -121,7 +136,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 }
 
                 var manager = batch.PhanCongs
-                    .Where(p => p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
+                    .Where(p => p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now) && quanLyIds.Contains(p.NguoiDungId))
                     .OrderByDescending(p => p.TuLuc)
                     .FirstOrDefault()?.NguoiDung;
 
@@ -187,7 +202,6 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 });
             }
 
-            var isChuTrai = User.IsInRole(AppRoles.ChuTrai);
             var logs = await context.LichSuXuLys.AsNoTracking()
                 .Include(l => l.NguoiDung)
                 .Where(l => (l.Phieu != null && permitted.Contains(l.Phieu.LoId)) || (isChuTrai && l.PhieuId == null))

@@ -172,6 +172,24 @@ public class AdminController : Controller
         var result = await _userManager.AddToRoleAsync(targetUser, roleName);
         if (result.Succeeded)
         {
+            // Tự động kết thúc các phân công lô nuôi nếu chuyển sang ADMIN
+            if (roleName == AppRoles.Admin)
+            {
+                var activeAssignments = await _context.PhanCongs
+                    .Where(p => p.NguoiDungId == targetUser.Id && (p.DenLuc == null || p.DenLuc > DateTime.Now))
+                    .ToListAsync();
+                foreach (var p in activeAssignments)
+                {
+                    p.DenLuc = DateTime.Now;
+                    p.GhiChu = (p.GhiChu ?? "") + " [Tự động đóng do đổi vai trò sang ADMIN]";
+                }
+                if (activeAssignments.Any())
+                {
+                    await _context.SaveChangesAsync();
+                }
+            }
+
+            await _userManager.UpdateSecurityStampAsync(targetUser);
             await transaction.CommitAsync();
             if (targetUser.Id == _userManager.GetUserId(User))
                 await _signInManager.RefreshSignInAsync(targetUser);
@@ -210,6 +228,24 @@ public class AdminController : Controller
             return RedirectToAction(nameof(Users));
         }
         targetUser.DangHoatDong = !targetUser.DangHoatDong;
+
+        // Nếu tài khoản bị tạm khóa, tự động đóng toàn bộ phân công đang hoạt động
+        if (!targetUser.DangHoatDong)
+        {
+            var activeAssignments = await _context.PhanCongs
+                .Where(p => p.NguoiDungId == targetUser.Id && (p.DenLuc == null || p.DenLuc > DateTime.Now))
+                .ToListAsync();
+            foreach (var p in activeAssignments)
+            {
+                p.DenLuc = DateTime.Now;
+                p.GhiChu = (p.GhiChu ?? "") + " [Tự động đóng do tài khoản bị tạm khóa]";
+            }
+            if (activeAssignments.Any())
+            {
+                await _context.SaveChangesAsync();
+            }
+        }
+
         // Đổi security stamp cùng trạng thái để phiên cũ không sống lại sau khi mở khóa.
         var result = await _userManager.UpdateSecurityStampAsync(targetUser);
         if (!result.Succeeded)

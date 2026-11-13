@@ -32,6 +32,12 @@
             <a asp-controller="PhieuNghiepVu" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
                 <i class="bi bi-journal-text"></i> Phiếu nghiệp vụ
             </a>
+            @if (Model.DangHoatDong && tongMoDan > 0 && soDanHienTai > 0)
+            {
+                <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
+                    <i class="bi bi-speedometer2 text-info"></i> Cân mẫu
+                </a>
+            }
             @if ((isChuTrai || isQuanLy) && Model.DangHoatDong && tongMoDan > 0 && soDanHienTai > 0)
             {
                 <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" asp-route-loId="@Model.LoId" class="btn btn-farm-primary">
@@ -93,6 +99,68 @@
                         }
                     </p>
                     <p class="mb-0"><strong>Ghi chú:</strong> @(string.IsNullOrEmpty(Model.GhiChu) ? "Không có" : Model.GhiChu)</p>
+                </div>
+            </div>
+
+            <div class="card-modern mb-3">
+                <div class="card-header-modern">
+                    <h6 class="card-title-modern"><i class="bi bi-speedometer2 text-info"></i><span>Giống, Cân Mẫu & Dự Kiến Xuất</span></h6>
+                </div>
+                <div class="card-body-modern small">
+                    <div class="mb-2">
+                        <span class="text-muted d-block">Nguồn giống:</span>
+                        <strong>@(ViewBag.NguonGiong ?? "Chưa ghi nhận")</strong>
+                    </div>
+                    @if (ViewBag.TongKgGiong != null)
+                    {
+                        <div class="mb-2">
+                            <span class="text-muted d-block">Khối lượng giống nhập:</span>
+                            <strong>@(((decimal)ViewBag.TongKgGiong).ToString("N1")) kg</strong>
+                            @if (ViewBag.TrongLuongGiongBinhQuan != null)
+                            {
+                                <span class="badge bg-light text-dark border ms-1">@ViewBag.TrongLuongGiongBinhQuan kg/con</span>
+                            }
+                        </div>
+                    }
+                    <div class="mb-2 pt-2 border-top">
+                        <span class="text-muted d-block">Cân mẫu gần nhất:</span>
+                        @if (ViewBag.TrongLuongCanMauBinhQuan != null)
+                        {
+                            <span class="badge bg-success-subtle text-success fs-6 border border-success-subtle">
+                                @ViewBag.TrongLuongCanMauBinhQuan kg/con
+                            </span>
+                            <small class="text-muted ms-1">(@(((DateTime)ViewBag.NgayCanMauGanNhat).ToString("dd/MM/yyyy")))</small>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Chưa có dữ liệu cân mẫu</span>
+                        }
+                    </div>
+                    <div class="pt-2 border-top">
+                        <span class="text-muted d-block">Dự kiến xuất chuồng:</span>
+                        @if (ViewBag.DuKienXuatBan != null)
+                        {
+                            DateTime dk = (DateTime)ViewBag.DuKienXuatBan;
+                            int remainingDays = (int)(dk.Date - DateTime.Today).TotalDays;
+                            <strong class="text-warning-emphasis fs-6">@dk.ToString("dd/MM/yyyy")</strong>
+                            @if (remainingDays > 0)
+                            {
+                                <span class="badge bg-warning-subtle text-dark border ms-1">Còn ~@remainingDays ngày</span>
+                            }
+                            else if (remainingDays == 0)
+                            {
+                                <span class="badge bg-danger-subtle text-danger border ms-1">Đến ngày xuất hôm nay</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary border ms-1">Đã quá hạn @Math.Abs(remainingDays) ngày</span>
+                            }
+                        }
+                        else
+                        {
+                            <span class="text-muted">Chưa mở đàn</span>
+                        }
+                    </div>
                 </div>
             </div>
 

@@ -63,7 +63,7 @@
                             <div class="col-md-4">
                                 <label asp-for="SoLuongXuat" class="form-label"></label>
                                 <div class="input-group">
-                                    <input asp-for="SoLuongXuat" type="number" min="1" class="form-control" placeholder="VD: 25" />
+                                    <input asp-for="SoLuongXuat" id="inputXuatSoLuong" type="number" min="1" class="form-control" placeholder="VD: 25" />
                                     <span class="input-group-text">con</span>
                                 </div>
                                 <span asp-validation-for="SoLuongXuat" class="text-danger small"></span>
@@ -71,22 +71,42 @@
                             <div class="col-md-4">
                                 <label asp-for="TongKhoiLuongKg" class="form-label"></label>
                                 <div class="input-group">
-                                    <input asp-for="TongKhoiLuongKg" type="number" step="0.1" min="0.1" class="form-control" placeholder="VD: 2650.5" />
+                                    <input asp-for="TongKhoiLuongKg" id="inputXuatTongKg" type="number" step="0.1" min="0.1" class="form-control" placeholder="VD: 2650.5" />
                                     <span class="input-group-text">kg</span>
                                 </div>
                                 <span asp-validation-for="TongKhoiLuongKg" class="text-danger small"></span>
                             </div>
                         </div>
 
+                        <!-- Live calculation badge -->
+                        <div class="p-2 mb-3 bg-light rounded border d-flex justify-content-between align-items-center">
+                            <span class="text-muted small"><i class="bi bi-calculator me-1"></i>Trọng lượng xuất bình quân:</span>
+                            <span id="txtXuatBinhQuan" class="fw-bold text-success fs-6">-- kg/con</span>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="ThuongLai" class="form-label"></label>
+                                <input asp-for="ThuongLai" class="form-control" placeholder="Tên thương lái, công ty thu mua, biển số xe..." />
+                                <span asp-validation-for="ThuongLai" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="SoChungTu" class="form-label"></label>
+                                <input asp-for="SoChungTu" class="form-control" placeholder="Số phiếu cân xe, hóa đơn giao nhận..." />
+                                <span asp-validation-for="SoChungTu" class="text-danger small"></span>
+                            </div>
+                        </div>
+
                         <div class="mb-3">
-                            <label asp-for="ThuongLai" class="form-label"></label>
-                            <input asp-for="ThuongLai" class="form-control" placeholder="Tên thương lái, công ty thu mua hoặc biển số xe cân..." />
-                            <span asp-validation-for="ThuongLai" class="text-danger small"></span>
+                            <label asp-for="DuKienLuc" class="form-label"></label>
+                            <input asp-for="DuKienLuc" type="datetime-local" class="form-control" />
+                            <div class="form-text small">Thời điểm dự kiến bàn giao heo hoặc dự kiến thương lái đến bốc hàng.</div>
+                            <span asp-validation-for="DuKienLuc" class="text-danger small"></span>
                         </div>
 
                         <div class="mb-3">
                             <label asp-for="GhiChu" class="form-label"></label>
-                            <textarea asp-for="GhiChu" rows="2" class="form-control" placeholder="Ghi chú đơn giá tham khảo, số phiếu cân xe, tình trạng đàn xuất..."></textarea>
+                            <textarea asp-for="GhiChu" rows="2" class="form-control" placeholder="Ghi chú đơn giá tham khảo, tình trạng đàn xuất..."></textarea>
                             <span asp-validation-for="GhiChu" class="text-danger small"></span>
                         </div>
 
@@ -116,4 +136,20 @@
 
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <script>
+        function updateXuatBinhQuan() {
+            var con = parseFloat(document.getElementById('inputXuatSoLuong')?.value) || 0;
+            var kg = parseFloat(document.getElementById('inputXuatTongKg')?.value) || 0;
+            var txt = document.getElementById('txtXuatBinhQuan');
+            if (con > 0 && kg > 0) {
+                var bq = (kg / con).toFixed(2);
+                txt.textContent = bq + ' kg/con';
+            } else {
+                txt.textContent = '-- kg/con';
+            }
+        }
+        document.getElementById('inputXuatSoLuong')?.addEventListener('input', updateXuatBinhQuan);
+        document.getElementById('inputXuatTongKg')?.addEventListener('input', updateXuatBinhQuan);
+        updateXuatBinhQuan();
+    </script>
 }

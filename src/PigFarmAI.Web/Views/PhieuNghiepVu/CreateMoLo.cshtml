@@ -48,16 +48,41 @@
                                 <span asp-validation-for="MaPhieu" class="text-danger small"></span>
                             </div>
                             <div class="col-md-6">
-                                <label asp-for="SoLuongHeo" class="form-label"></label>
-                                <input asp-for="SoLuongHeo" type="number" min="1" class="form-control" placeholder="VD: 120" />
-                                <span asp-validation-for="SoLuongHeo" class="text-danger small"></span>
+                                <label asp-for="PhatSinhLuc" class="form-label"></label>
+                                <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                                <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
                             </div>
                         </div>
 
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="SoLuongHeo" class="form-label"></label>
+                                <div class="input-group">
+                                    <input asp-for="SoLuongHeo" id="inputSoLuongHeo" type="number" min="1" class="form-control" placeholder="VD: 120" />
+                                    <span class="input-group-text">con</span>
+                                </div>
+                                <span asp-validation-for="SoLuongHeo" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="TongKhoiLuongKg" class="form-label"></label>
+                                <div class="input-group">
+                                    <input asp-for="TongKhoiLuongKg" id="inputTongKg" type="number" step="0.1" min="0.1" class="form-control" placeholder="VD: 2400.0" />
+                                    <span class="input-group-text">kg</span>
+                                </div>
+                                <span asp-validation-for="TongKhoiLuongKg" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <!-- Live calculation badge -->
+                        <div class="p-2 mb-3 bg-light rounded border d-flex justify-content-between align-items-center">
+                            <span class="text-muted small"><i class="bi bi-calculator me-1"></i>Trọng lượng bình quân giống nhập:</span>
+                            <span id="txtTrongLuongBinhQuan" class="fw-bold text-success fs-6">-- kg/con</span>
+                        </div>
+
                         <div class="mb-3">
-                            <label asp-for="PhatSinhLuc" class="form-label"></label>
-                            <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
-                            <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
+                            <label asp-for="NguonGiong" class="form-label"></label>
+                            <input asp-for="NguonGiong" class="form-control" placeholder="VD: Trại giống CP Củ Chi, Dabaco, Japfa..." />
+                            <span asp-validation-for="NguonGiong" class="text-danger small"></span>
                         </div>
 
                         <div class="mb-3">
@@ -92,4 +117,20 @@
 
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <script>
+        function updateBinhQuan() {
+            var con = parseFloat(document.getElementById('inputSoLuongHeo')?.value) || 0;
+            var kg = parseFloat(document.getElementById('inputTongKg')?.value) || 0;
+            var txt = document.getElementById('txtTrongLuongBinhQuan');
+            if (con > 0 && kg > 0) {
+                var bq = (kg / con).toFixed(2);
+                txt.textContent = bq + ' kg/con';
+            } else {
+                txt.textContent = '-- kg/con';
+            }
+        }
+        document.getElementById('inputSoLuongHeo')?.addEventListener('input', updateBinhQuan);
+        document.getElementById('inputTongKg')?.addEventListener('input', updateBinhQuan);
+        updateBinhQuan();
+    </script>
 }

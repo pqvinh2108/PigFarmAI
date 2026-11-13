@@ -1,0 +1,167 @@
+@model PigFarmAI.Web.Models.ViewModels.CanMauCreateViewModel
+
+@{
+    ViewData["Title"] = "Lập Phiếu Cân Mẫu Định Kỳ";
+    bool isChuTrai = ViewBag.IsChuTrai == true;
+    bool isQuanLy = ViewBag.IsQuanLy == true;
+    bool isNhanVien = ViewBag.IsNhanVien == true;
+}
+
+<div class="page-container py-2">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-speedometer2 text-success"></i>
+                        <span>Lập Phiếu Cân Mẫu Định Kỳ (CAN_MAU)</span>
+                    </h5>
+                    <div class="d-flex align-items-center gap-2">
+                        @if (Model.LoId > 0 && Model.SoDanHienTai > 0)
+                        {
+                            <span class="badge-status active">Đàn hiện tại: @Model.SoDanHienTai con</span>
+                        }
+                        <a asp-action="Index" class="btn btn-sm btn-farm-outline">
+                            <i class="bi bi-arrow-left"></i> Quay lại
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body-modern">
+                    <div class="alert alert-light border small mb-4 text-secondary">
+                        <strong><i class="bi bi-info-circle text-success me-1"></i>Ý nghĩa & Quy tắc cân mẫu:</strong>
+                        <ul class="mb-0 mt-1 ps-3">
+                            <li>Cân mẫu định kỳ giúp theo dõi <strong>tốc độ tăng trọng bình quân (ADG)</strong>, đánh giá hiệu quả chuyển hóa thức ăn và dự báo ngày xuất chuồng.</li>
+                            <li><strong>Không làm thay đổi số dư đàn:</strong> Dữ liệu cân mẫu chỉ ghi nhận mẫu cân và khối lượng trung bình vào chi tiết, không làm tăng hoặc giảm số heo trong Sổ phát sinh.</li>
+                            <li>Số con cân mẫu phải lớn hơn 0 và không vượt quá tổng đàn hiện có tại thời điểm cân.</li>
+                        </ul>
+                    </div>
+
+                    <form asp-action="CreateCanMau" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="RequestKey" />
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="LoId" class="form-label"></label>
+                                <select asp-for="LoId" asp-items="ViewBag.LoList" class="form-select">
+                                    <option value="">-- Chọn lô cần cân mẫu --</option>
+                                </select>
+                                <span asp-validation-for="LoId" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="MaPhieu" class="form-label"></label>
+                                <input asp-for="MaPhieu" class="form-control" />
+                                <span asp-validation-for="MaPhieu" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="PhatSinhLuc" class="form-label"></label>
+                            <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                            <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
+                        </div>
+
+                        <div class="form-section-box">
+                            <h6 class="fw-bold text-success mb-3">
+                                <i class="bi bi-calculator me-1"></i>Số liệu mẫu cân & Tính trọng lượng bình quân
+                            </h6>
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label asp-for="SoConCanMau" class="form-label"></label>
+                                    <div class="input-group">
+                                        <input asp-for="SoConCanMau" id="inputSoConCanMau" type="number" min="1" class="form-control" placeholder="VD: 10" />
+                                        <span class="input-group-text">con</span>
+                                    </div>
+                                    <span asp-validation-for="SoConCanMau" class="text-danger small"></span>
+                                </div>
+                                <div class="col-md-6">
+                                    <label asp-for="TongKhoiLuongMauKg" class="form-label"></label>
+                                    <div class="input-group">
+                                        <input asp-for="TongKhoiLuongMauKg" id="inputTongKgMau" type="number" step="0.1" min="0.1" class="form-control" placeholder="VD: 550.5" />
+                                        <span class="input-group-text">kg</span>
+                                    </div>
+                                    <span asp-validation-for="TongKhoiLuongMauKg" class="text-danger small"></span>
+                                </div>
+                            </div>
+
+                            <!-- Live calculated result box -->
+                            <div class="p-3 bg-white rounded border d-flex flex-wrap justify-content-between align-items-center">
+                                <div>
+                                    <div class="fw-semibold text-dark mb-0">Trọng lượng bình quân mẫu (ước tính):</div>
+                                    <div class="text-muted small">Tự động tính = Tổng khối lượng mẫu / Số con cân</div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span id="txtTrongLuongBinhQuanMau" class="badge bg-success-subtle text-success fs-5 px-3 py-2 border border-success-subtle">
+                                        -- kg/con
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label asp-for="PhuongPhap" class="form-label"></label>
+                                <select asp-for="PhuongPhap" class="form-select">
+                                    <option value="Cân ngẫu nhiên ô đại diện">Cân ngẫu nhiên ô đại diện (khuyến nghị)</option>
+                                    <option value="Cân ngẫu nhiên 5-10% tổng đàn">Cân ngẫu nhiên 5-10% tổng đàn</option>
+                                    <option value="Cân phân loại theo nhóm kích thước">Cân phân loại theo nhóm kích thước</option>
+                                    <option value="Cân toàn bộ ô chọn lọc">Cân toàn bộ ô chọn lọc</option>
+                                </select>
+                                <span asp-validation-for="PhuongPhap" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="GhiChu" class="form-label"></label>
+                                <input asp-for="GhiChu" class="form-control" placeholder="Đánh giá thể trạng: đàn đồng đều, phát triển tốt..." />
+                                <span asp-validation-for="GhiChu" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        @if (isChuTrai || isQuanLy)
+                        {
+                            <div class="form-section-box form-check">
+                                <input asp-for="XacNhanNgay" class="form-check-input ms-0 me-2" />
+                                <label asp-for="XacNhanNgay" class="form-check-label fw-semibold text-success"></label>
+                                <div class="text-muted small ms-4 mt-1">
+                                    Khi chọn tùy chọn này, kết quả cân mẫu sẽ chuyển sang trạng thái <strong>Chính thức</strong> ngay lập tức để phục vụ tính toán chỉ số ADG và dự báo xuất bán.
+                                </div>
+                            </div>
+                        }
+
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top mt-3">
+                            <a asp-action="Index" class="btn btn-farm-secondary">Quay lại danh sách</a>
+                            <div class="d-flex gap-2">
+                                <button type="submit" name="submitAction" value="draft" class="btn btn-farm-outline">
+                                    <i class="bi bi-file-earmark me-1"></i>Lưu Nháp
+                                </button>
+                                <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary px-4">
+                                    <i class="bi bi-check2-circle me-1"></i>@(isChuTrai || isQuanLy ? "Lưu Kết Quả Cân" : "Gửi Phiếu Chờ Duyệt")
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <script>
+        function updateCanMauBinhQuan() {
+            var con = parseFloat(document.getElementById('inputSoConCanMau')?.value) || 0;
+            var kg = parseFloat(document.getElementById('inputTongKgMau')?.value) || 0;
+            var txt = document.getElementById('txtTrongLuongBinhQuanMau');
+            if (con > 0 && kg > 0) {
+                var bq = (kg / con).toFixed(2);
+                txt.textContent = bq + ' kg/con';
+            } else {
+                txt.textContent = '-- kg/con';
+            }
+        }
+        document.getElementById('inputSoConCanMau')?.addEventListener('input', updateCanMauBinhQuan);
+        document.getElementById('inputTongKgMau')?.addEventListener('input', updateCanMauBinhQuan);
+        updateCanMauBinhQuan();
+    </script>
+}
