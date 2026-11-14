@@ -43,7 +43,7 @@
                         <div class="mb-3">
                             <label asp-for="NguoiDungId" class="form-label fw-semibold text-secondary small"></label>
                             <select asp-for="NguoiDungId" asp-items="ViewBag.UserList" class="form-select">
-                                <option value="">-- Chọn nhân sự phụ trách --</option>
+                                <option value="">@(ViewBag.IsChuTrai == true ? "-- Chọn Quản lý phụ trách --" : "-- Chọn Nhân viên chăm sóc --")</option>
                             </select>
                             <span asp-validation-for="NguoiDungId" class="text-danger small"></span>
                         </div>

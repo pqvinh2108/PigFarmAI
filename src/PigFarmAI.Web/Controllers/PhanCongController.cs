@@ -125,32 +125,10 @@ public class PhanCongController : Controller
         ViewBag.IsQuanLy = isQuanLy;
         ViewBag.LoId = loId;
 
-        // Danh sách nhân sự để bàn giao công việc
+        // Danh sách nhân sự để bàn giao công việc (Chủ trại -> Quản lý; Quản lý -> Nhân viên)
         if (isChuTrai || isQuanLy)
         {
-            var targetUsers = new List<ApplicationUser>();
-            if (isChuTrai)
-            {
-                var quanLys = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
-                var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
-                targetUsers.AddRange(quanLys);
-                targetUsers.AddRange(nhanViens);
-            }
-            else
-            {
-                var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
-                targetUsers.AddRange(nhanViens);
-            }
-
-            ViewBag.AvailableUsers = targetUsers
-                .DistinctBy(u => u.Id)
-                .Where(u => u.DangHoatDong)
-                .Select(u => new SelectListItem
-                {
-                    Value = u.Id,
-                    Text = $"{(string.IsNullOrEmpty(u.HoTen) ? u.UserName : u.HoTen)} ({u.Email})"
-                })
-                .ToList();
+            ViewBag.AvailableUsers = await BuildAssignableUsersAsync(isChuTrai);
         }
 
         // 1. Sơ đồ phân công trực quan (Active batches)
@@ -329,35 +307,12 @@ public class PhanCongController : Controller
             })
             .ToListAsync();
 
-        // Danh sách người dùng:
-        // Chủ trại: Giao Quản lý hoặc Nhân viên
-        // Quản lý: Chỉ phân công Nhân viên
-        var targetUsers = new List<ApplicationUser>();
-        if (isChuTrai)
-        {
-            var quanLys = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
-            var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
-            targetUsers.AddRange(quanLys);
-            targetUsers.AddRange(nhanViens);
-        }
-        else
-        {
-            var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
-            targetUsers.AddRange(nhanViens);
-        }
-
-        var userSelect = targetUsers
-            .DistinctBy(u => u.Id)
-            .Where(u => u.DangHoatDong)
-            .Select(u => new
-            {
-                u.Id,
-                TenHienThi = $"{(string.IsNullOrEmpty(u.HoTen) ? u.UserName : u.HoTen)} ({u.Email})"
-            })
-            .ToList();
-
+        // Danh sách người dùng phân cấp rõ ràng:
+        // Chủ trại: Chỉ hiển thị Quản lý
+        // Quản lý: Chỉ hiển thị Nhân viên
+        ViewBag.IsChuTrai = isChuTrai;
         ViewBag.LoList = new SelectList(loList, "LoId", "TenHienThi", loId);
-        ViewBag.UserList = new SelectList(userSelect, "Id", "TenHienThi");
+        ViewBag.UserList = new SelectList(await BuildAssignableUsersAsync(isChuTrai), "Value", "Text");
 
         return View(new PhanCongViewModel
         {
@@ -441,32 +396,9 @@ public class PhanCongController : Controller
             TenHienThi = $"{l.MaLo} - Chuồng: {l.Chuong!.TenChuong}"
         }).ToListAsync();
 
-        var targetUsers = new List<ApplicationUser>();
-        if (isChuTrai)
-        {
-            var quanLys = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
-            var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
-            targetUsers.AddRange(quanLys);
-            targetUsers.AddRange(nhanViens);
-        }
-        else
-        {
-            var nhanViens = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
-            targetUsers.AddRange(nhanViens);
-        }
-
-        var userSelect = targetUsers
-            .DistinctBy(u => u.Id)
-            .Where(u => u.DangHoatDong)
-            .Select(u => new
-            {
-                u.Id,
-                TenHienThi = $"{(string.IsNullOrEmpty(u.HoTen) ? u.UserName : u.HoTen)} ({u.Email})"
-            })
-            .ToList();
-
+        ViewBag.IsChuTrai = isChuTrai;
         ViewBag.LoList = new SelectList(loList, "LoId", "TenHienThi", model.LoId);
-        ViewBag.UserList = new SelectList(userSelect, "Id", "TenHienThi", model.NguoiDungId);
+        ViewBag.UserList = new SelectList(await BuildAssignableUsersAsync(isChuTrai), "Value", "Text", model.NguoiDungId);
 
         return View(model);
     }
@@ -565,5 +497,31 @@ public class PhanCongController : Controller
         }
 
         return RedirectToAction(nameof(Index), new { loId = oldPhanCong.LoId });
+    }
+
+    private async Task<List<SelectListItem>> BuildAssignableUsersAsync(bool isChuTrai)
+    {
+        var roleLabel = isChuTrai ? "Quản lý" : "Nhân viên";
+        var candidates = await _userManager.GetUsersInRoleAsync(isChuTrai ? AppRoles.QuanLy : AppRoles.NhanVien);
+
+        if (!isChuTrai)
+        {
+            var excludedIds = (await _userManager.GetUsersInRoleAsync(AppRoles.ChuTrai))
+                .Concat(await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy))
+                .Select(u => u.Id)
+                .ToHashSet();
+            candidates = candidates.Where(u => !excludedIds.Contains(u.Id)).ToList();
+        }
+
+        return candidates
+            .DistinctBy(u => u.Id)
+            .Where(u => u.DangHoatDong)
+            .OrderBy(u => u.HoTen ?? u.UserName)
+            .Select(u => new SelectListItem
+            {
+                Value = u.Id,
+                Text = $"[{roleLabel}] {(string.IsNullOrEmpty(u.HoTen) ? u.UserName : u.HoTen)} ({u.Email})"
+            })
+            .ToList();
     }
 }

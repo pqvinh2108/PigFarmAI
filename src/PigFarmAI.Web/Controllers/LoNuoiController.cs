@@ -213,10 +213,10 @@ public class LoNuoiController : Controller
         }
         ViewBag.AdgAverage = adgAverage;
 
-        // Hao hụt
+        // Hao hụt (dùng decimal để khớp với unboxing decimal? tại Views/LoNuoi/Details.cshtml)
         int tongMoDan = ViewBag.TongMoDan is int md ? md : 0;
         int tongChet = ViewBag.TongChet is int c ? c : 0;
-        double tyLeHaoHut = tongMoDan > 0 ? Math.Round((double)tongChet / tongMoDan * 100, 2) : 0;
+        decimal tyLeHaoHut = tongMoDan > 0 ? Math.Round((decimal)tongChet / tongMoDan * 100m, 2) : 0m;
         ViewBag.TyLeHaoHut = tyLeHaoHut;
 
         // FCR ước tính (Feed Conversion Ratio: Tổng cám / Tổng tăng trọng)

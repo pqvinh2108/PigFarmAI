@@ -159,13 +159,12 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
 
         if (await _userManager.IsInRoleAsync(appUser, AppRoles.ChuTrai))
         {
-            // Chủ trại: Có quyền phân công Quản lý hoặc Nhân viên
+            // Chủ trại: Chỉ hiển thị và phân công trực tiếp vai trò Quản lý
             var isTargetQuanLy = await _userManager.IsInRoleAsync(targetUser, AppRoles.QuanLy);
-            var isTargetNhanVien = await _userManager.IsInRoleAsync(targetUser, AppRoles.NhanVien);
 
-            if (!isTargetQuanLy && !isTargetNhanVien)
+            if (!isTargetQuanLy)
             {
-                return (false, "Chỉ có thể phân công người dùng có vai trò Quản lý hoặc Nhân viên chăm sóc.");
+                return (false, "Chủ trại chỉ có thể phân công người dùng có vai trò Quản lý.");
             }
 
             return (true, null);

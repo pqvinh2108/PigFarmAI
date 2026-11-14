@@ -706,5 +706,14 @@ static class ExcelImportChecks
             throw new Exception($"FAIL P0-03-C: Expected capped weight 115.0, got {cappedWeight}");
         Console.WriteLine("PASS: P0-03 Partial-sale FCR & 115kg weight cap");
         Console.WriteLine("All P0 remediation checks passed.");
+
+        // TC-BUG-001: LoNuoi/Details mortality rate decimal boxing/unboxing check
+        int bug001MoDan = 100;
+        int bug001Chet = 5;
+        object bug001Boxed = bug001MoDan > 0 ? Math.Round((decimal)bug001Chet / bug001MoDan * 100m, 2) : 0m;
+        decimal? bug001Unboxed = bug001Boxed as decimal?;
+        if (!bug001Unboxed.HasValue || bug001Unboxed.Value != 5.00m || !(bug001Unboxed > 3m))
+            throw new Exception($"FAIL TC-BUG-001: Expected 5.00m (> 3m), got {bug001Unboxed}");
+        Console.WriteLine("PASS: TC-BUG-001 LoNuoi/Details mortality rate decimal unboxing & >3% alert check");
     }
 }

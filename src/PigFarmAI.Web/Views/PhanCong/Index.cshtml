@@ -404,7 +404,7 @@
                         <div class="mb-3">
                             <label class="form-label fw-semibold text-secondary small">Người tiếp nhận bàn giao (*)</label>
                             <select name="newNguoiDungId" class="form-select" required>
-                                <option value="">-- Chọn nhân sự tiếp nhận --</option>
+                                <option value="">@(isChuTrai ? "-- Chọn Quản lý tiếp nhận --" : "-- Chọn Nhân viên tiếp nhận --")</option>
                                 @foreach (var u in availableUsers)
                                 {
                                     <option value="@u.Value">@u.Text</option>

@@ -20,7 +20,9 @@
     int tienDoVongDoiPercent = ViewBag.TienDoVongDoiPercent is int td ? td : 0;
     decimal? trongLuongHienTai = ViewBag.TrongLuongHienTaiUocTinh as decimal?;
     decimal? adgAverage = ViewBag.AdgAverage as decimal?;
-    decimal? tyLeHaoHut = ViewBag.TyLeHaoHut as decimal?;
+    decimal? tyLeHaoHut = ViewBag.TyLeHaoHut is decimal tlh
+        ? tlh
+        : (ViewBag.TyLeHaoHut is double tlhd ? Convert.ToDecimal(tlhd) : null);
     decimal? fcrEstimated = ViewBag.FcrEstimated as decimal?;
     var canMauHistory = ViewBag.CanMauHistory as List<DotCanMauHistoryItem> ?? new List<DotCanMauHistoryItem>();
     var lichGiaiDoans = ViewBag.LichChanNuoiGiaiDoans as List<LichChanNuoiGiaiDoanViewModel> ?? new List<LichChanNuoiGiaiDoanViewModel>();
