@@ -76,6 +76,7 @@ public static class LichSuHanhDongConstants
     public const string GhiSo = "GHI_SO";
     public const string ChotNgay = "CHOT_NGAY";
     public const string BoChotNgay = "BO_CHOT_NGAY";
+    public const string NhapExcel = "NHAP_EXCEL";
 }
 
 

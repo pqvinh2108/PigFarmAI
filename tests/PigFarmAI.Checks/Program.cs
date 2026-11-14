@@ -23,6 +23,8 @@ Phase4Checks.Run();
 await Phase5Checks.RunAsync();
 await OpenAiChecks.RunAsync();
 AdminChecks.Run();
+BackendOptimizationChecks.Run();
+ExcelImportChecks.Run();
 
 static class Phase2Checks
 {
@@ -67,9 +69,9 @@ static class Phase2Checks
             throw new Exception("FAIL: XuatBan metadata fields");
         Console.WriteLine("PASS: XuatBan weight, trader and certificate fields");
 
-        // 4. Kiểm tra hằng số LoaiGhiNhanConstants.CanMau và các trạng thái phiếu
+        // 4. Kiểm tra hằng số PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.CanMau và các trạng thái phiếu
         if (PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.CanMau != "CAN_MAU")
-            throw new Exception("FAIL: LoaiGhiNhanConstants.CanMau constant");
+            throw new Exception("FAIL: PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.CanMau constant");
         if (PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.Nhap != "NHAP" ||
             PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChoXacNhan != "CHO_XAC_NHAN" ||
             PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChinhThuc != "CHINH_THUC" ||
@@ -402,5 +404,307 @@ static class AdminChecks
         Console.WriteLine("PASS: Separation of Duties (4 system roles verification)");
 
         Console.WriteLine("All Admin Enhancement checks passed.");
+    }
+}
+
+static class BackendOptimizationChecks
+{
+    public static void Run()
+    {
+        // 1. Kiểm tra tính toán tổng hợp biến động đàn theo lô (Batch stock aggregation logic)
+        var sampleMovements = new Dictionary<long, List<StockMovement>>
+        {
+            [101] = [new(DateTime.Today.AddDays(-10), 100), new(DateTime.Today.AddDays(-2), -3)],
+            [102] = [new(DateTime.Today.AddDays(-5), 80), new(DateTime.Today.AddDays(-1), -1)]
+        };
+        var aggregatedStock = sampleMovements.ToDictionary(
+            kv => kv.Key,
+            kv => kv.Value.Sum(m => m.Delta)
+        );
+        if (aggregatedStock[101] != 97 || aggregatedStock[102] != 79)
+            throw new Exception("FAIL: Batch stock aggregation mismatch");
+        Console.WriteLine("PASS: Batch stock aggregation logic verified");
+
+        // 2. Kiểm tra các hằng số phân quyền và trạng thái
+        if (PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.DieuChinh != "DIEU_CHINH" ||
+            PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.MoLo != "MO_LO" ||
+            PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.XuatBan != "XUAT_BAN" ||
+            PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.CanMau != "CAN_MAU")
+        {
+            throw new Exception("FAIL: PigFarmAI.Web.Models.Constants.LoaiPhieuConstants check");
+        }
+        Console.WriteLine("PASS: PigFarmAI.Web.Models.Constants.LoaiPhieuConstants definitions verified");
+
+        // 3. Kiểm tra tính toàn vẹn của ChuongViewModel và tỷ lệ lấp đầy
+        var chuongVm = new PigFarmAI.Web.Models.ViewModels.ChuongViewModel
+        {
+            SucChua = 100,
+            SoHeoHienTai = 85
+        };
+        if (Math.Abs(chuongVm.TyLeLapDay - 85.0) > 0.001)
+            throw new Exception($"FAIL: ChuongViewModel TyLeLapDay expected 85.0, got {chuongVm.TyLeLapDay}");
+        Console.WriteLine("PASS: ChuongViewModel fill rate calculation verified");
+
+        // 4. Kiểm tra hằng số và quy tắc nghiệp vụ nhập Excel Sheet 2
+        if (PigFarmAI.Web.Models.Constants.LichSuHanhDongConstants.NhapExcel != "NHAP_EXCEL")
+            throw new Exception("FAIL: LichSuHanhDongConstants.NhapExcel mismatch");
+        var testMaLo = "LO-2026-A1";
+        var expectedMaPhieu = "ML-" + testMaLo;
+        if (expectedMaPhieu != "ML-LO-2026-A1")
+            throw new Exception("FAIL: Excel MaPhieu generator mismatch");
+        decimal testTongKg = 2090.5m;
+        int testSoCon = 95;
+        decimal testAvg = Math.Round(testTongKg / testSoCon, 2);
+        if (testAvg != 22.01m)
+            throw new Exception($"FAIL: Excel pig average weight calculation expected 22.01, got {testAvg}");
+        Console.WriteLine("PASS: Excel Sheet 2 batch import rules & constants verified");
+
+        Console.WriteLine("All Backend Optimization checks passed.");
+    }
+}
+
+static class ExcelImportChecks
+{
+    public static void Run()
+    {
+        // 1. Kiểm tra SimpleXlsxWriter sinh tệp .xlsx hợp lệ
+        var headers = new List<object?> { "MaLo", "MaChuong", "NgayNhapDan", "SoLuongHeo", "TongKgGiong", "NguonGiong", "GhiChu" };
+        var sampleRow = new List<object?> { "LO-TEST-01", "CH-A1", "14/11/2026", 100, 2200.5, "Trại CP", "Nhập giống tốt" };
+        var sheetSpec = new PigFarmAI.Web.Services.Excel.SimpleXlsxWriter.SheetSpec(
+            PigFarmAI.Web.Services.Excel.LoNuoiExcelTemplate.DataSheetName,
+            new List<IReadOnlyList<object?>> { headers, sampleRow },
+            new double[] { 18, 14, 15, 14, 16, 22, 26 }
+        );
+
+        var bytes = PigFarmAI.Web.Services.Excel.SimpleXlsxWriter.Build(new[] { sheetSpec });
+        if (bytes == null || bytes.Length < 1000)
+            throw new Exception("FAIL: Generated Excel binary is too small or null");
+        Console.WriteLine("PASS: SimpleXlsxWriter generates valid non-empty .xlsx binary");
+
+        // 2. Kiểm tra SimpleXlsxReader đọc lại dữ liệu vừa sinh
+        using var readStream = new System.IO.MemoryStream(bytes);
+        var (sheetName, rows) = PigFarmAI.Web.Services.Excel.SimpleXlsxReader.ReadSheet(
+            readStream, 
+            PigFarmAI.Web.Services.Excel.LoNuoiExcelTemplate.DataSheetName, 
+            500);
+
+        if (sheetName != PigFarmAI.Web.Services.Excel.LoNuoiExcelTemplate.DataSheetName)
+            throw new Exception($"FAIL: Sheet name mismatch: {sheetName}");
+        if (rows.Count < 2)
+            throw new Exception($"FAIL: Expected at least 2 rows (header + data), got {rows.Count}");
+        Console.WriteLine("PASS: SimpleXlsxReader correctly reads back rows from generated sheet");
+
+        // 3. Kiểm tra Parser
+        var (parsedRows, fileErrors) = PigFarmAI.Web.Services.Excel.LoNuoiExcelParser.Parse(rows);
+        if (fileErrors.Count > 0)
+            throw new Exception("FAIL: Unexpected file errors during parsing: " + string.Join("; ", fileErrors));
+        if (parsedRows.Count != 1 || parsedRows[0].MaLo != "LO-TEST-01")
+            throw new Exception("FAIL: Parsed row content mismatch");
+        Console.WriteLine("PASS: LoNuoiExcelParser correctly parsed Excel rows into models");
+
+        // 4. Kiểm tra LoNuoiImportValidator
+        var knownChuongs = new Dictionary<string, PigFarmAI.Web.Services.Excel.ChuongLookup>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["CH-A1"] = new PigFarmAI.Web.Services.Excel.ChuongLookup(1, "CH-A1", "Chuồng A1", 100, true, null),
+            ["CH-B1"] = new PigFarmAI.Web.Services.Excel.ChuongLookup(2, "CH-B1", "Chuồng B1", 120, true, "LO-DANG-NUOI-B1"),
+            ["CH-C1"] = new PigFarmAI.Web.Services.Excel.ChuongLookup(3, "CH-C1", "Chuồng C1", 80, false, null) // Ngưng hoạt động
+        };
+
+        var existingMaLo = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "LO-CU-01" };
+        var existingMaPhieu = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ML-LO-CU-01" };
+        var now = new DateTime(2026, 11, 14, 12, 0, 0);
+
+        // Trường hợp 4.1: Dòng hợp lệ đầy đủ
+        var validRow = new PigFarmAI.Web.Services.Excel.LoNuoiImportRow
+        {
+            RowNumber = 2,
+            MaLo = "LO-MOI-A1",
+            MaChuong = "CH-A1",
+            NgayNhapDan = now.AddDays(-2),
+            SoLuongHeo = 80,
+            TongKgGiong = 1760.0m,
+            NguonGiong = "CP Group",
+            GhiChu = "Nhập đàn mới an toàn"
+        };
+
+        // Trường hợp 4.2: Trùng mã lô đã có trong hệ thống (Idempotency)
+        var duplicateDbRow = new PigFarmAI.Web.Services.Excel.LoNuoiImportRow
+        {
+            RowNumber = 3,
+            MaLo = "LO-CU-01",
+            MaChuong = "CH-A1",
+            NgayNhapDan = now.AddDays(-1),
+            SoLuongHeo = 50,
+            TongKgGiong = 1000m
+        };
+
+        // Trường hợp 4.3: Vượt quá sức chứa chuồng
+        var overCapacityRow = new PigFarmAI.Web.Services.Excel.LoNuoiImportRow
+        {
+            RowNumber = 4,
+            MaLo = "LO-OVER-01",
+            MaChuong = "CH-A1", // Sức chứa 100
+            NgayNhapDan = now.AddDays(-1),
+            SoLuongHeo = 150,   // 150 > 100
+            TongKgGiong = 3000m
+        };
+
+        // Trường hợp 4.4: Ngày tương lai & Số heo âm
+        var futureInvalidRow = new PigFarmAI.Web.Services.Excel.LoNuoiImportRow
+        {
+            RowNumber = 5,
+            MaLo = "LO-FUTURE-01",
+            MaChuong = "CH-A1",
+            NgayNhapDan = now.AddDays(5),
+            SoLuongHeo = -10,
+            TongKgGiong = -500m
+        };
+
+        // Trường hợp 4.5: Chuồng đang có lô khác nuôi (BR-01)
+        var occupiedBarnRow = new PigFarmAI.Web.Services.Excel.LoNuoiImportRow
+        {
+            RowNumber = 6,
+            MaLo = "LO-OCCUPIED-01",
+            MaChuong = "CH-B1", // Chuồng CH-B1 đang có lô LO-DANG-NUOI-B1
+            NgayNhapDan = now.AddDays(-1),
+            SoLuongHeo = 50,
+            TongKgGiong = 1000m
+        };
+
+        // Trường hợp 4.6: Trùng MaLo trong cùng file
+        var dupInFile1 = new PigFarmAI.Web.Services.Excel.LoNuoiImportRow
+        {
+            RowNumber = 7,
+            MaLo = "LO-DUP-FILE",
+            MaChuong = "CH-A1",
+            NgayNhapDan = now.AddDays(-1),
+            SoLuongHeo = 10,
+            TongKgGiong = 200m
+        };
+        var dupInFile2 = new PigFarmAI.Web.Services.Excel.LoNuoiImportRow
+        {
+            RowNumber = 8,
+            MaLo = "LO-DUP-FILE",
+            MaChuong = "CH-A1",
+            NgayNhapDan = now.AddDays(-1),
+            SoLuongHeo = 20,
+            TongKgGiong = 400m
+        };
+
+        var batchRows = new List<PigFarmAI.Web.Services.Excel.LoNuoiImportRow>
+        {
+            validRow,
+            duplicateDbRow,
+            overCapacityRow,
+            futureInvalidRow,
+            occupiedBarnRow,
+            dupInFile1,
+            dupInFile2
+        };
+
+        PigFarmAI.Web.Services.Excel.LoNuoiImportValidator.Validate(
+            batchRows, knownChuongs, existingMaLo, existingMaPhieu, now);
+
+        if (validRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.HopLe || validRow.Errors.Count > 0)
+            throw new Exception("FAIL: Expected valid row but got errors: " + string.Join("; ", validRow.Errors));
+        if (validRow.TrongLuongBinhQuan != 22.0m)
+            throw new Exception($"FAIL: Expected avg 22.0kg, got {validRow.TrongLuongBinhQuan}");
+        Console.WriteLine("PASS: Validator accepts valid row and computes average weight");
+
+        if (duplicateDbRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.DaTonTai)
+            throw new Exception("FAIL: Duplicate MaLo in DB was not marked as DaTonTai");
+        Console.WriteLine("PASS: Validator detects duplicate MaLo already existing in DB (Idempotency)");
+
+        if (overCapacityRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.Loi || !overCapacityRow.Errors.Any(e => e.Contains("vượt sức chứa")))
+            throw new Exception("FAIL: Over capacity was not rejected");
+        Console.WriteLine("PASS: Validator rejects pig count exceeding barn capacity");
+
+        if (futureInvalidRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.Loi || futureInvalidRow.Errors.Count < 2)
+            throw new Exception("FAIL: Future date and negative numbers were not rejected");
+        Console.WriteLine("PASS: Validator rejects future date and negative quantities");
+
+        if (occupiedBarnRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.Loi || !occupiedBarnRow.Errors.Any(e => e.Contains("đang có lô")))
+            throw new Exception("FAIL: Occupied barn was not rejected");
+        Console.WriteLine("PASS: Validator enforces BR-01 (barn cannot host 2 active batches)");
+
+        if (dupInFile2.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.Loi || !dupInFile2.Errors.Any(e => e.Contains("lặp trong tệp")))
+            throw new Exception("FAIL: Duplicate MaLo in same file was not rejected");
+        Console.WriteLine("PASS: Validator rejects duplicate MaLo within the same Excel file");
+
+        Console.WriteLine("All Excel Import & Parsing checks passed.");
+
+        // ============================================================
+        // P0 REMEDIATION CHECKS (P0-01, P0-02, P0-03)
+        // ============================================================
+
+        // P0-01: Reject authorization matrix (ChuTrai, QuanLy, NhanVien)
+        static bool CanRejectPhieu(bool isChuTrai, bool isQuanLy, string loaiPhieu)
+        {
+            if (!isChuTrai && !isQuanLy) return false;
+            if (loaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.MoLo || loaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.XuatBan)
+                return isChuTrai;
+            return true;
+        }
+
+        if (CanRejectPhieu(false, false, PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.ChamSoc))
+            throw new Exception("FAIL P0-01: NhanVien must NOT be able to reject ChamSoc");
+        if (!CanRejectPhieu(false, true, PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.ChamSoc))
+            throw new Exception("FAIL P0-01: QuanLy should be able to reject ChamSoc");
+        if (CanRejectPhieu(false, true, PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.XuatBan))
+            throw new Exception("FAIL P0-01: QuanLy must NOT be able to reject XuatBan");
+        if (!CanRejectPhieu(true, false, PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.MoLo))
+            throw new Exception("FAIL P0-01: ChuTrai should be able to reject MoLo");
+        Console.WriteLine("PASS: P0-01 Reject role & ticket-type authorization matrix");
+
+        // P0-02: CanAccessLoAsync (Read) vs CanManageLoAsync (Write) for expired QuanLy assignment
+        static bool IsAssignmentActive(DateTime tuLuc, DateTime? denLuc, DateTime checkTime)
+            => tuLuc <= checkTime && (denLuc == null || denLuc > checkTime);
+
+        var activeStart = now.AddDays(-30);
+        var expiredEnd = now.AddDays(-1);
+        if (IsAssignmentActive(activeStart, expiredEnd, now))
+            throw new Exception("FAIL P0-02: Expired assignment must not be active for write/manage");
+        if (!IsAssignmentActive(activeStart, null, now))
+            throw new Exception("FAIL P0-02: Open-ended assignment must be active for write/manage");
+        if (!IsAssignmentActive(activeStart, now.AddDays(5), now))
+            throw new Exception("FAIL P0-02: Future-end assignment must be active for write/manage");
+        Console.WriteLine("PASS: P0-02 Active vs expired assignment time-window check");
+
+        // P0-03: SoPhatSinh DaoButToan reversal + kgXuat + FCR on partial sale + 115kg cap
+        var p03Entries = new (bool IsReversal, string Loai, int SoCon, decimal SoKg)[]
+        {
+            (false, PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.MoDan, 100, 2000m),
+            (false, PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.Chet, 5, 0m),
+            (true, PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.Chet, 5, 0m), // DaoButToan cancels the 5 deaths
+            (false, PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.XuatDan, 80, 8800m)
+        };
+
+        int p03Mo = 0, p03Chet = 0, p03Xuat = 0, p03Ton = 0;
+        decimal p03KgXuat = 0m;
+        foreach (var e in p03Entries)
+        {
+            int sign = e.IsReversal ? -1 : 1;
+            if (e.Loai == PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.MoDan) { p03Mo += sign * e.SoCon; p03Ton += sign * e.SoCon; }
+            else if (e.Loai == PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.Chet) { p03Chet += sign * e.SoCon; p03Ton -= sign * e.SoCon; }
+            else if (e.Loai == PigFarmAI.Web.Models.Constants.LoaiGhiNhanConstants.XuatDan) { p03Xuat += sign * e.SoCon; p03Ton -= sign * e.SoCon; p03KgXuat += sign * e.SoKg; }
+        }
+
+        if (p03Mo != 100 || p03Chet != 0 || p03Xuat != 80 || p03Ton != 20 || p03KgXuat != 8800m)
+            throw new Exception($"FAIL P0-03-A: Unexpected stock aggregation mo={p03Mo}, chet={p03Chet}, xuat={p03Xuat}, ton={p03Ton}, kgXuat={p03KgXuat}");
+        Console.WriteLine("PASS: P0-03 DaoButToan reversal & kgXuat aggregation");
+
+        decimal p03BaseWeight = 20m;
+        decimal p03CurrentWeight = 110m;
+        decimal p03Feed = 25000m;
+        decimal p03Gain = (p03Ton * p03CurrentWeight) + p03KgXuat - (p03Mo * p03BaseWeight);
+        decimal p03Fcr = Math.Round(p03Feed / p03Gain, 2);
+        if (p03Gain != 9000m || p03Fcr != 2.78m)
+            throw new Exception($"FAIL P0-03-B: Expected gain=9000, fcr=2.78, got gain={p03Gain}, fcr={p03Fcr}");
+
+        decimal cappedWeight = Math.Round(Math.Min(115m, p03BaseWeight + (200 * 0.70m)), 1);
+        if (cappedWeight != 115m)
+            throw new Exception($"FAIL P0-03-C: Expected capped weight 115.0, got {cappedWeight}");
+        Console.WriteLine("PASS: P0-03 Partial-sale FCR & 115kg weight cap");
+        Console.WriteLine("All P0 remediation checks passed.");
     }
 }

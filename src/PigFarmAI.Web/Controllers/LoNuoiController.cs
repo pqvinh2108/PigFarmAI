@@ -19,17 +19,20 @@ public class LoNuoiController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ILivestockAuthorizationService _authService;
     private readonly ISoPhatSinhService _soPhatSinhService;
+    private readonly ILoNuoiExcelImportService _excelImportService;
 
     public LoNuoiController(
         ApplicationDbContext context, 
         UserManager<ApplicationUser> userManager,
         ILivestockAuthorizationService authService,
-        ISoPhatSinhService soPhatSinhService)
+        ISoPhatSinhService soPhatSinhService,
+        ILoNuoiExcelImportService excelImportService)
     {
         _context = context;
         _userManager = userManager;
         _authService = authService;
         _soPhatSinhService = soPhatSinhService;
+        _excelImportService = excelImportService;
     }
 
     // GET: LoNuoi
@@ -39,6 +42,7 @@ public class LoNuoiController : Controller
 
         var isChuTrai = await _authService.CanManageBarnsAndBatchesAsync(User);
         IQueryable<LoNuoi> query = _context.LoNuois
+            .AsNoTracking()
             .Include(l => l.Chuong)
             .Include(l => l.PhanCongs);
 
@@ -608,5 +612,115 @@ public class LoNuoiController : Controller
         }
 
         return RedirectToAction(nameof(Details), new { id });
+    }
+
+    // ==========================================
+    // NHẬP EXCEL LÔ NUÔI (SHEET 2) - DÀNH CHO CHỦ TRẠI
+    // ==========================================
+
+    // GET: LoNuoi/NhapExcel
+    public async Task<IActionResult> NhapExcel(Guid? token)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        LoNuoiImportPreview? preview = null;
+        if (token.HasValue)
+        {
+            preview = _excelImportService.GetPreview(token.Value, user.Id);
+        }
+
+        ViewBag.IsChuTrai = true;
+        return View(preview);
+    }
+
+    // GET: LoNuoi/DownloadExcelTemplate
+    public async Task<IActionResult> DownloadExcelTemplate()
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
+
+        var bytes = await _excelImportService.BuildTemplateAsync();
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "PigFarmAI_Mau_Nhap_Lo_Heo.xlsx");
+    }
+
+    // POST: LoNuoi/PreviewExcel
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> PreviewExcel(IFormFile? file)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        if (file == null || file.Length == 0)
+        {
+            TempData["ErrorMessage"] = "Vui lòng chọn tệp Excel (.xlsx) trước khi tải lên.";
+            return RedirectToAction(nameof(NhapExcel));
+        }
+
+        if (!file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            TempData["ErrorMessage"] = "Chỉ chấp nhận tệp định dạng Excel (.xlsx).";
+            return RedirectToAction(nameof(NhapExcel));
+        }
+
+        if (file.Length > 10 * 1024 * 1024)
+        {
+            TempData["ErrorMessage"] = "Dung lượng tệp vượt quá giới hạn 10MB.";
+            return RedirectToAction(nameof(NhapExcel));
+        }
+
+        using var stream = file.OpenReadStream();
+        var preview = await _excelImportService.PreviewAsync(stream, file.FileName, user.Id);
+
+        ViewBag.IsChuTrai = true;
+        return View(nameof(NhapExcel), preview);
+    }
+
+    // POST: LoNuoi/ConfirmImportExcel
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmImportExcel(Guid token, bool xacNhanNgay = true)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var result = await _excelImportService.CommitAsync(token, user.Id, xacNhanNgay);
+        if (!result.Success)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage ?? "Có lỗi xảy ra khi nhập dữ liệu từ Excel.";
+            return RedirectToAction(nameof(NhapExcel));
+        }
+
+        return RedirectToAction(nameof(KetQuaNhapExcel), new { token });
+    }
+
+    // GET: LoNuoi/KetQuaNhapExcel
+    public async Task<IActionResult> KetQuaNhapExcel(Guid token)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var result = _excelImportService.GetResult(token, user.Id);
+        if (result == null)
+        {
+            TempData["ErrorMessage"] = "Không tìm thấy kết quả của phiên nhập dữ liệu hoặc phiên đã hết hạn.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        ViewBag.IsChuTrai = true;
+        return View(result);
     }
 }

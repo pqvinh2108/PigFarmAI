@@ -44,49 +44,72 @@
             </a>
         </div>
         <div class="sidebar-content">
-        @if (!admin)
-        {
-            <div class="sidebar-group-title">TỔNG QUAN & LÔ NUÔI</div>
-            <nav class="sidebar-nav">
-                <a class="nav-link @(controller == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index"><i class="bi bi-grid-1x2"></i><span>Tổng quan</span></a>
-                @if (owner || manager)
-                {
-                    <a class="nav-link @(controller == "Chuong" ? "active" : "")" asp-controller="Chuong" asp-action="Index"><i class="bi bi-house-door"></i><span>Chuồng nuôi</span></a>
-                }
-                <a class="nav-link @(controller == "LoNuoi" ? "active" : "")" asp-controller="LoNuoi" asp-action="Index"><i class="bi bi-collection"></i><span>Lô heo</span></a>
-                @if (owner || manager)
-                {
-                    <a class="nav-link @(controller == "PhanCong" ? "active" : "")" asp-controller="PhanCong" asp-action="Index"><i class="bi bi-people"></i><span>Phân công nhân sự</span></a>
-                }
-            </nav>
-            <div class="sidebar-group-title">VẬN HÀNH HẰNG NGÀY</div>
-            <nav class="sidebar-nav">
-                <a class="nav-link @(controller == "NhatKyNgay" ? "active" : "")" asp-controller="NhatKyNgay" asp-action="Index"><i class="bi bi-calendar2-check"></i><span>Theo dõi & chốt ngày</span></a>
-                <a class="nav-link @(controller == "PhieuNghiepVu" && action != "PendingApproval" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="Index"><i class="bi bi-journal-text"></i><span>Phiếu nghiệp vụ</span></a>
-                @if (owner || manager)
-                {
-                    <a class="nav-link @(action == "PendingApproval" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="PendingApproval"><i class="bi bi-check2-square"></i><span>Chờ phê duyệt</span></a>
-                }
-                <a class="nav-link @(controller == "SoPhatSinh" ? "active" : "")" asp-controller="SoPhatSinh" asp-action="Index"><i class="bi bi-journal-bookmark"></i><span>Sổ phát sinh đàn</span></a>
-                @if (owner || manager)
-                {
-                    <a class="nav-link @(controller == "PhieuNghiepVu" && action == "CreateXuatBan" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan"><i class="bi bi-truck"></i><span>Xuất bán heo</span></a>
-                }
-            </nav>
-            @if (owner || manager)
-            {
-                <div class="sidebar-group-title">BÁO CÁO & THỐNG KÊ</div>
-                <nav class="sidebar-nav">
-                    <a class="nav-link @(controller == "BaoCao" ? "active" : "")" asp-controller="BaoCao" asp-action="Index"><i class="bi bi-bar-chart-line"></i><span>Báo cáo tổng hợp</span></a>
-                </nav>
-            }
-        }
-        else
+        @if (admin)
         {
             <div class="sidebar-group-title">QUẢN TRỊ HỆ THỐNG</div>
             <nav class="sidebar-nav">
                 <a class="nav-link @(controller == "Admin" && action == "Index" ? "active" : "")" asp-controller="Admin" asp-action="Index"><i class="bi bi-speedometer2"></i><span>Tổng quan hệ thống</span></a>
                 <a class="nav-link @(controller == "Admin" && action == "Users" ? "active" : "")" asp-controller="Admin" asp-action="Users"><i class="bi bi-people-fill"></i><span>Tài khoản & vai trò</span></a>
+            </nav>
+        }
+        else if (owner)
+        {
+            <!-- SIDEBAR DÀNH RIÊNG CHO CHỦ TRANG TRẠI (QUẢN TRỊ VĨ MÔ & TÀI SẢN) -->
+            <div class="sidebar-group-title">TỔNG QUAN & TÀI SẢN</div>
+            <nav class="sidebar-nav">
+                <a class="nav-link @(controller == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index"><i class="bi bi-grid-1x2-fill"></i><span>Tổng quan toàn trại</span></a>
+                <a class="nav-link @(controller == "Chuong" ? "active" : "")" asp-controller="Chuong" asp-action="Index"><i class="bi bi-house-door-fill"></i><span>Quản lý chuồng nuôi</span></a>
+                <a class="nav-link @(controller == "LoNuoi" && action != "NhapExcel" ? "active" : "")" asp-controller="LoNuoi" asp-action="Index"><i class="bi bi-collection-fill"></i><span>Danh mục lô nuôi</span></a>
+                <a class="nav-link @(controller == "LoNuoi" && action == "NhapExcel" ? "active" : "")" asp-controller="LoNuoi" asp-action="NhapExcel"><i class="bi bi-file-earmark-excel-fill text-success"></i><span>Nhập Excel lô nuôi</span></a>
+                <a class="nav-link @(controller == "PhanCong" ? "active" : "")" asp-controller="PhanCong" asp-action="Index"><i class="bi bi-person-lines-fill"></i><span>Phân bổ nhân sự</span></a>
+            </nav>
+            <div class="sidebar-group-title">THƯƠNG MẠI & PHÊ DUYỆT</div>
+            <nav class="sidebar-nav">
+                <a class="nav-link @(action == "PendingApproval" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="PendingApproval"><i class="bi bi-shield-check"></i><span>Phê duyệt cấp cao</span></a>
+                <a class="nav-link @(controller == "PhieuNghiepVu" && action == "CreateXuatBan" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan"><i class="bi bi-truck-front-fill"></i><span>Xuất bán heo</span></a>
+                <a class="nav-link @(controller == "SoPhatSinh" ? "active" : "")" asp-controller="SoPhatSinh" asp-action="Index"><i class="bi bi-journal-bookmark-fill"></i><span>Sổ phát sinh số đàn</span></a>
+                <a class="nav-link @(controller == "PhieuNghiepVu" && action != "PendingApproval" && action != "CreateXuatBan" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="Index"><i class="bi bi-journal-text"></i><span>Tra cứu phiếu</span></a>
+            </nav>
+            <div class="sidebar-group-title">CHIẾN LƯỢC & BÁO CÁO</div>
+            <nav class="sidebar-nav">
+                <a class="nav-link @(controller == "BaoCao" ? "active" : "")" asp-controller="BaoCao" asp-action="Index"><i class="bi bi-bar-chart-line-fill"></i><span>Báo cáo FCR / ADG</span></a>
+                <a class="nav-link @(controller == "NhatKyNgay" ? "active" : "")" asp-controller="NhatKyNgay" asp-action="Index"><i class="bi bi-calendar2-check"></i><span>Theo dõi nhật ký</span></a>
+            </nav>
+        }
+        else if (manager)
+        {
+            <!-- SIDEBAR DÀNH RIÊNG CHO QUẢN LÝ (VẬN HÀNH CA TRỰC & KỸ THUẬT) -->
+            <div class="sidebar-group-title">GIÁM SÁT CA TRỰC</div>
+            <nav class="sidebar-nav">
+                <a class="nav-link @(controller == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index"><i class="bi bi-speedometer2"></i><span>Bàn làm việc ca trực</span></a>
+                <a class="nav-link @(controller == "NhatKyNgay" ? "active" : "")" asp-controller="NhatKyNgay" asp-action="Index"><i class="bi bi-calendar2-check-fill"></i><span>Theo dõi & chốt ca</span></a>
+                <a class="nav-link @(action == "PendingApproval" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="PendingApproval"><i class="bi bi-check2-square"></i><span>Duyệt phiếu ca trực</span></a>
+                <a class="nav-link @(controller == "PhieuNghiepVu" && action != "PendingApproval" && action != "CreateCanMau" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="Index"><i class="bi bi-card-checklist"></i><span>Phiếu tác nghiệp</span></a>
+            </nav>
+            <div class="sidebar-group-title">KỸ THUẬT & ĐÀN PHỤ TRÁCH</div>
+            <nav class="sidebar-nav">
+                <a class="nav-link @(controller == "LoNuoi" ? "active" : "")" asp-controller="LoNuoi" asp-action="Index"><i class="bi bi-collection"></i><span>Các lô phụ trách</span></a>
+                <a class="nav-link @(controller == "PhieuNghiepVu" && action == "CreateCanMau" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="CreateCanMau"><i class="bi bi-speedometer"></i><span>Lập phiếu cân mẫu</span></a>
+                <a class="nav-link @(controller == "PhanCong" ? "active" : "")" asp-controller="PhanCong" asp-action="Index"><i class="bi bi-people-fill"></i><span>Phân công nhân viên</span></a>
+                <a class="nav-link @(controller == "Chuong" ? "active" : "")" asp-controller="Chuong" asp-action="Index"><i class="bi bi-house-door"></i><span>Chuồng nuôi phụ trách</span></a>
+                <a class="nav-link @(controller == "SoPhatSinh" ? "active" : "")" asp-controller="SoPhatSinh" asp-action="Index"><i class="bi bi-journal-bookmark"></i><span>Sổ phát sinh đàn</span></a>
+            </nav>
+            <div class="sidebar-group-title">BÁO CÁO KỸ THUẬT</div>
+            <nav class="sidebar-nav">
+                <a class="nav-link @(controller == "BaoCao" ? "active" : "")" asp-controller="BaoCao" asp-action="Index"><i class="bi bi-graph-up-arrow"></i><span>Báo cáo kỹ thuật đàn</span></a>
+            </nav>
+        }
+        else
+        {
+            <!-- SIDEBAR DÀNH CHO NHÂN VIÊN CHĂM SÓC -->
+            <div class="sidebar-group-title">CA TRỰC HẰNG NGÀY</div>
+            <nav class="sidebar-nav">
+                <a class="nav-link @(controller == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index"><i class="bi bi-grid-1x2"></i><span>Tổng quan ca trực</span></a>
+                <a class="nav-link @(controller == "NhatKyNgay" ? "active" : "")" asp-controller="NhatKyNgay" asp-action="Index"><i class="bi bi-calendar2-check"></i><span>Nhật ký ca hôm nay</span></a>
+                <a class="nav-link @(controller == "PhieuNghiepVu" && action == "CreateChamSoc" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc"><i class="bi bi-pencil-square"></i><span>Ghi nhận cám & chết</span></a>
+                <a class="nav-link @(controller == "LoNuoi" ? "active" : "")" asp-controller="LoNuoi" asp-action="Index"><i class="bi bi-collection"></i><span>Lô heo chăm sóc</span></a>
+                <a class="nav-link @(controller == "PhieuNghiepVu" && action != "CreateChamSoc" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="Index"><i class="bi bi-journal-text"></i><span>Danh sách phiếu</span></a>
+                <a class="nav-link @(controller == "SoPhatSinh" ? "active" : "")" asp-controller="SoPhatSinh" asp-action="Index"><i class="bi bi-journal-bookmark"></i><span>Sổ phát sinh đàn</span></a>
             </nav>
         }
         @if (canUseAi)

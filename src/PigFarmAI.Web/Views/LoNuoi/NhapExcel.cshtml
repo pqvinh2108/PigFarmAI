@@ -1,0 +1,304 @@
+@model PigFarmAI.Web.Services.LoNuoiImportPreview?
+@using PigFarmAI.Web.Services.Excel
+
+@{
+    ViewData["Title"] = "Nhập Excel Lô Nuôi & Mở Đàn";
+}
+
+<div class="page-container">
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-success bg-opacity-10 text-success fw-bold px-2 py-1 rounded-pill" style="font-size: 0.75rem;">
+                    <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i> EXCEL IMPORT · SHEET 2
+                </span>
+                <span class="badge bg-warning bg-opacity-25 text-dark fw-semibold px-2 py-1 rounded-pill" style="font-size: 0.72rem;">
+                    Độc quyền Chủ trại
+                </span>
+            </div>
+            <h3 class="fw-bold mb-1 text-dark">
+                Nhập Lô Nuôi & Khởi Tạo Đàn Hàng Loạt
+            </h3>
+            <p class="text-muted small mb-0">
+                Đọc dữ liệu từ <strong>Sheet 2 (2_KhoiTaoLoNuoi)</strong>, tự động kiểm tra quy tắc chuồng, chống nhập trùng và lập phiếu Mở đàn vào hệ thống.
+            </p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a asp-action="DownloadExcelTemplate" class="btn btn-outline-success bg-white shadow-sm fw-semibold">
+                <i class="bi bi-download me-1"></i> Tải tệp Excel mẫu (.xlsx)
+            </a>
+            <a asp-action="Index" class="btn btn-light border shadow-sm">
+                <i class="bi bi-arrow-left me-1"></i> Quay lại danh sách
+            </a>
+        </div>
+    </div>
+
+    <!-- Alert thông báo lỗi cấp tệp (nếu có) -->
+    @if (Model != null && Model.FileErrors.Count > 0)
+    {
+        <div class="alert alert-danger shadow-sm rounded-4 border-0 p-3 mb-4">
+            <div class="d-flex align-items-start gap-3">
+                <i class="bi bi-x-circle-fill text-danger fs-4 mt-1"></i>
+                <div class="flex-grow-1">
+                    <h6 class="fw-bold mb-1 text-danger">Tệp Excel chưa hợp lệ:</h6>
+                    <ul class="mb-0 ps-3 small">
+                        @foreach (var err in Model.FileErrors)
+                        {
+                            <li>@err</li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- 1. KHU VỰC TẢI TỆP LÊN & HƯỚNG DẪN -->
+    <div class="row g-4 mb-4">
+        <!-- Cột Form Upload -->
+        <div class="col-lg-7">
+            <div class="card card-modern h-100 p-4 rounded-4 shadow-sm border-0">
+                <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                    <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                        <i class="bi bi-cloud-arrow-up-fill text-success"></i>
+                        <span>Tải tệp dữ liệu lên</span>
+                    </h5>
+                    <span class="text-muted small">Định dạng .xlsx (Tối đa 10MB)</span>
+                </div>
+
+                <form asp-action="PreviewExcel" method="post" enctype="multipart/form-data" id="uploadForm">
+                    @Html.AntiForgeryToken()
+                    <div class="border-2 border-dashed border-success-subtle bg-light rounded-4 p-4 text-center mb-3">
+                        <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px;">
+                            <i class="bi bi-file-earmark-excel fs-2"></i>
+                        </div>
+                        <h6 class="fw-bold text-dark mb-1">Chọn hoặc kéo thả tệp Excel vào đây</h6>
+                        <p class="text-muted small mb-3">Hệ thống sẽ đọc Sheet <strong>2_KhoiTaoLoNuoi</strong> để kiểm tra dữ liệu trước khi lưu</p>
+                        
+                        <div class="d-inline-block">
+                            <input type="file" name="file" id="excelFileInput" accept=".xlsx" class="d-none" onchange="updateFileName(this)" />
+                            <label for="excelFileInput" class="btn btn-outline-success bg-white px-4 py-2 shadow-xs fw-semibold" style="cursor: pointer;">
+                                <i class="bi bi-folder2-open me-1"></i> Chọn tệp từ máy tính
+                            </label>
+                        </div>
+                        <div id="selectedFileName" class="mt-2 text-success fw-semibold small" style="display: none;"></div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted">
+                            <i class="bi bi-shield-lock-fill text-success me-1"></i> Dữ liệu được xác thực tự động (không ghi đè nếu chưa xác nhận)
+                        </small>
+                        <button type="submit" class="btn btn-farm-primary px-4 fw-bold shadow-sm" id="btnPreview" disabled>
+                            <i class="bi bi-search me-1"></i> Kiểm tra & Xem trước
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Cột Hướng dẫn quy tắc chống xung đột -->
+        <div class="col-lg-5">
+            <div class="card card-modern h-100 p-4 rounded-4 shadow-sm border-0 bg-light-subtle">
+                <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-info-circle-fill text-primary"></i>
+                    <span>Quy tắc nhập & Chống xung đột (Lần 2)</span>
+                </h6>
+                <ul class="list-unstyled mb-0 small text-muted d-flex flex-column gap-2">
+                    <li class="d-flex align-items-start gap-2">
+                        <i class="bi bi-check2-circle text-success mt-1"></i>
+                        <div><strong>Khóa định danh (MaLo):</strong> Nếu mã lô đã có trong hệ thống, hệ thống sẽ <strong>bỏ qua tự động</strong> để giữ nguyên số liệu thật, không nhân đôi số đàn.</div>
+                    </li>
+                    <li class="d-flex align-items-start gap-2">
+                        <i class="bi bi-check2-circle text-success mt-1"></i>
+                        <div><strong>Quy tắc BR-01 chuồng nuôi:</strong> Mỗi chuồng chỉ có tối đa 1 lô đang hoạt động. Nếu chuồng đang có lô chưa kết thúc, hệ thống sẽ cảnh báo đỏ.</div>
+                    </li>
+                    <li class="d-flex align-items-start gap-2">
+                        <i class="bi bi-check2-circle text-success mt-1"></i>
+                        <div><strong>Sức chứa thiết kế:</strong> Số heo nhập đàn không được vượt quá sức chứa tối đa của chuồng tương ứng.</div>
+                    </li>
+                    <li class="d-flex align-items-start gap-2">
+                        <i class="bi bi-check2-circle text-success mt-1"></i>
+                        <div><strong>Khởi tạo đồng bộ:</strong> Mỗi dòng hợp lệ tự động sinh hồ sơ lô + phiếu mở đàn chính thức (`ML-{MaLo}`) ghi vào Sổ phát sinh.</div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. KẾT QUẢ XEM TRƯỚC (NẾU ĐÃ TẢI TỆP) -->
+    @if (Model != null && Model.Rows.Count > 0)
+    {
+        <div class="card card-modern p-4 rounded-4 shadow-sm border-0 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-3 border-bottom gap-2">
+                <div>
+                    <span class="badge bg-primary-subtle text-primary fw-semibold px-2 py-1 rounded-pill small mb-1">
+                        KẾT QUẢ KIỂM TRA
+                    </span>
+                    <h5 class="fw-bold mb-0 text-dark">
+                        Bảng Xem Trước Dữ Liệu: <span class="text-success">@Model.FileName</span> (Sheet: @Model.SheetName)
+                    </h5>
+                </div>
+
+                <!-- Thống kê trạng thái -->
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="badge bg-success text-white px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-check-circle-fill"></i> @Model.SoHopLe lô hợp lệ (@Model.TongHeoHopLe con)
+                    </span>
+                    @if (Model.SoDaTonTai > 0)
+                    {
+                        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-skip-forward-circle-fill"></i> @Model.SoDaTonTai lô đã có (Sẽ bỏ qua)
+                        </span>
+                    }
+                    @if (Model.SoLoi > 0)
+                    {
+                        <span class="badge bg-danger text-white px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-exclamation-octagon-fill"></i> @Model.SoLoi dòng lỗi
+                        </span>
+                    }
+                </div>
+            </div>
+
+            <!-- Bảng danh sách dòng -->
+            <div class="table-responsive-modern mb-4">
+                <table class="table-farm">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width: 60px;">Dòng</th>
+                            <th>Mã Lô</th>
+                            <th>Chuồng Nuôi</th>
+                            <th>Ngày Nhập</th>
+                            <th class="text-end">Số Heo</th>
+                            <th class="text-end">Tổng Kg</th>
+                            <th class="text-end">TLBQ (kg)</th>
+                            <th class="text-center">Sức chứa / Lấp đầy</th>
+                            <th>Trạng Thái / Ghi Chú Kiểm Tra</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.Rows)
+                        {
+                            string trClass = row.Status switch
+                            {
+                                LoNuoiImportStatus.HopLe => "table-success-subtle",
+                                LoNuoiImportStatus.DaTonTai => "table-warning-subtle",
+                                _ => "table-danger-subtle"
+                            };
+
+                            <tr>
+                                <td class="text-center font-monospace fw-bold text-muted">@row.RowNumber</td>
+                                <td>
+                                    <strong class="text-dark font-monospace">@row.MaLo</strong>
+                                    <div class="text-muted small" style="font-size: 0.72rem;">Phiếu: @row.MaPhieu</div>
+                                </td>
+                                <td>
+                                    <span class="fw-semibold text-primary">@row.MaChuong</span>
+                                    @if (!string.IsNullOrEmpty(row.TenChuong))
+                                    {
+                                        <div class="text-muted small">@row.TenChuong</div>
+                                    }
+                                </td>
+                                <td>
+                                    @(row.NgayNhapDan.HasValue ? row.NgayNhapDan.Value.ToString("dd/MM/yyyy") : row.RawNgayNhapDan)
+                                </td>
+                                <td class="text-end font-monospace fw-bold">
+                                    @(row.SoLuongHeo.HasValue ? row.SoLuongHeo.Value.ToString("N0") : row.RawSoLuongHeo) <small class="text-muted fw-normal">con</small>
+                                </td>
+                                <td class="text-end font-monospace">
+                                    @(row.TongKgGiong.HasValue ? row.TongKgGiong.Value.ToString("N1") : row.RawTongKgGiong) <small class="text-muted">kg</small>
+                                </td>
+                                <td class="text-end font-monospace text-primary fw-semibold">
+                                    @(row.TrongLuongBinhQuan.HasValue ? row.TrongLuongBinhQuan.Value.ToString("N2") : "—")
+                                </td>
+                                <td class="text-center small">
+                                    @if (row.SucChua.HasValue && row.TyLeLapDay.HasValue)
+                                    {
+                                        <span>@row.SucChua con (<strong class="@(row.TyLeLapDay > 100 ? "text-danger" : "text-success")">@row.TyLeLapDay%</strong>)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (row.Status == LoNuoiImportStatus.HopLe)
+                                    {
+                                        <span class="badge bg-success text-white px-2 py-1 rounded-pill small mb-1">
+                                            <i class="bi bi-check2"></i> Hợp lệ (Sẽ tạo mới)
+                                        </span>
+                                    }
+                                    else if (row.Status == LoNuoiImportStatus.DaTonTai)
+                                    {
+                                        <span class="badge bg-warning text-dark px-2 py-1 rounded-pill small mb-1">
+                                            <i class="bi bi-arrow-repeat"></i> Đã có trong CSDL (Bỏ qua)
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger text-white px-2 py-1 rounded-pill small mb-1">
+                                            <i class="bi bi-x-circle"></i> Lỗi vi phạm
+                                        </span>
+                                    }
+
+                                    @foreach (var err in row.Errors)
+                                    {
+                                        <div class="text-danger small mt-1"><i class="bi bi-dot"></i> @err</div>
+                                    }
+                                    @foreach (var w in row.Warnings)
+                                    {
+                                        <div class="text-warning-emphasis small mt-1"><i class="bi bi-exclamation-triangle-fill"></i> @w</div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Form Xác Nhận Commit vào DB -->
+            <form asp-action="ConfirmImportExcel" method="post" class="bg-light p-3 rounded-4 border">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="token" value="@Model.Token" />
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="xacNhanNgay" id="chkXacNhanNgay" value="true" checked />
+                        <label class="form-check-label text-dark fw-semibold" for="chkXacNhanNgay">
+                            Phê duyệt chính thức ngay & ghi vào Sổ phát sinh số đàn (+@Model.TongHeoHopLe con)
+                        </label>
+                        <div class="text-muted small ps-1">
+                            Nếu bỏ tích, các phiếu Mở đàn sẽ ở trạng thái "Chờ phê duyệt" để Chủ trại duyệt lại từng phiếu sau.
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <a asp-action="NhapExcel" class="btn btn-outline-secondary px-3">
+                            <i class="bi bi-x-lg me-1"></i> Tải lại tệp khác
+                        </a>
+                        <button type="submit" class="btn btn-success px-4 py-2 fw-bold shadow-sm" @(Model.CanCommit ? "" : "disabled") onclick="return confirm('Bạn có chắc chắn muốn nhập @Model.SoHopLe lô hợp lệ vào hệ thống?');">
+                            <i class="bi bi-check2-all me-1"></i> Xác Nhận Nhập @Model.SoHopLe Lô Vào Hệ Thống
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        function updateFileName(input) {
+            const fileNameDiv = document.getElementById('selectedFileName');
+            const btnPreview = document.getElementById('btnPreview');
+            if (input.files && input.files.length > 0) {
+                fileNameDiv.textContent = 'Đã chọn tệp: ' + input.files[0].name;
+                fileNameDiv.style.display = 'block';
+                btnPreview.disabled = false;
+            } else {
+                fileNameDiv.style.display = 'none';
+                btnPreview.disabled = true;
+            }
+        }
+    </script>
+}
+

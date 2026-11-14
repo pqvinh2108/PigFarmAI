@@ -35,6 +35,9 @@ public class DashboardViewModel
     // Danh sách lô đang nuôi
     public List<ActiveBatchItemViewModel> ActiveBatches { get; set; } = [];
 
+    // Phiếu ca trực (Chăm sóc / Cân mẫu) chờ Quản lý duyệt
+    public List<PendingShiftTicketViewModel> PendingShiftTickets { get; set; } = [];
+
     // Hoạt động gần đây
     public List<RecentActivityViewModel> RecentActivities { get; set; } = [];
 
@@ -89,4 +92,15 @@ public class RecentActivityViewModel
     public string Icon { get; set; } = "bi-activity";
     public string BadgeColor { get; set; } = "success";
     public string LoaiHanhDong { get; set; } = string.Empty;
+}
+
+public class PendingShiftTicketViewModel
+{
+    public long PhieuId { get; set; }
+    public string MaPhieu { get; set; } = string.Empty;
+    public string LoaiPhieu { get; set; } = string.Empty;
+    public string MaLo { get; set; } = string.Empty;
+    public string NguoiLap { get; set; } = string.Empty;
+    public DateTime NgayNghiepVu { get; set; }
+    public string? GhiChu { get; set; }
 }

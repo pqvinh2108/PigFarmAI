@@ -40,7 +40,7 @@ public class ChuongController : Controller
         }
 
         var isChuTrai = await _authService.CanManageBarnsAndBatchesAsync(User);
-        IQueryable<Chuong> query = _context.Chuongs.Include(c => c.LoNuois);
+        IQueryable<Chuong> query = _context.Chuongs.AsNoTracking().Include(c => c.LoNuois);
 
         if (!isChuTrai)
         {
@@ -53,15 +53,21 @@ public class ChuongController : Controller
             .OrderBy(c => c.MaChuong)
             .ToListAsync();
 
+        // Tối ưu N+1: Lấy trước toàn bộ số đàn của các lô đang hoạt động trong 1 truy vấn duy nhất
+        var activeLoIds = chuongList
+            .Select(c => c.LoNuois.FirstOrDefault(l => l.DangHoatDong)?.LoId)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+
+        var stockDict = await _soPhatSinhService.GetCurrentStocksAsync(activeLoIds);
+
         var viewModels = new List<ChuongViewModel>();
         foreach (var c in chuongList)
         {
             var activeLo = c.LoNuois.FirstOrDefault(l => l.DangHoatDong);
-            int currentStock = 0;
-            if (activeLo != null)
-            {
-                currentStock = await _soPhatSinhService.GetCurrentStockAsync(activeLo.LoId);
-            }
+            int currentStock = activeLo != null ? stockDict.GetValueOrDefault(activeLo.LoId, 0) : 0;
 
             viewModels.Add(new ChuongViewModel
             {
@@ -86,6 +92,7 @@ public class ChuongController : Controller
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
         var chuong = await _context.Chuongs
+            .AsNoTracking()
             .Include(c => c.LoNuois)
                 .ThenInclude(l => l.PhanCongs)
                     .ThenInclude(p => p.NguoiDung)

@@ -1,54 +1,66 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PigFarmAI.Web.Models.Constants;
+using PigFarmAI.Web.Services;
 
 namespace PigFarmAI.Web.Controllers;
 
 [Authorize]
 public class PlaceholderController : Controller
 {
-    // 7. Cân mẫu và kiểm đếm
-    public IActionResult CanMauKiemDem()
+    private readonly ILivestockAuthorizationService _authService;
+
+    public PlaceholderController(ILivestockAuthorizationService authService)
     {
-        ViewData["Title"] = "Cân mẫu và kiểm đếm heo";
-        return View();
+        _authService = authService;
+    }
+
+    // 7. Cân mẫu và kiểm đếm
+    public async Task<IActionResult> CanMauKiemDem()
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        return RedirectToAction("Index", "PhieuNghiepVu", new { loaiPhieu = LoaiPhieuConstants.CanMau });
     }
 
     // 8. Xuất bán
-    public IActionResult XuatBan()
+    public async Task<IActionResult> XuatBan()
     {
-        return RedirectToAction("Index", "PhieuNghiepVu", new { loaiPhieu = "XUAT_BAN" });
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        return RedirectToAction("Index", "PhieuNghiepVu", new { loaiPhieu = LoaiPhieuConstants.XuatBan });
     }
 
     // 9. Điều chỉnh dữ liệu
-    public IActionResult DieuChinh()
+    public async Task<IActionResult> DieuChinh()
     {
-        ViewData["Title"] = "Điều chỉnh dữ liệu kiểm kê";
-        return View();
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        return RedirectToAction("Index", "PhieuNghiepVu", new { loaiPhieu = LoaiPhieuConstants.DieuChinh });
     }
 
     // 10. Khóa kỳ
-    public IActionResult KhoaKy()
+    public async Task<IActionResult> KhoaKy()
     {
-        ViewData["Title"] = "Khóa kỳ sổ sách chăn nuôi";
-        return View();
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        return RedirectToAction("Index", "NhatKyNgay");
     }
 
     // 11. Báo cáo – thống kê
-    public IActionResult BaoCao()
+    public async Task<IActionResult> BaoCao()
     {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         return RedirectToAction("Index", "BaoCao");
     }
 
     // 12. Nhập Excel
-    public IActionResult NhapExcel()
+    public async Task<IActionResult> NhapExcel()
     {
-        ViewData["Title"] = "Nhập dữ liệu từ Excel";
-        return View();
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        return RedirectToAction("NhapExcel", "LoNuoi");
     }
 
     // 13. Trợ lý AI
-    public IActionResult TroLyAI()
+    public async Task<IActionResult> TroLyAI()
     {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         return RedirectToAction("Index", "TroLyAI");
     }
 }

@@ -87,13 +87,24 @@ public class PhanCongController : Controller
         }
 
         var phanCongs = await query
+            .AsNoTracking()
             .OrderByDescending(p => p.TuLuc)
             .ToListAsync();
+
+        // Tối ưu N+1: Tải trước vai trò của tất cả nhân sự trong danh sách phân công trong 1 truy vấn
+        var userIds = phanCongs.Where(p => !string.IsNullOrEmpty(p.NguoiDungId)).Select(p => p.NguoiDungId).Distinct().ToList();
+        var userRolesLookup = await (from ur in _context.UserRoles
+                                     where userIds.Contains(ur.UserId)
+                                     join r in _context.Roles on ur.RoleId equals r.Id
+                                     select new { ur.UserId, RoleName = r.Name })
+                                     .ToListAsync();
+        var roleMap = userRolesLookup.GroupBy(x => x.UserId)
+                                     .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName ?? "").ToList());
 
         var viewModels = new List<PhanCongViewModel>();
         foreach (var p in phanCongs)
         {
-            var roleNames = p.NguoiDung != null ? await _userManager.GetRolesAsync(p.NguoiDung) : [];
+            var roleNames = roleMap.GetValueOrDefault(p.NguoiDungId, []);
             viewModels.Add(new PhanCongViewModel
             {
                 PhanCongId = p.PhanCongId,
@@ -147,7 +158,7 @@ public class PhanCongController : Controller
             ? await _context.LoNuois.Where(l => l.DangHoatDong).Select(l => l.LoId).ToListAsync()
             : await _authService.GetPermittedLoIdsAsync(User);
 
-        var activeBatches = await _context.LoNuois
+        var activeBatches = await _context.LoNuois.AsNoTracking()
             .Include(l => l.Chuong)
             .Include(l => l.PhanCongs)
                 .ThenInclude(p => p.NguoiDung)
@@ -156,10 +167,30 @@ public class PhanCongController : Controller
             .ThenBy(l => l.MaLo)
             .ToListAsync();
 
+        // Tối ưu N+1: Lấy trước toàn bộ số đàn và vai trò nhân sự trong sơ đồ phân công
+        var activeBatchLoIds = activeBatches.Select(b => b.LoId).ToList();
+        var batchStocks = await _soPhatSinhService.GetCurrentStocksAsync(activeBatchLoIds);
+
+        var allStaffUserIds = activeBatches
+            .SelectMany(b => b.PhanCongs)
+            .Where(p => !string.IsNullOrEmpty(p.NguoiDungId))
+            .Select(p => p.NguoiDungId)
+            .Distinct()
+            .ToList();
+
+        var staffRolesLookup = await (from ur in _context.UserRoles
+                                      where allStaffUserIds.Contains(ur.UserId)
+                                      join r in _context.Roles on ur.RoleId equals r.Id
+                                      select new { ur.UserId, RoleName = r.Name })
+                                      .ToListAsync();
+
+        var staffRoleMap = staffRolesLookup.GroupBy(x => x.UserId)
+                                           .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName).ToHashSet());
+
         var diagramList = new List<BatchAssignmentDiagramViewModel>();
         foreach (var b in activeBatches)
         {
-            var stock = await _soPhatSinhService.GetCurrentStockAsync(b.LoId);
+            var stock = batchStocks.GetValueOrDefault(b.LoId, 0);
             var activeAssignments = b.PhanCongs
                 .Where(p => p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now))
                 .ToList();
@@ -169,7 +200,8 @@ public class PhanCongController : Controller
 
             foreach (var pc in activeAssignments)
             {
-                var isTargetQuanLy = pc.NguoiDung != null && await _userManager.IsInRoleAsync(pc.NguoiDung, AppRoles.QuanLy);
+                var userRoles = staffRoleMap.GetValueOrDefault(pc.NguoiDungId);
+                var isTargetQuanLy = userRoles?.Contains(AppRoles.QuanLy) == true;
                 var vm = new PhanCongViewModel
                 {
                     PhanCongId = pc.PhanCongId,
@@ -277,8 +309,8 @@ public class PhanCongController : Controller
 
         if (loId.HasValue)
         {
-            var canAccess = await _authService.CanAccessLoAsync(User, loId.Value);
-            if (!canAccess) return Forbid();
+            var canManage = await _authService.CanManageLoAsync(User, loId.Value);
+            if (!canManage) return Forbid();
         }
 
         // Danh sách lô được phép phân công

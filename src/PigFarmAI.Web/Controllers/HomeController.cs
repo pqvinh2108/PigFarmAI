@@ -58,13 +58,38 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             model.SoLoDangNuoi = batches.Count;
             model.ChuongDangDung = batches.Select(l => l.ChuongId).Distinct().Count();
 
-            // Phiếu chờ duyệt & phiếu trả lại
-            var pendingTickets = await context.PhieuNghiepVus.AsNoTracking()
-                .Where(p => permitted.Contains(p.LoId) && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)
-                .Select(p => new { p.LoaiPhieu })
-                .ToListAsync();
-            model.PhieuChoDuyet = pendingTickets.Count;
-            model.DonXuatBanChoDuyet = pendingTickets.Count(p => p.LoaiPhieu == LoaiPhieuConstants.XuatBan);
+            // Phiếu chờ duyệt & phiếu trả lại (phân tách đúng thẩm quyền Chủ trại vs Quản lý)
+            var pendingTicketsQuery = context.PhieuNghiepVus.AsNoTracking()
+                .Where(p => permitted.Contains(p.LoId) && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan);
+
+            if (isChuTrai)
+            {
+                var pendingTickets = await pendingTicketsQuery
+                    .Select(p => new { p.LoaiPhieu })
+                    .ToListAsync();
+                model.PhieuChoDuyet = pendingTickets.Count;
+                model.DonXuatBanChoDuyet = pendingTickets.Count(p => p.LoaiPhieu == LoaiPhieuConstants.XuatBan);
+            }
+            else if (isQuanLy)
+            {
+                var managerPending = await pendingTicketsQuery
+                    .Where(p => p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau)
+                    .OrderByDescending(p => p.TaoLuc)
+                    .ThenByDescending(p => p.PhieuId)
+                    .Select(p => new PendingShiftTicketViewModel
+                    {
+                        PhieuId = p.PhieuId,
+                        MaPhieu = p.MaPhieu,
+                        LoaiPhieu = p.LoaiPhieu,
+                        MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
+                        NguoiLap = p.NguoiLap != null ? (p.NguoiLap.HoTen ?? p.NguoiLap.UserName ?? "Nhân viên") : "Nhân viên",
+                        NgayNghiepVu = p.TaoLuc,
+                        GhiChu = p.GhiChu
+                    })
+                    .ToListAsync();
+                model.PhieuChoDuyet = managerPending.Count;
+                model.PendingShiftTickets = managerPending.Take(8).ToList();
+            }
 
             model.PhieuTraLaiCanSua = await context.PhieuNghiepVus.CountAsync(p =>
                 permitted.Contains(p.LoId) &&

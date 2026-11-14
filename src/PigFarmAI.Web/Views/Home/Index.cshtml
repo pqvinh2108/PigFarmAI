@@ -23,48 +23,48 @@
 }
 
 <div class="page-container py-2">
-    <!-- 1. Executive Farm Command Header -->
-    <header class="executive-command-header card border-0 shadow-sm p-4 mb-4" 
-            style="background: linear-gradient(135deg, #064e3b 0%, #065f46 45%, #047857 100%); border-radius: 16px; color: #ffffff;">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div>
-                <div class="d-flex align-items-center gap-2 mb-2">
-                    <span class="badge bg-white bg-opacity-20 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
-                        <span class="status-dot bg-success d-inline-block me-1" style="width: 8px; height: 8px; border-radius: 50%;"></span>
-                        ĐIỀU HÀNH TRANG TRẠI · @roleName.ToUpper()
-                    </span>
-                    @if (dangerAlertCount > 0)
-                    {
-                        <span class="badge bg-danger text-white px-2 py-1 rounded-pill small animate-pulse">
-                            <i class="bi bi-exclamation-triangle-fill me-1"></i> Có @dangerAlertCount vấn đề cần xử lý
+    <!-- 1. Role-Tailored Command Header (Chủ trại vs Quản lý) -->
+    @if (Model.IsChuTrai)
+    {
+        <!-- HEADER DÀNH RIÊNG CHO CHỦ TRANG TRẠI (EMERALD GOLD EXECUTIVE) -->
+        <header class="executive-command-header card border-0 shadow-sm p-4 mb-4" 
+                style="background: linear-gradient(135deg, #064e3b 0%, #065f46 45%, #047857 100%); border-radius: 16px; color: #ffffff;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-white bg-opacity-10 border border-white border-opacity-25 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
+                            <i class="bi bi-award-fill text-warning me-1"></i> ĐIỀU HÀNH TRANG TRẠI · CHỦ TRẠI VĨ MÔ
                         </span>
-                    }
-                    else
-                    {
-                        <span class="badge bg-success text-white px-2 py-1 rounded-pill small">
-                            <i class="bi bi-shield-check me-1"></i> Vận hành ổn định
-                        </span>
-                    }
+                        @if (dangerAlertCount > 0)
+                        {
+                            <span class="badge bg-danger text-white px-2 py-1 rounded-pill small animate-pulse">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i> Có @dangerAlertCount vấn đề cần xử lý
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success text-white px-2 py-1 rounded-pill small">
+                                <i class="bi bi-shield-check me-1"></i> Vận hành ổn định
+                            </span>
+                        }
+                    </div>
+                    <h1 class="fs-2 fw-bold mb-1 text-white text-shadow-sm">
+                        Trung Tâm Điều Hành Trang Trại PigFarmAI<span class="text-warning">.</span>
+                    </h1>
+                    <p class="text-white text-opacity-75 small mb-0">
+                        Quy mô tổng đàn: <strong class="text-white">@Model.TongSoHeoHienTai.ToString("N0") con</strong> toàn trại · 
+                        Tỉ lệ sống: <strong class="text-warning">@Model.TyLeSongTrungBinh.ToString("0.0")%</strong> · 
+                        Công suất hệ thống: <strong class="text-white">@Model.ChuongDangDung/@Model.TongSoChuong chuồng</strong> (@used.ToString("0")% lấp đầy)
+                    </p>
                 </div>
-                <h1 class="fs-2 fw-bold mb-1 text-white text-shadow-sm">
-                    Trung Tâm Điều Hành Trang Trại PigFarmAI<span class="text-warning">.</span>
-                </h1>
-                <p class="text-white-50 small mb-0">
-                    Quy mô tổng đàn: <strong class="text-white">@Model.TongSoHeoHienTai.ToString("N0") con</strong> · 
-                    Tỉ lệ sống trung bình: <strong class="text-warning">@Model.TyLeSongTrungBinh.ToString("0.0")%</strong> · 
-                    Tổng cám đã tiêu thụ: <strong class="text-white">@Model.TongCamTieuThuKg.ToString("N1") kg</strong>
-                </p>
-            </div>
-            
-            <!-- Quick Executive Action Toolbar -->
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-                @if (canApprove)
-                {
+                
+                <!-- Quick Executive Action Toolbar for Owner -->
+                <div class="d-flex flex-wrap gap-2 align-items-center">
                     <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-truck"></i> Xuất Bán Heo
+                        <i class="bi bi-truck-front-fill"></i> Xuất Bán Heo
                     </a>
                     <a asp-controller="PhieuNghiepVu" asp-action="PendingApproval" class="btn btn-light text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-2 position-relative">
-                        <i class="bi bi-check2-circle text-success"></i> Phê Duyệt Phiếu
+                        <i class="bi bi-shield-check text-success"></i> Phê Duyệt Cấp Cao
                         @if (Model.PhieuChoDuyet > 0)
                         {
                             <span class="badge rounded-pill bg-danger text-white ms-1">
@@ -72,16 +72,100 @@
                             </span>
                         }
                     </a>
-                }
-                <a asp-controller="BaoCao" asp-action="Index" class="btn btn-white bg-white text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
-                    <i class="bi bi-bar-chart-line-fill text-primary"></i> Báo Cáo FCR / ADG
-                </a>
-                <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-outline-light px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
-                    <i class="bi bi-robot text-warning"></i> Trợ Lý AI
-                </a>
+                    <a asp-controller="BaoCao" asp-action="Index" class="btn btn-white bg-white text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-bar-chart-line-fill text-primary"></i> Báo Cáo FCR / ADG
+                    </a>
+                    <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-outline-light px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-robot text-warning"></i> Trợ Lý AI
+                    </a>
+                </div>
             </div>
-        </div>
-    </header>
+        </header>
+    }
+    else if (Model.IsQuanLy)
+    {
+        <!-- HEADER DÀNH RIÊNG CHO QUẢN LÝ (MODERN COBALT OPERATIONS) -->
+        <header class="executive-command-header card border-0 shadow-sm p-4 mb-4" 
+                style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%); border-radius: 16px; color: #ffffff;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-white bg-opacity-10 border border-white border-opacity-25 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
+                            <i class="bi bi-lightning-charge-fill text-warning me-1"></i> GIÁM SÁT VẬN HÀNH · QUẢN LÝ CA TRỰC
+                        </span>
+                        @if (Model.LoChuaChotHomNay > 0)
+                        {
+                            <span class="badge bg-warning text-dark px-2 py-1 rounded-pill small">
+                                <i class="bi bi-clock-history me-1"></i> Có @Model.LoChuaChotHomNay lô cần chốt ca
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success text-white px-2 py-1 rounded-pill small">
+                                <i class="bi bi-check2-all me-1"></i> Đã hoàn thành chốt ca
+                            </span>
+                        }
+                    </div>
+                    <h1 class="fs-2 fw-bold mb-1 text-white text-shadow-sm">
+                        Bàn Làm Việc Quản Lý Vận Hành Ca Trực<span class="text-info">.</span>
+                    </h1>
+                    <p class="text-white text-opacity-75 small mb-0">
+                        Đàn heo phụ trách: <strong class="text-white">@Model.TongSoHeoHienTai.ToString("N0") con</strong> (@Model.SoLoDangNuoi lô nuôi) · 
+                        Tiến độ ca trực hôm nay: <strong class="text-info">@Model.SoLoHoanThanhChecklistHomNay/@Model.TongLoChecklistHomNay lô hoàn tất</strong> (@checklistPercent%)
+                    </p>
+                </div>
+                
+                <!-- Quick Operations Action Toolbar for Manager -->
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <a asp-controller="PhieuNghiepVu" asp-action="PendingApproval" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-2 position-relative">
+                        <i class="bi bi-check2-square"></i> Duyệt Phiếu Ca Trực
+                        @if (Model.PhieuChoDuyet > 0)
+                        {
+                            <span class="badge rounded-pill bg-danger text-white ms-1">
+                                @Model.PhieuChoDuyet
+                            </span>
+                        }
+                    </a>
+                    <a asp-controller="NhatKyNgay" asp-action="Index" class="btn btn-light text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-calendar2-check-fill text-primary"></i> Kiểm Tra Nhật Ký
+                    </a>
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" class="btn btn-white bg-white text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-speedometer2 text-success"></i> Cân Mẫu Đàn
+                    </a>
+                    <a asp-controller="PhanCong" asp-action="Index" class="btn btn-outline-light px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-people-fill"></i> Phân Công Ca
+                    </a>
+                    <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-outline-light px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-robot text-warning"></i> Trợ Lý AI
+                    </a>
+                </div>
+            </div>
+        </header>
+    }
+    else
+    {
+        <!-- HEADER DÀNH CHO NHÂN VIÊN CHĂM SÓC -->
+        <header class="executive-command-header card border-0 shadow-sm p-4 mb-4" 
+                style="background: linear-gradient(135deg, #1e293b 0%, #334155 100%); border-radius: 16px; color: #ffffff;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <span class="badge bg-white bg-opacity-10 border border-white border-opacity-25 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase mb-2 d-inline-block" style="font-size: 0.72rem;">
+                        <i class="bi bi-person-badge me-1"></i> CA TRỰC NHÂN VIÊN CHĂM SÓC
+                    </span>
+                    <h1 class="fs-2 fw-bold mb-1 text-white">Bàn Làm Việc Ca Trực Hằng Ngày</h1>
+                    <p class="text-white text-opacity-75 small mb-0">Theo dõi chăm sóc, ghi nhận lượng cám ăn và báo cáo tình hình đàn trong ca trực.</p>
+                </div>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="btn btn-success text-white fw-bold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-plus-circle"></i> Ghi Nhận Cám & Chết
+                    </a>
+                    <a asp-controller="NhatKyNgay" asp-action="Index" class="btn btn-light text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-journal-check text-primary"></i> Nhật Ký Ca Trực
+                    </a>
+                </div>
+            </div>
+        </header>
+    }
 
     @if (!Model.HasRealData)
     {
@@ -158,14 +242,24 @@
             </section>
         }
 
-        <!-- 3. Executive KPI Command Center (5 Stat Cards) -->
+        @if (Model.IsQuanLy && !Model.IsChuTrai)
+        {
+            @await Html.PartialAsync("_ManagerDashboard", Model)
+        }
+        else
+        {
+        <!-- 3. Role-Differentiated KPI Cards (5 Stat Cards) -->
         <div class="row g-3 mb-4">
-            <!-- Card 1: Tổng đàn hiện tại -->
+            <!-- Card 1: Quy mô đàn -->
             <div class="col-sm-6 col-xl">
-                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">ĐÀN HEO HIỆN TẠI</span>
-                        <span class="badge bg-success-subtle text-success p-2 rounded-3"><i class="bi bi-collection-fill fs-6"></i></span>
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                            @(Model.IsChuTrai ? "TỔNG ĐÀN TOÀN TRẠI" : (Model.IsQuanLy ? "ĐÀN HEO PHỤ TRÁCH" : "ĐÀN HEO CA TRỰC"))
+                        </span>
+                        <span class="badge @(Model.IsChuTrai ? "bg-success-subtle text-success" : "bg-primary-subtle text-primary") p-2 rounded-3">
+                            <i class="bi bi-collection-fill fs-6"></i>
+                        </span>
                     </div>
                     <div class="fs-2 fw-bold text-dark font-monospace mb-1">
                         @Model.TongSoHeoHienTai.ToString("N0") <span class="fs-6 fw-normal text-muted">con</span>
@@ -177,11 +271,13 @@
                 </div>
             </div>
 
-            <!-- Card 2: Công suất chuồng & lấp đầy -->
+            <!-- Card 2: Chuồng nuôi & Sức chứa -->
             <div class="col-sm-6 col-xl">
-                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">CÔNG SUẤT CHUỒNG</span>
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                            @(Model.IsChuTrai ? "CÔNG SUẤT CHUỒNG TOÀN TRẠI" : "CHUỒNG NUÔI PHỤ TRÁCH")
+                        </span>
                         <span class="badge bg-primary-subtle text-primary p-2 rounded-3"><i class="bi bi-house-door-fill fs-6"></i></span>
                     </div>
                     <div class="fs-2 fw-bold text-primary font-monospace mb-1">
@@ -190,10 +286,10 @@
                     <div class="small text-muted mt-auto pt-2 border-top">
                         <div class="d-flex justify-content-between mb-1">
                             <span>Lấp đầy: <strong class="text-dark">@used.ToString("0")%</strong></span>
-                            <span>Sức chứa: @Model.TongSucChua.ToString("N0")</span>
+                            <span>Sức chứa: @Model.TongSucChua.ToString("N0") con</span>
                         </div>
                         <div class="progress" style="height: 6px; border-radius: 99px; background-color: #e2e8f0;">
-                            <div class="progress-bar bg-primary" role="progressbar" style="width: @used.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;"></div>
+                            <div class="progress-bar @(Model.IsChuTrai ? "bg-success" : "bg-primary")" role="progressbar" style="width: @used.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;"></div>
                         </div>
                     </div>
                 </div>
@@ -201,9 +297,11 @@
 
             <!-- Card 3: Chỉ số Kỹ Thuật (ADG & FCR) -->
             <div class="col-sm-6 col-xl">
-                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">TĂNG TRỌNG & FCR</span>
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                            @(Model.IsChuTrai ? "HIỆU SUẤT FCR & TĂNG TRỌNG" : "TĂNG TRỌNG & ADG LÔ")
+                        </span>
                         <span class="badge bg-info-subtle text-info-emphasis p-2 rounded-3"><i class="bi bi-speedometer2 fs-6"></i></span>
                     </div>
                     <div class="fs-2 fw-bold text-dark font-monospace mb-1">
@@ -211,20 +309,24 @@
                         <span class="fs-6 fw-normal text-muted">g/ngày</span>
                     </div>
                     <div class="small text-muted mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
-                        <span>FCR ước tính: <strong class="text-success">@(Model.FcrUocTinh.HasValue ? Model.FcrUocTinh.Value.ToString("N2") : "Theo dõi")</strong></span>
+                        <span>FCR: <strong class="text-success">@(Model.FcrUocTinh.HasValue ? Model.FcrUocTinh.Value.ToString("N2") : "Theo dõi")</strong></span>
                         <a asp-controller="BaoCao" asp-action="Index" class="text-decoration-none text-primary fw-semibold" style="font-size: 0.75rem;">
-                            Báo cáo &rarr;
+                            Chi tiết &rarr;
                         </a>
                     </div>
                 </div>
             </div>
 
-            <!-- Card 4: Kiểm soát ca trực hôm nay -->
+            <!-- Card 4: Tiến độ ca trực & Chốt nhật ký -->
             <div class="col-sm-6 col-xl">
-                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">TIẾN ĐỘ CA HÔM NAY</span>
-                        <span class="badge bg-warning-subtle text-warning-emphasis p-2 rounded-3"><i class="bi bi-calendar2-check-fill fs-6"></i></span>
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                            @(Model.IsChuTrai ? "TIẾN ĐỘ CHỐT SỔ TOÀN TRẠI" : "TIẾN ĐỘ CA TRỰC HÔM NAY")
+                        </span>
+                        <span class="badge @(Model.LoChuaChotHomNay > 0 ? "bg-warning-subtle text-warning-emphasis" : "bg-success-subtle text-success") p-2 rounded-3">
+                            <i class="bi bi-calendar2-check-fill fs-6"></i>
+                        </span>
                     </div>
                     <div class="fs-2 fw-bold text-dark font-monospace mb-1">
                         @Model.SoLoHoanThanhChecklistHomNay/@Model.TongLoChecklistHomNay 
@@ -244,11 +346,13 @@
                 </div>
             </div>
 
-            <!-- Card 5: Phiếu chờ duyệt -->
+            <!-- Card 5: Phiếu chờ duyệt phân định theo vai trò -->
             <div class="col-sm-6 col-xl">
-                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm">
+                <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">CHỜ DUYỆT NGHIỆP VỤ</span>
+                        <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                            @(Model.IsChuTrai ? "DUYỆT CẤP CAO (MỞ/XUẤT)" : "PHIẾU CA TRỰC CHỜ DUYỆT")
+                        </span>
                         <span class="badge bg-danger-subtle text-danger p-2 rounded-3 position-relative">
                             <i class="bi bi-hourglass-split fs-6"></i>
                             @if (Model.PhieuChoDuyet > 0)
@@ -261,7 +365,14 @@
                         @Model.PhieuChoDuyet <span class="fs-6 fw-normal text-muted">phiếu</span>
                     </div>
                     <div class="small text-muted mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
-                        <span class="text-muted">Xuất bán: <strong class="@(Model.DonXuatBanChoDuyet > 0 ? "text-danger" : "text-dark")">@Model.DonXuatBanChoDuyet</strong></span>
+                        @if (Model.IsChuTrai)
+                        {
+                            <span class="text-muted">Xuất bán: <strong class="@(Model.DonXuatBanChoDuyet > 0 ? "text-danger" : "text-dark")">@Model.DonXuatBanChoDuyet</strong></span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Duyệt cho nhân viên ca</span>
+                        }
                         <a asp-controller="PhieuNghiepVu" asp-action="@(canApprove ? "PendingApproval" : "Index")" class="text-decoration-none text-danger fw-bold" style="font-size: 0.75rem;">
                             Xử lý ngay &rarr;
                         </a>
@@ -367,10 +478,10 @@
         </section>
 
         <!-- 5. Strategic Operations Grid (Main Table Left + Executive Hub Right) -->
-        <div class="row g-4 mb-4">
+        <div class="row g-4 mb-4 align-items-start">
             <!-- Cột Trái: Bảng Giám Sát Hạm Đội Lô Nuôi (Fleet Monitor) -->
             <div class="col-xl-8">
-                <section class="card card-modern border-0 shadow-sm rounded-4 h-100">
+                <section class="card card-modern border-0 shadow-sm rounded-4">
                     <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div>
                             <div class="location-badge mb-1" style="font-size: 0.68rem;">
@@ -393,16 +504,13 @@
                     </div>
 
                     <div class="table-responsive-modern">
-                        <table class="table-farm mb-0" id="dashboardBatchesTable">
+                        <table class="table-farm table-compact mb-0" id="dashboardBatchesTable">
                             <thead>
                                 <tr>
-                                    <th>LÔ NUÔI & CHUỒNG</th>
-                                    <th>NGÀY TUỔI</th>
-                                    <th class="text-end">TỒN ĐÀN</th>
-                                    <th class="text-end">BQ GẦN NHẤT</th>
-                                    <th class="text-center">CÁM HÔM NAY</th>
-                                    <th class="text-center">CHỐT CA</th>
-                                    <th>QUẢN LÝ / NHÂN VIÊN</th>
+                                    <th>LÔ NUÔI &amp; CHUỒNG</th>
+                                    <th class="text-end">TỒN &amp; BQ</th>
+                                    <th class="text-center">CA HÔM NAY</th>
+                                    <th>PHỤ TRÁCH</th>
                                     <th class="text-center">DỰ KIẾN XUẤT</th>
                                     <th class="text-end">THAO TÁC</th>
                                 </tr>
@@ -411,7 +519,7 @@
                                 @if (!Model.ActiveBatches.Any())
                                 {
                                     <tr>
-                                        <td colspan="9" class="text-center py-5 text-muted">
+                                        <td colspan="6" class="text-center py-5 text-muted">
                                             <i class="bi bi-collection fs-2 d-block mb-2 text-muted"></i>
                                             Hiện tại chưa có lô nuôi nào đang hoạt động.
                                             @if (Model.IsChuTrai)
@@ -427,81 +535,53 @@
                                 }
                                 @foreach (var b in Model.ActiveBatches)
                                 {
-                                    var fillRate = b.SucChuaChuong > 0 ? (int)Math.Round((double)b.SoConHienTai * 100 / b.SucChuaChuong) : 0;
                                     <tr>
                                         <td>
-                                            <a class="fw-bold text-dark text-decoration-none d-block" asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId">
-                                                @b.MaLo
-                                            </a>
-                                            <small class="text-muted"><i class="bi bi-house-door me-1"></i>@b.TenChuong</small>
-                                        </td>
-                                        <td>
-                                            <span class="badge bg-light text-dark border">@b.SoNgayNuoi ngày</span>
-                                            <small class="d-block text-muted" style="font-size: 0.72rem;">Mở: @b.NgayBatDau.ToString("dd/MM")</small>
+                                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                <a class="fw-bold text-dark text-decoration-none" asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId">
+                                                    @b.MaLo
+                                                </a>
+                                                <span class="badge bg-light text-dark border">@b.SoNgayNuoi ngày</span>
+                                            </div>
+                                            <small class="text-muted d-block"><i class="bi bi-house-door me-1"></i>@b.TenChuong · Mở @b.NgayBatDau.ToString("dd/MM")</small>
                                         </td>
                                         <td class="text-end font-monospace">
-                                            <span class="fw-bold text-dark fs-6">@b.SoConHienTai.ToString("N0")</span>
-                                            <small class="text-muted">con</small>
-                                            @if (b.SoConBanDau > 0)
-                                            {
-                                                <div class="text-success small fw-semibold" style="font-size: 0.75rem;">
-                                                    Sống @b.TyLeSong.ToString("0.0")%
-                                                </div>
-                                            }
-                                        </td>
-                                        <td class="text-end">
+                                            <div><span class="fw-bold text-dark">@b.SoConHienTai.ToString("N0")</span> <small class="text-muted">con</small></div>
                                             @if (b.TrongLuongBinhQuanKg.HasValue)
                                             {
-                                                <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace">
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle">
                                                     ~@b.TrongLuongBinhQuanKg.Value.ToString("N1") kg
                                                 </span>
                                             }
-                                            else
+                                            else if (b.SoConBanDau > 0)
                                             {
-                                                <span class="text-muted small">—</span>
+                                                <small class="text-success fw-semibold">Sống @b.TyLeSong.ToString("0.0")%</small>
                                             }
                                         </td>
                                         <td class="text-center">
                                             @if (b.SoConBanDau == 0)
                                             {
-                                                <span class="badge bg-light text-muted border">Chờ mở</span>
-                                            }
-                                            else if (b.DaCapCamHomNay)
-                                            {
-                                                <span class="badge-status active py-1 px-2" style="font-size: 0.72rem;">
-                                                    <i class="bi bi-check-circle-fill"></i> Đã cấp
-                                                </span>
+                                                <span class="badge bg-light text-muted border">Chờ mở đàn</span>
                                             }
                                             else
                                             {
-                                                <span class="badge-status pending py-1 px-2" style="font-size: 0.72rem;">
-                                                    <i class="bi bi-clock"></i> Chưa cấp
-                                                </span>
-                                            }
-                                        </td>
-                                        <td class="text-center">
-                                            @if (b.SoConBanDau == 0)
-                                            {
-                                                <span class="badge bg-light text-muted border">Chưa mở</span>
-                                            }
-                                            else if (b.DaChotHomNay)
-                                            {
-                                                <span class="badge-status active py-1 px-2" style="font-size: 0.72rem;">
-                                                    <i class="bi bi-check-circle-fill"></i> Đã chốt
-                                                </span>
-                                            }
-                                            else
-                                            {
-                                                <span class="badge-status pending py-1 px-2" style="font-size: 0.72rem;">
-                                                    <i class="bi bi-clock-fill"></i> Chưa chốt
-                                                </span>
+                                                <div class="d-flex flex-column align-items-center gap-1">
+                                                    <span class="badge-status @(b.DaCapCamHomNay ? "active" : "pending") py-0 px-2" style="font-size: 0.7rem;">
+                                                        <i class="bi @(b.DaCapCamHomNay ? "bi-check-circle-fill" : "bi-clock")"></i>
+                                                        @(b.DaCapCamHomNay ? "Đã cấp cám" : "Chưa cấp cám")
+                                                    </span>
+                                                    <span class="badge-status @(b.DaChotHomNay ? "active" : "pending") py-0 px-2" style="font-size: 0.7rem;">
+                                                        <i class="bi @(b.DaChotHomNay ? "bi-lock-fill" : "bi-clock-fill")"></i>
+                                                        @(b.DaChotHomNay ? "Đã chốt ca" : "Chưa chốt ca")
+                                                    </span>
+                                                </div>
                                             }
                                         </td>
                                         <td>
-                                            <div class="fw-semibold text-dark small" style="max-width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                            <div class="fw-semibold text-dark small text-truncate" style="max-width: 155px;" title="@b.QuanLyPhuTrach">
                                                 <i class="bi bi-person-badge text-primary me-1"></i>@b.QuanLyPhuTrach
                                             </div>
-                                            <small class="text-muted d-block" style="font-size: 0.72rem; max-width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                            <small class="text-muted d-block text-truncate" style="font-size: 0.72rem; max-width: 155px;" title="@b.NhanVienPhuTrach">
                                                 <i class="bi bi-person me-1"></i>@b.NhanVienPhuTrach
                                             </small>
                                         </td>
@@ -654,8 +734,8 @@
                                     <span class="badge bg-@act.BadgeColor-subtle text-@act.BadgeColor p-1 rounded-circle flex-shrink-0 mt-1">
                                         <i class="bi @act.Icon fs-6"></i>
                                     </span>
-                                    <div class="min-width-0 flex-grow-1">
-                                        <div class="fw-semibold text-dark text-truncate small" title="@act.MoTa">@act.MoTa</div>
+                                    <div class="min-w-0 flex-grow-1">
+                                        <div class="fw-semibold text-dark line-clamp-2 small" title="@act.MoTa">@act.MoTa</div>
                                         <div class="d-flex justify-content-between text-muted" style="font-size: 0.7rem;">
                                             <span>Bởi: <strong>@act.NguoiThucHien</strong></span>
                                             <span>@act.ThoiGian.ToString("HH:mm dd/MM")</span>
@@ -668,6 +748,7 @@
                 </div>
             </div>
         </div>
+        }
     }
 </div>
 

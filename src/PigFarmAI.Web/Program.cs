@@ -142,6 +142,10 @@ builder.Services.AddScoped<
     ILivestockAuthorizationService,
     LivestockAuthorizationService>();
 
+builder.Services.AddScoped<
+    ILoNuoiExcelImportService,
+    LoNuoiExcelImportService>();
+
 
 // ==========================================
 // 7. OPENAI CHAT SERVICE

@@ -47,9 +47,17 @@ public class AdminController : Controller
             TongSoLo = await _context.LoNuois.CountAsync()
         };
 
+        // Tối ưu N+1: Lấy trước toàn bộ vai trò người dùng trong 1 truy vấn
+        var userRolesLookup = await (from ur in _context.UserRoles
+                                     join r in _context.Roles on ur.RoleId equals r.Id
+                                     select new { ur.UserId, RoleName = r.Name })
+                                     .ToListAsync();
+        var roleByUserId = userRolesLookup.GroupBy(x => x.UserId)
+                                          .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName).FirstOrDefault());
+
         foreach (var u in users)
         {
-            var r = (await _userManager.GetRolesAsync(u)).FirstOrDefault();
+            var r = roleByUserId.GetValueOrDefault(u.Id);
             switch (r)
             {
                 case AppRoles.Admin: model.SoAdmin++; break;
@@ -168,9 +176,17 @@ public class AdminController : Controller
 
         string filter = (roleFilter ?? "ALL").Trim().ToUpperInvariant();
 
+        // Tối ưu N+1: Lấy trước toàn bộ vai trò người dùng trong 1 truy vấn
+        var userRolesLookup = await (from ur in _context.UserRoles
+                                     join r in _context.Roles on ur.RoleId equals r.Id
+                                     select new { ur.UserId, RoleName = r.Name })
+                                     .ToListAsync();
+        var rolesByUserId = userRolesLookup.GroupBy(x => x.UserId)
+                                           .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName ?? "").ToList());
+
         foreach (var u in users)
         {
-            var roles = await _userManager.GetRolesAsync(u);
+            var roles = rolesByUserId.GetValueOrDefault(u.Id, []);
             string primaryRole = roles.FirstOrDefault() ?? "";
 
             bool match = filter switch
@@ -193,7 +209,7 @@ public class AdminController : Controller
                     Email = u.Email ?? string.Empty,
                     HoTen = u.HoTen,
                     DangHoatDong = u.DangHoatDong,
-                    Roles = roles.ToList(),
+                    Roles = roles,
                     SelectedRole = primaryRole
                 });
             }

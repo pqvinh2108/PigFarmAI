@@ -88,17 +88,7 @@ public class TroLyAIController(
                 .Where(s => s.PhieuCanCu != null && s.PhieuCanCu.LoId == batch.LoId)
                 .ToListAsync(ct);
 
-            int moDan = 0, chet = 0, xuat = 0, ton = 0;
-            foreach (var s in entries)
-            {
-                if (s.ChiTietNguon != null)
-                {
-                    int c = s.ChiTietNguon.SoCon ?? 0;
-                    if (s.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan) { moDan += c; ton += c; }
-                    else if (s.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.Chet) { chet += c; ton -= c; }
-                    else if (s.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan) { xuat += c; ton -= c; }
-                }
-            }
+            var (moDan, chet, xuat, ton, kgXuat) = AggregateStockEntries(entries);
 
             var totalCamKg = await context.ChiTietGhiNhans.AsNoTracking()
                 .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam
@@ -136,9 +126,10 @@ public class TroLyAIController(
                 if (delta > 0) adg = Math.Round((delta / soNgayNuoi) * 1000m, 0);
             }
 
-            decimal? trongLuongHienTai = kgCanMau ?? (trongLuongGiongBinhQuan.HasValue ? Math.Round(trongLuongGiongBinhQuan.Value + (soNgayNuoi * 0.7m), 1) : 100m);
             decimal baseWeight = trongLuongGiongBinhQuan ?? 20m;
-            decimal kgTangTrong = (ton * trongLuongHienTai.Value) - (moDan * baseWeight);
+            decimal trongLuongHienTai = kgCanMau
+                ?? Math.Round(Math.Min(115m, baseWeight + (soNgayNuoi * 0.70m)), 1);
+            decimal kgTangTrong = (ton * trongLuongHienTai) + kgXuat - (moDan * baseWeight);
             decimal? fcr = (kgTangTrong > 0 && totalCamKg > 0) ? Math.Round(totalCamKg / kgTangTrong, 2) : null;
             decimal tyLeHaoHut = moDan > 0 ? Math.Round((decimal)chet / moDan * 100m, 1) : 0m;
 
@@ -175,6 +166,7 @@ public class TroLyAIController(
             var loIds = batches.Select(b => b.LoId).ToList();
             var entries = loIds.Count == 0 ? [] : await context.SoPhatSinhs.AsNoTracking()
                 .Include(s => s.ChiTietNguon)
+                .Include(s => s.DaoButToan).ThenInclude(d => d!.ChiTietNguon)
                 .Where(s => s.PhieuCanCu != null && loIds.Contains(s.PhieuCanCu.LoId))
                 .ToListAsync(ct);
 
@@ -199,10 +191,7 @@ public class TroLyAIController(
                 entriesByLo.TryGetValue(b.LoId, out var bEntries);
                 bEntries ??= [];
 
-                int bMo = bEntries.Where(s => s.ChiTietNguon?.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Sum(s => s.ChiTietNguon?.SoCon ?? 0);
-                int bChet = bEntries.Where(s => s.ChiTietNguon?.LoaiGhiNhan == LoaiGhiNhanConstants.Chet).Sum(s => s.ChiTietNguon?.SoCon ?? 0);
-                int bXuat = bEntries.Where(s => s.ChiTietNguon?.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(s => s.ChiTietNguon?.SoCon ?? 0);
-                int bTon = bMo - bChet - bXuat;
+                var (bMo, bChet, bXuat, bTon, _) = AggregateStockEntries(bEntries);
 
                 tongMoDan += bMo;
                 tongChet += bChet;
@@ -230,5 +219,34 @@ public class TroLyAIController(
         }
 
         return null;
+    }
+
+    private static (int MoDan, int Chet, int Xuat, int Ton, decimal KgXuat) AggregateStockEntries(
+        IEnumerable<Models.Entities.SoPhatSinh> entries)
+    {
+        int moDan = 0, chet = 0, xuat = 0, ton = 0;
+        decimal kgXuat = 0m;
+
+        foreach (var s in entries)
+        {
+            if (s.ChiTietNguon != null)
+            {
+                int c = s.ChiTietNguon.SoCon ?? 0;
+                decimal kg = s.ChiTietNguon.SoKg ?? 0m;
+                if (s.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan) { moDan += c; ton += c; }
+                else if (s.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.Chet) { chet += c; ton -= c; }
+                else if (s.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan) { xuat += c; ton -= c; kgXuat += kg; }
+            }
+            else if (s.DaoButToan?.ChiTietNguon != null)
+            {
+                int c = s.DaoButToan.ChiTietNguon.SoCon ?? 0;
+                decimal kg = s.DaoButToan.ChiTietNguon.SoKg ?? 0m;
+                if (s.DaoButToan.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan) { moDan -= c; ton -= c; }
+                else if (s.DaoButToan.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.Chet) { chet -= c; ton += c; }
+                else if (s.DaoButToan.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan) { xuat -= c; ton += c; kgXuat -= kg; }
+            }
+        }
+
+        return (moDan, chet, xuat, ton, kgXuat);
     }
 }

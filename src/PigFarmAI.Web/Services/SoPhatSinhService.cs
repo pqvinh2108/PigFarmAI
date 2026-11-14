@@ -9,6 +9,7 @@ namespace PigFarmAI.Web.Services;
 public interface ISoPhatSinhService
 {
     Task<int> GetCurrentStockAsync(long loId);
+    Task<Dictionary<long, int>> GetCurrentStocksAsync(IEnumerable<long> loIds);
     Task<int> GetStockAtTimeAsync(long loId, DateTime atTime);
     Task<List<SoPhatSinhHistoryItemViewModel>> GetLedgerHistoryAsync(long loId);
     Task<(bool Success, string? ErrorMessage)> PostApprovedPhieuAsync(long phieuId, string userId);
@@ -28,6 +29,59 @@ public class SoPhatSinhService : ISoPhatSinhService
     public async Task<int> GetCurrentStockAsync(long loId)
     {
         return await GetStockAtTimeAsync(loId, DateTime.MaxValue);
+    }
+
+    public async Task<Dictionary<long, int>> GetCurrentStocksAsync(IEnumerable<long> loIds)
+    {
+        var idList = loIds.Distinct().ToList();
+        if (idList.Count == 0) return new Dictionary<long, int>();
+
+        var entries = await _context.SoPhatSinhs
+            .AsNoTracking()
+            .Include(s => s.ChiTietNguon)
+            .Include(s => s.DaoButToan)
+                .ThenInclude(d => d!.ChiTietNguon)
+            .Where(s => s.PhieuCanCu != null && idList.Contains(s.PhieuCanCu.LoId))
+            .ToListAsync();
+
+        var result = idList.ToDictionary(id => id, _ => 0);
+
+        foreach (var s in entries)
+        {
+            var loId = s.PhieuCanCu!.LoId;
+            if (!result.ContainsKey(loId)) continue;
+
+            if (s.ChiTietNguon != null)
+            {
+                int count = s.ChiTietNguon.SoCon ?? 0;
+                switch (s.ChiTietNguon.LoaiGhiNhan)
+                {
+                    case LoaiGhiNhanConstants.MoDan:
+                        result[loId] += count;
+                        break;
+                    case LoaiGhiNhanConstants.Chet:
+                    case LoaiGhiNhanConstants.XuatDan:
+                        result[loId] -= count;
+                        break;
+                }
+            }
+            else if (s.DaoButToan?.ChiTietNguon != null)
+            {
+                int count = s.DaoButToan.ChiTietNguon.SoCon ?? 0;
+                switch (s.DaoButToan.ChiTietNguon.LoaiGhiNhan)
+                {
+                    case LoaiGhiNhanConstants.MoDan:
+                        result[loId] -= count;
+                        break;
+                    case LoaiGhiNhanConstants.Chet:
+                    case LoaiGhiNhanConstants.XuatDan:
+                        result[loId] += count;
+                        break;
+                }
+            }
+        }
+
+        return result;
     }
 
     public async Task<int> GetStockAtTimeAsync(long loId, DateTime atTime)

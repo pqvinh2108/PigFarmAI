@@ -227,8 +227,8 @@ public class NhatKyNgayController : Controller
         var nhatKy = await _context.NhatKyNgays.FindAsync(nhatKyId);
         if (nhatKy == null) return NotFound();
 
-        var canAccess = await _authService.CanAccessLoAsync(User, nhatKy.LoId);
-        if (!canAccess) return Forbid();
+        var canManage = await _authService.CanManageLoAsync(User, nhatKy.LoId);
+        if (!canManage) return Forbid();
 
         if (nhatKy.ChotLuc.HasValue)
         {
@@ -308,8 +308,8 @@ public class NhatKyNgayController : Controller
         var nhatKy = await _context.NhatKyNgays.FindAsync(id);
         if (nhatKy == null) return NotFound();
 
-        var canAccess = await _authService.CanAccessLoAsync(User, nhatKy.LoId);
-        if (!canAccess) return Forbid();
+        var canManage = await _authService.CanManageLoAsync(User, nhatKy.LoId);
+        if (!canManage) return Forbid();
 
         using var dayTransaction = await _context.Database.BeginTransactionAsync();
         await _context.Database.ExecuteSqlRawAsync("SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", nhatKy.LoId);
@@ -358,8 +358,8 @@ public class NhatKyNgayController : Controller
         var nhatKy = await _context.NhatKyNgays.FindAsync(id);
         if (nhatKy == null) return NotFound();
 
-        var canAccess = await _authService.CanAccessLoAsync(User, nhatKy.LoId);
-        if (!canAccess) return Forbid();
+        var canManage = await _authService.CanManageLoAsync(User, nhatKy.LoId);
+        if (!canManage) return Forbid();
 
         nhatKy.NguoiChotId = null;
         nhatKy.ChotLuc = null;

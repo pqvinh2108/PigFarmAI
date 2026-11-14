@@ -42,7 +42,6 @@
                         <th>MÃ CHUỒNG</th>
                         <th>TÊN CHUỒNG</th>
                         <th class="text-center">SỨC CHỨA</th>
-                        <th class="text-center">TỒN HIỆN TẠI & LẤP ĐẦY</th>
                         <th class="text-center">LÔ ĐANG NUÔI</th>
                         <th class="text-center">TRẠNG THÁI</th>
                         <th class="text-end">THAO TÁC</th>
@@ -52,7 +51,7 @@
                     @if (!Model.Any())
                     {
                         <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
+                            <td colspan="6" class="text-center py-5 text-muted">
                                 <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
                                 Chưa có chuồng trại nào trong hệ thống.
                             </td>
@@ -69,18 +68,6 @@
                             </td>
                             <td class="text-center">
                                 <span class="fw-bold">@item.SucChua</span> <span class="text-muted small">con</span>
-                            </td>
-                            <td class="text-center">
-                                <div class="d-flex flex-column align-items-center">
-                                    <div class="d-flex align-items-center gap-1 mb-1">
-                                        <strong class="@(item.SoHeoHienTai > 0 ? "text-success" : "text-muted")">@item.SoHeoHienTai</strong>
-                                        <span class="text-muted small">/ @item.SucChua con</span>
-                                        <span class="badge bg-light text-success border ms-1">@item.TyLeLapDay.ToString("0.0")%</span>
-                                    </div>
-                                    <div class="stock-track w-100" style="max-width: 140px; height: 6px; border-radius: 99px;">
-                                        <span style="width: @(item.TyLeLapDay.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%; border-radius: 99px;"></span>
-                                    </div>
-                                </div>
                             </td>
                             <td class="text-center">
                                 @if (item.SoLoDangNuoi > 0)

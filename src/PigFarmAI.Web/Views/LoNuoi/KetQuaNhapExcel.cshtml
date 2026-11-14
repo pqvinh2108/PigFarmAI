@@ -1,0 +1,139 @@
+@model PigFarmAI.Web.Services.LoNuoiImportResult
+@using PigFarmAI.Web.Services.Excel
+
+@{
+    ViewData["Title"] = "Kết Quả Nhập Excel Lô Nuôi";
+}
+
+<div class="page-container py-3">
+    <!-- Success Banner -->
+    <div class="card border-0 shadow-sm p-4 mb-4 rounded-4 text-center bg-white">
+        <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center mx-auto mb-3" style="width: 72px; height: 72px;">
+            <i class="bi bi-check-circle-fill fs-1"></i>
+        </div>
+        <h3 class="fw-bold text-dark mb-1">Nhập Dữ Liệu Từ Excel Thành Công!</h3>
+        <p class="text-muted small mb-3">
+            Tệp nguồn: <strong>@Model.FileName</strong> · Thực hiện lúc: @Model.ThucHienLuc.ToString("dd/MM/yyyy HH:mm:ss")
+        </p>
+
+        <!-- KPI Summary Cards -->
+        <div class="row g-3 justify-content-center max-w-700 mx-auto mb-4">
+            <div class="col-sm-4">
+                <div class="border rounded-3 p-3 bg-light">
+                    <div class="text-muted small fw-semibold">LÔ ĐÃ TẠO MỚI</div>
+                    <div class="fs-2 fw-bold text-success font-monospace">@Model.SoDaTao</div>
+                    <small class="text-muted">+@Model.TongHeoDaNhap.ToString("N0") con giống</small>
+                </div>
+            </div>
+            <div class="col-sm-4">
+                <div class="border rounded-3 p-3 bg-light">
+                    <div class="text-muted small fw-semibold">LÔ ĐÃ CÓ (BỎ QUA)</div>
+                    <div class="fs-2 fw-bold text-warning font-monospace">@Model.SoBoQua</div>
+                    <small class="text-muted">Chống tạo trùng lần 2</small>
+                </div>
+            </div>
+            <div class="col-sm-4">
+                <div class="border rounded-3 p-3 bg-light">
+                    <div class="text-muted small fw-semibold">DÒNG BỊ LỖI</div>
+                    <div class="fs-2 fw-bold text-danger font-monospace">@Model.SoLoi</div>
+                    <small class="text-muted">Đã bỏ qua dòng lỗi</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Links -->
+        <div class="d-flex flex-wrap justify-content-center gap-3">
+            <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-farm-primary px-4 py-2 shadow-sm fw-semibold">
+                <i class="bi bi-collection-fill me-1"></i> Xem Danh Sách Lô Heo
+            </a>
+            <a asp-controller="Home" asp-action="Index" class="btn btn-outline-success px-4 py-2 shadow-xs fw-semibold">
+                <i class="bi bi-grid-1x2-fill me-1"></i> Xem Dashboard Tổng Quan
+            </a>
+            <a asp-controller="PhanCong" asp-action="Index" class="btn btn-light border px-4 py-2 shadow-xs fw-semibold">
+                <i class="bi bi-people-fill me-1"></i> Phân Công Nhân Sự Cho Lô Mới
+            </a>
+            <a asp-action="NhapExcel" class="btn btn-light border px-3 py-2 text-muted">
+                <i class="bi bi-file-earmark-plus me-1"></i> Nhập thêm tệp khác
+            </a>
+        </div>
+    </div>
+
+    <!-- Chi tiết từng lô đã xử lý -->
+    @if (Model.Items.Count > 0)
+    {
+        <div class="card card-modern p-4 rounded-4 shadow-sm border-0">
+            <h5 class="fw-bold mb-3 text-dark">Chi tiết kết quả theo dòng Excel</h5>
+            <div class="table-responsive-modern">
+                <table class="table-farm">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width: 60px;">Dòng</th>
+                            <th>Mã Lô</th>
+                            <th>Mã Chuồng</th>
+                            <th class="text-end">Số Heo</th>
+                            <th>Mã Phiếu Mở Đàn</th>
+                            <th>Trạng Thái</th>
+                            <th>Kết Quả Xử Lý</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.Items)
+                        {
+                            <tr>
+                                <td class="text-center font-monospace fw-bold text-muted">@item.RowNumber</td>
+                                <td class="font-monospace fw-bold text-dark">
+                                    @if (item.LoId.HasValue)
+                                    {
+                                        <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@item.LoId" class="text-decoration-none text-success">
+                                            @item.MaLo <i class="bi bi-box-arrow-up-right small"></i>
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        @item.MaLo
+                                    }
+                                </td>
+                                <td class="fw-semibold text-primary">@item.MaChuong</td>
+                                <td class="text-end font-monospace">@item.SoLuongHeo.ToString("N0") con</td>
+                                <td class="font-monospace">
+                                    @if (item.PhieuId.HasValue)
+                                    {
+                                        <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@item.PhieuId" class="badge bg-light text-dark border text-decoration-none">
+                                            @item.MaPhieu
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (item.Status == LoNuoiImportStatus.HopLe)
+                                    {
+                                        <span class="badge bg-success text-white px-2 py-1 rounded-pill small">
+                                            <i class="bi bi-check-circle-fill"></i> Đã tạo mới
+                                        </span>
+                                    }
+                                    else if (item.Status == LoNuoiImportStatus.DaTonTai)
+                                    {
+                                        <span class="badge bg-warning text-dark px-2 py-1 rounded-pill small">
+                                            <i class="bi bi-skip-forward-circle-fill"></i> Đã có (Bỏ qua)
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger text-white px-2 py-1 rounded-pill small">
+                                            <i class="bi bi-x-circle-fill"></i> Lỗi
+                                        </span>
+                                    }
+                                </td>
+                                <td class="small text-muted">@item.ThongDiep</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+

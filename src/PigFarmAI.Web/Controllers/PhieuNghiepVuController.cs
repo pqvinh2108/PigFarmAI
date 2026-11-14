@@ -338,8 +338,8 @@ public class PhieuNghiepVuController : Controller
             // Kiểm quyền trên lô
             if (!isChuTrai)
             {
-                var canAccess = await _authService.CanAccessLoAsync(User, lo.LoId);
-                if (!canAccess) return Forbid();
+                var canManage = await _authService.CanManageLoAsync(User, lo.LoId);
+                if (!canManage) return Forbid();
             }
 
             // Quy tắc: Một lô chỉ mở đàn một lần
@@ -557,8 +557,8 @@ public class PhieuNghiepVuController : Controller
         }
         else
         {
-            var canAccess = await _authService.CanAccessLoAsync(User, lo.LoId);
-            if (!canAccess) return Forbid();
+            var canManage = await _authService.CanManageLoAsync(User, lo.LoId);
+            if (!canManage) return Forbid();
 
             if (!lo.DangHoatDong || !await _context.PhieuNghiepVus.AnyAsync(p => p.LoId == lo.LoId && p.LoaiPhieu == LoaiPhieuConstants.MoLo && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc))
                 ModelState.AddModelError("LoId", "Chỉ được ghi chăm sóc cho lô đang hoạt động và đã mở đàn chính thức.");
@@ -813,8 +813,8 @@ public class PhieuNghiepVuController : Controller
         }
         else
         {
-            var canAccess = await _authService.CanAccessLoAsync(User, lo.LoId);
-            if (!canAccess) return Forbid();
+            var canManage = await _authService.CanManageLoAsync(User, lo.LoId);
+            if (!canManage) return Forbid();
 
             var isOpened = await _context.PhieuNghiepVus.AnyAsync(p =>
                 p.LoId == lo.LoId && p.LoaiPhieu == LoaiPhieuConstants.MoLo && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc);
@@ -952,7 +952,7 @@ public class PhieuNghiepVuController : Controller
             .FirstOrDefaultAsync(p => p.PhieuId == id);
 
         if (phieu == null) return NotFound();
-        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
 
         // Idempotency: Nếu phiếu đã chính thức rồi thì trả về thành công không ghi trùng
         if (phieu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
@@ -1071,17 +1071,37 @@ public class PhieuNghiepVuController : Controller
         var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
         var isNhanVien = await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
 
-        if (!isChuTrai && !isQuanLy && !isNhanVien) return Forbid();
+        // Nhân viên không được quyền trả lại phiếu (chỉ Quản lý hoặc Chủ trại)
+        if (!isChuTrai && !isQuanLy)
+        {
+            return Forbid();
+        }
 
         var phieu = await _context.PhieuNghiepVus.FindAsync(id);
         if (phieu == null) return NotFound();
-        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
 
-        if ((phieu.LoaiPhieu == LoaiPhieuConstants.MoLo || phieu.LoaiPhieu == LoaiPhieuConstants.XuatBan) && !isChuTrai) return Forbid();
-
-        if (phieu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+        // Kiểm tra thẩm quyền trả lại theo loại phiếu (đồng bộ với Approve)
+        if (phieu.LoaiPhieu == LoaiPhieuConstants.MoLo || phieu.LoaiPhieu == LoaiPhieuConstants.XuatBan)
         {
-            TempData["ErrorMessage"] = "Phiếu đã Chính thức, tuyệt đối không được trả lại hoặc sửa trực tiếp.";
+            if (!isChuTrai)
+            {
+                TempData["ErrorMessage"] = "Chỉ Chủ trang trại mới có quyền trả lại phiếu Mở đàn / Xuất bán.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+        }
+        else if (phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc || phieu.LoaiPhieu == LoaiPhieuConstants.CanMau)
+        {
+            if (!isChuTrai && !isQuanLy)
+            {
+                TempData["ErrorMessage"] = "Chỉ Quản lý hoặc Chủ trang trại mới có quyền trả lại phiếu Chăm sóc / Cân mẫu.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+        }
+
+        if (phieu.TrangThai != TrangThaiPhieuConstants.ChoXacNhan)
+        {
+            TempData["ErrorMessage"] = "Chỉ có thể trả lại phiếu đang ở trạng thái 'Chờ xác nhận'.";
             return RedirectToAction(nameof(Details), new { id });
         }
 
@@ -1122,7 +1142,7 @@ public class PhieuNghiepVuController : Controller
 
         var phieu = await _context.PhieuNghiepVus.FindAsync(id);
         if (phieu == null) return NotFound();
-        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
 
         // Chỉ hủy phiếu chưa chính thức
         if (phieu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
@@ -1175,7 +1195,7 @@ public class PhieuNghiepVuController : Controller
 
         var phieu = await _context.PhieuNghiepVus.FindAsync(id);
         if (phieu == null) return NotFound();
-        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
 
         if (phieu.TrangThai != TrangThaiPhieuConstants.Nhap && phieu.TrangThai != TrangThaiPhieuConstants.TraLai)
         {
@@ -1259,7 +1279,7 @@ public class PhieuNghiepVuController : Controller
         }
         else
         {
-            if (!await _authService.CanAccessLoAsync(User, lo.LoId)) return Forbid();
+            if (!await _authService.CanManageLoAsync(User, lo.LoId)) return Forbid();
 
             var isOpened = await _context.PhieuNghiepVus.AnyAsync(p =>
                 p.LoId == lo.LoId && p.LoaiPhieu == LoaiPhieuConstants.MoLo && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc);
@@ -1379,7 +1399,7 @@ public class PhieuNghiepVuController : Controller
             .FirstOrDefaultAsync(p => p.PhieuId == id);
 
         if (phieu == null) return NotFound();
-        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
         if (phieu.NguoiLapId != user.Id) return Forbid();
 
         if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
@@ -1516,7 +1536,7 @@ public class PhieuNghiepVuController : Controller
             .FirstOrDefaultAsync(p => p.PhieuId == model.PhieuId.Value);
 
         if (phieu == null || phieu.LoaiPhieu != LoaiPhieuConstants.MoLo) return NotFound();
-        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
         if (phieu.NguoiLapId != user.Id) return Forbid();
         if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
         {
@@ -1612,7 +1632,7 @@ public class PhieuNghiepVuController : Controller
             .FirstOrDefaultAsync(p => p.PhieuId == model.PhieuId.Value);
 
         if (phieu == null || phieu.LoaiPhieu != LoaiPhieuConstants.ChamSoc) return NotFound();
-        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
         if (phieu.NguoiLapId != user.Id) return Forbid();
         if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
         {
@@ -1714,7 +1734,7 @@ public class PhieuNghiepVuController : Controller
             .FirstOrDefaultAsync(p => p.PhieuId == model.PhieuId.Value);
 
         if (phieu == null || phieu.LoaiPhieu != LoaiPhieuConstants.XuatBan) return NotFound();
-        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
         if (phieu.NguoiLapId != user.Id) return Forbid();
         if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
         {
@@ -1816,7 +1836,7 @@ public class PhieuNghiepVuController : Controller
             .FirstOrDefaultAsync(p => p.PhieuId == model.PhieuId.Value);
 
         if (phieu == null || phieu.LoaiPhieu != LoaiPhieuConstants.CanMau) return NotFound();
-        if (!await _authService.CanAccessLoAsync(User, phieu.LoId)) return Forbid();
+        if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
         if (phieu.NguoiLapId != user.Id) return Forbid();
         if (phieu.TrangThai != TrangThaiPhieuConstants.TraLai && phieu.TrangThai != TrangThaiPhieuConstants.Nhap)
         {

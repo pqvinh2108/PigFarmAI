@@ -17,9 +17,14 @@
         </div>
         @if (isChuTrai)
         {
-            <a asp-action="Create" class="btn btn-farm-primary shadow-sm">
-                <i class="bi bi-plus-lg"></i> Khởi Tạo Hồ Sơ Lô Mới
-            </a>
+            <div class="d-flex align-items-center gap-2">
+                <a asp-action="NhapExcel" class="btn btn-outline-success bg-white shadow-sm fw-semibold">
+                    <i class="bi bi-file-earmark-excel-fill text-success"></i> Nhập Lô Từ Excel
+                </a>
+                <a asp-action="Create" class="btn btn-farm-primary shadow-sm">
+                    <i class="bi bi-plus-lg"></i> Khởi Tạo Hồ Sơ Lô Mới
+                </a>
+            </div>
         }
     </div>
 

@@ -66,6 +66,7 @@ $RECYCLE.BIN/
 
 ## Agent Skills & Local Tooling Scripts
 .agents/
+.claude/
 run.ps1
 watch.ps1
 scripts/
