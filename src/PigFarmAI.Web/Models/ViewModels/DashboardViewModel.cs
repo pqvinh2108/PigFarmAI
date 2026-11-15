@@ -103,4 +103,5 @@ public class PendingShiftTicketViewModel
     public string NguoiLap { get; set; } = string.Empty;
     public DateTime NgayNghiepVu { get; set; }
     public string? GhiChu { get; set; }
+    public string TrangThai { get; set; } = string.Empty;
 }

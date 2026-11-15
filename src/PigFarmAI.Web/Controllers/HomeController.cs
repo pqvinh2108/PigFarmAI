@@ -90,6 +90,27 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 model.PhieuChoDuyet = managerPending.Count;
                 model.PendingShiftTickets = managerPending.Take(8).ToList();
             }
+            else if (isNhanVien)
+            {
+                model.PhieuChoDuyet = await pendingTicketsQuery.CountAsync(p => p.NguoiLapId == userId);
+                model.PendingShiftTickets = await context.PhieuNghiepVus.AsNoTracking()
+                    .Where(p => permitted.Contains(p.LoId) && p.NguoiLapId == userId)
+                    .OrderByDescending(p => p.TaoLuc)
+                    .ThenByDescending(p => p.PhieuId)
+                    .Take(8)
+                    .Select(p => new PendingShiftTicketViewModel
+                    {
+                        PhieuId = p.PhieuId,
+                        MaPhieu = p.MaPhieu,
+                        LoaiPhieu = p.LoaiPhieu,
+                        MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
+                        NguoiLap = p.NguoiLap != null ? (p.NguoiLap.HoTen ?? p.NguoiLap.UserName ?? "Nhân viên") : "Nhân viên",
+                        NgayNghiepVu = p.TaoLuc,
+                        GhiChu = p.GhiChu,
+                        TrangThai = p.TrangThai
+                    })
+                    .ToListAsync();
+            }
 
             model.PhieuTraLaiCanSua = await context.PhieuNghiepVus.CountAsync(p =>
                 permitted.Contains(p.LoId) &&
@@ -341,16 +362,19 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 if (initial > 0 && coLichCanMauSapToi && (canMauGanNhat == null || (today - canMauGanNhat.PhatSinhLuc.Date).Days > 10))
                 {
                     model.SoLoDenLichCanMau++;
-                    model.Alerts.Add(new DashboardAlertViewModel
+                    if (isChuTrai || isQuanLy)
                     {
-                        Level = "info",
-                        Title = $"Lô {batch.MaLo} ({soNgayNuoi} ngày tuổi) đến kỳ cân mẫu định kỳ",
-                        Description = "Cân mẫu ngẫu nhiên đại diện đàn để cập nhật chỉ số tăng trọng và FCR.",
-                        Controller = "PhieuNghiepVu",
-                        Action = "CreateCanMau",
-                        BatchCode = batch.MaLo,
-                        ActionText = "+ Cân mẫu"
-                    });
+                        model.Alerts.Add(new DashboardAlertViewModel
+                        {
+                            Level = "info",
+                            Title = $"Lô {batch.MaLo} ({soNgayNuoi} ngày tuổi) đến kỳ cân mẫu định kỳ",
+                            Description = "Cân mẫu ngẫu nhiên đại diện đàn để cập nhật chỉ số tăng trọng và FCR.",
+                            Controller = "PhieuNghiepVu",
+                            Action = "CreateCanMau",
+                            BatchCode = batch.MaLo,
+                            ActionText = "+ Cân mẫu"
+                        });
+                    }
                 }
 
                 // 4. Cảnh báo sắp đến ngày xuất bán hoặc quá hạn
@@ -360,18 +384,21 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     if (daysRemaining <= 7 && daysRemaining >= 0)
                     {
                         model.SoLoSapXuatBan++;
-                        model.Alerts.Add(new DashboardAlertViewModel
+                        if (isChuTrai)
                         {
-                            Level = "warning",
-                            Title = $"Lô {batch.MaLo} sắp đến hạn xuất chuồng (còn {daysRemaining} ngày - {duKienXuat.Value:dd/MM})",
-                            Description = $"Hiện còn {stock} con tại chuồng {batch.Chuong?.MaChuong}. Chuẩn bị liên hệ thương lái và lập đơn xuất.",
-                            Controller = "PhieuNghiepVu",
-                            Action = "CreateXuatBan",
-                            BatchCode = batch.MaLo,
-                            ActionText = "Lập xuất bán"
-                        });
+                            model.Alerts.Add(new DashboardAlertViewModel
+                            {
+                                Level = "warning",
+                                Title = $"Lô {batch.MaLo} sắp đến hạn xuất chuồng (còn {daysRemaining} ngày - {duKienXuat.Value:dd/MM})",
+                                Description = $"Hiện còn {stock} con tại chuồng {batch.Chuong?.MaChuong}. Chuẩn bị liên hệ thương lái và lập đơn xuất.",
+                                Controller = "PhieuNghiepVu",
+                                Action = "CreateXuatBan",
+                                BatchCode = batch.MaLo,
+                                ActionText = "Lập xuất bán"
+                            });
+                        }
                     }
-                    else if (daysRemaining < 0)
+                    else if (daysRemaining < 0 && isChuTrai)
                     {
                         model.Alerts.Add(new DashboardAlertViewModel
                         {
@@ -388,7 +415,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             }
 
             // Cảnh báo chưa chốt nhật ký ngày hôm qua
-            if (unclosedYesterdayLoIds.Count > 0)
+            if (unclosedYesterdayLoIds.Count > 0 && (isChuTrai || isQuanLy))
             {
                 model.Alerts.Add(new DashboardAlertViewModel
                 {

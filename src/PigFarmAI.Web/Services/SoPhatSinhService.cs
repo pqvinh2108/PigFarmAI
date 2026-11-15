@@ -33,49 +33,55 @@ public class SoPhatSinhService : ISoPhatSinhService
 
     public async Task<Dictionary<long, int>> GetCurrentStocksAsync(IEnumerable<long> loIds)
     {
+        if (loIds == null) return new Dictionary<long, int>();
+
         var idList = loIds.Distinct().ToList();
         if (idList.Count == 0) return new Dictionary<long, int>();
 
         var entries = await _context.SoPhatSinhs
             .AsNoTracking()
-            .Include(s => s.ChiTietNguon)
-            .Include(s => s.DaoButToan)
-                .ThenInclude(d => d!.ChiTietNguon)
             .Where(s => s.PhieuCanCu != null && idList.Contains(s.PhieuCanCu.LoId))
+            .Select(s => new
+            {
+                LoId = s.PhieuCanCu!.LoId,
+                HasNguon = s.ChiTietNguon != null,
+                NguonLoai = s.ChiTietNguon != null ? s.ChiTietNguon.LoaiGhiNhan : null,
+                NguonSoCon = s.ChiTietNguon != null ? (s.ChiTietNguon.SoCon ?? 0) : 0,
+                HasDao = s.DaoButToan != null && s.DaoButToan.ChiTietNguon != null,
+                DaoLoai = s.DaoButToan != null && s.DaoButToan.ChiTietNguon != null ? s.DaoButToan.ChiTietNguon.LoaiGhiNhan : null,
+                DaoSoCon = s.DaoButToan != null && s.DaoButToan.ChiTietNguon != null ? (s.DaoButToan.ChiTietNguon.SoCon ?? 0) : 0
+            })
             .ToListAsync();
 
         var result = idList.ToDictionary(id => id, _ => 0);
 
         foreach (var s in entries)
         {
-            var loId = s.PhieuCanCu!.LoId;
-            if (!result.ContainsKey(loId)) continue;
+            if (!result.ContainsKey(s.LoId)) continue;
 
-            if (s.ChiTietNguon != null)
+            if (s.HasNguon)
             {
-                int count = s.ChiTietNguon.SoCon ?? 0;
-                switch (s.ChiTietNguon.LoaiGhiNhan)
+                switch (s.NguonLoai)
                 {
                     case LoaiGhiNhanConstants.MoDan:
-                        result[loId] += count;
+                        result[s.LoId] += s.NguonSoCon;
                         break;
                     case LoaiGhiNhanConstants.Chet:
                     case LoaiGhiNhanConstants.XuatDan:
-                        result[loId] -= count;
+                        result[s.LoId] -= s.NguonSoCon;
                         break;
                 }
             }
-            else if (s.DaoButToan?.ChiTietNguon != null)
+            else if (s.HasDao)
             {
-                int count = s.DaoButToan.ChiTietNguon.SoCon ?? 0;
-                switch (s.DaoButToan.ChiTietNguon.LoaiGhiNhan)
+                switch (s.DaoLoai)
                 {
                     case LoaiGhiNhanConstants.MoDan:
-                        result[loId] -= count;
+                        result[s.LoId] -= s.DaoSoCon;
                         break;
                     case LoaiGhiNhanConstants.Chet:
                     case LoaiGhiNhanConstants.XuatDan:
-                        result[loId] += count;
+                        result[s.LoId] += s.DaoSoCon;
                         break;
                 }
             }
