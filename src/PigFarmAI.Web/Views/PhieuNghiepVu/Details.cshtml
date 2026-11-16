@@ -90,7 +90,16 @@
                 <div class="card-body-modern">
                     <dl class="row mb-0 small">
                         <dt class="col-sm-4 text-muted">Loại phiếu:</dt>
-                        <dd class="col-sm-8 fw-semibold text-dark">@Model.LoaiPhieu</dd>
+                        <dd class="col-sm-8 fw-semibold text-dark">
+                            @(Model.LoaiPhieu switch
+                            {
+                                "MO_LO" => "Mở đàn (Nhập lứa mới)",
+                                "CHAM_SOC" => "Chăm sóc hàng ngày",
+                                "CAN_MAU" => "Cân mẫu định kỳ",
+                                "XUAT_BAN" => "Xuất bán heo",
+                                _ => Model.LoaiPhieu
+                            })
+                        </dd>
 
                         <dt class="col-sm-4 text-muted">Người lập:</dt>
                         <dd class="col-sm-8">@Model.NguoiLap</dd>
@@ -152,7 +161,17 @@
                 <div class="card-body-modern">
                     <dl class="row mb-0 small">
                         <dt class="col-sm-4 text-muted">Trạng thái:</dt>
-                        <dd class="col-sm-8 fw-bold">@Model.TrangThai</dd>
+                        <dd class="col-sm-8 fw-bold">
+                            @(Model.TrangThai switch
+                            {
+                                "CHINH_THUC" => "Chính thức",
+                                "CHO_XAC_NHAN" => "Chờ xác nhận",
+                                "TRA_LAI" => "Trả lại (Cần sửa)",
+                                "NHAP" => "Nháp",
+                                "HUY" => "Đã hủy",
+                                _ => Model.TrangThai
+                            })
+                        </dd>
 
                         <dt class="col-sm-4 text-muted">Người xác nhận:</dt>
                         <dd class="col-sm-8">@(string.IsNullOrEmpty(Model.NguoiXacNhan) ? "Chưa xác nhận" : Model.NguoiXacNhan)</dd>

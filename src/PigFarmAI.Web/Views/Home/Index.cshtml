@@ -250,9 +250,18 @@
                                             <div class="text-muted small mt-1" style="font-size: 0.8rem;">@alert.Description</div>
                                         </div>
                                     </div>
-                                    <a asp-controller="@alert.Controller" asp-action="@alert.Action" class="btn btn-sm btn-white bg-white border text-dark fw-semibold text-nowrap shadow-xs py-1 px-2" style="font-size: 0.78rem;">
-                                        @alert.ActionText <i class="bi bi-arrow-right ms-1"></i>
-                                    </a>
+                                    @if (alert.LoId.HasValue)
+                                    {
+                                        <a asp-controller="@alert.Controller" asp-action="@alert.Action" asp-route-id="@alert.LoId" asp-route-loId="@alert.LoId" class="btn btn-sm btn-white bg-white border text-dark fw-semibold text-nowrap shadow-xs py-1 px-2" style="font-size: 0.78rem;">
+                                            @alert.ActionText <i class="bi bi-arrow-right ms-1"></i>
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a asp-controller="@alert.Controller" asp-action="@alert.Action" class="btn btn-sm btn-white bg-white border text-dark fw-semibold text-nowrap shadow-xs py-1 px-2" style="font-size: 0.78rem;">
+                                            @alert.ActionText <i class="bi bi-arrow-right ms-1"></i>
+                                        </a>
+                                    }
                                 </div>
                             </div>
                         </div>

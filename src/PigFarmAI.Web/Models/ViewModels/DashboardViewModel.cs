@@ -54,6 +54,7 @@ public class DashboardAlertViewModel
     public string Action { get; set; } = "Index";
     public string ActionText { get; set; } = "Kiểm tra";
     public string? BatchCode { get; set; }
+    public long? LoId { get; set; }
     public string? Badge { get; set; }
 }
 

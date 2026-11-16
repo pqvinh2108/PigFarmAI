@@ -13,6 +13,8 @@
     int tongLoTheoDoi = ViewBag.TongLoTheoDoi is int tld ? tld : 0;
     int soLoHoanThanh = ViewBag.SoLoHoanThanhChecklist is int slh ? slh : 0;
     int soPhieuChoDuyet = ViewBag.SoPhieuChoDuyet is int spd ? spd : 0;
+    var unclosedYesterdayList = ViewBag.UnclosedYesterdayNhatKys as List<PigFarmAI.Web.Models.Entities.NhatKyNgay> ?? new List<PigFarmAI.Web.Models.Entities.NhatKyNgay>();
+    bool isHistoryTab = (ViewBag.ActiveTab as string) == "history";
 }
 
 <div class="page-container">
@@ -40,22 +42,6 @@
             </a>
         </div>
     </div>
-
-    <!-- Alert Messages (TempData) -->
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="bi bi-check-circle-fill me-2"></i>@TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-    @if (TempData["ErrorMessage"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["ErrorMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
 
     <!-- KPI Summary Row -->
     <div class="metric-grid mb-4">
@@ -94,15 +80,36 @@
         </article>
     </div>
 
+    @if (unclosedYesterdayList.Any())
+    {
+        <div class="alert alert-warning border-warning shadow-xs rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-triangle-fill fs-5 text-warning-emphasis"></i>
+                <div>
+                    <strong class="text-dark">Nhắc việc: Còn @unclosedYesterdayList.Count lô chưa chốt nhật ký ca ngày hôm qua (@DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy"))</strong>
+                    <div class="small text-muted">Chọn lô bên dưới để mở Sổ theo dõi lịch sử (Tab 2), tích đủ 3 cờ kiểm tra và bấm <strong>Chốt Ngày</strong>.</div>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                @foreach (var unclosed in unclosedYesterdayList)
+                {
+                    <a asp-action="Index" asp-route-loId="@unclosed.LoId" asp-route-tab="history" class="btn btn-sm btn-warning text-dark fw-semibold shadow-xs">
+                        <i class="bi bi-calendar2-check me-1"></i>Chốt bù lô @(unclosed.LoNuoi?.MaLo ?? $"#{unclosed.LoId}") &rarr;
+                    </a>
+                }
+            </div>
+        </div>
+    }
+
     <!-- Navigation Tabs -->
     <ul class="nav nav-pills mb-4 gap-2" id="nhatKyTabs" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link active px-4 py-2 fw-semibold" id="tab-checklist-btn" data-bs-toggle="pill" data-bs-target="#tab-checklist" type="button" role="tab">
+            <button class="nav-link @(!isHistoryTab ? "active" : "") px-4 py-2 fw-semibold" id="tab-checklist-btn" data-bs-toggle="pill" data-bs-target="#tab-checklist" type="button" role="tab">
                 <i class="bi bi-card-checklist me-2"></i>1. Công Việc Hôm Nay (Checklist & Giám Sát)
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link px-4 py-2 fw-semibold" id="tab-history-btn" data-bs-toggle="pill" data-bs-target="#tab-history" type="button" role="tab">
+            <button class="nav-link @(isHistoryTab ? "active" : "") px-4 py-2 fw-semibold" id="tab-history-btn" data-bs-toggle="pill" data-bs-target="#tab-history" type="button" role="tab">
                 <i class="bi bi-clock-history me-2"></i>2. Sổ Theo Dõi Lịch Sử (Theo Từng Lô)
             </button>
         </li>
@@ -111,7 +118,7 @@
     <!-- Tab Contents -->
     <div class="tab-content" id="nhatKyTabContent">
         <!-- ================= TAB 1: CHECKLIST HÔM NAY ================= -->
-        <div class="tab-pane fade show active" id="tab-checklist" role="tabpanel">
+        <div class="tab-pane fade @(!isHistoryTab ? "show active" : "")" id="tab-checklist" role="tabpanel">
             <div class="card-modern">
                 <div class="card-header-modern">
                     <div class="d-flex align-items-center justify-content-between w-100 flex-wrap gap-2">
@@ -172,7 +179,7 @@
                                         @if (ck.DaCapCam)
                                         {
                                             <span class="badge-status active d-block mb-1">
-                                                <i class="bi bi-check-circle-fill"></i> @ck.TrangThaiCam
+                                                <i class="bi bi-check-circle-fill"></i> @(ck.TrangThaiCam switch { "DA_CAP" => "Đã cấp cám", "CHO_DUYET" => "Chờ duyệt cám", _ => "Đã kiểm tra cám" })
                                             </span>
                                             <small class="text-muted fw-bold">@(ck.SoKgCamDaCap.HasValue ? ck.SoKgCamDaCap.Value.ToString("N1") : "0") kg cám</small>
                                         }
@@ -192,13 +199,13 @@
                                             @if (ck.SoConChetTrongNgay > 0)
                                             {
                                                 <span class="badge-status rejected d-block mb-1">
-                                                    <i class="bi bi-exclamation-octagon"></i> @ck.TrangThaiChet
+                                                    <i class="bi bi-exclamation-octagon"></i> Có chết (@ck.SoConChetTrongNgay con)
                                                 </span>
                                             }
                                             else
                                             {
                                                 <span class="badge-status active d-block mb-1">
-                                                    <i class="bi bi-check-circle-fill"></i> @ck.TrangThaiChet
+                                                    <i class="bi bi-check-circle-fill"></i> Đã kiểm tra (0 chết)
                                                 </span>
                                             }
                                         }
@@ -224,7 +231,7 @@
                                         @if (ck.DaQuanSat)
                                         {
                                             <span class="badge-status active d-block mb-1">
-                                                <i class="bi bi-check-circle-fill"></i> @ck.TrangThaiQuanSat
+                                                <i class="bi bi-check-circle-fill"></i> @(ck.TrangThaiQuanSat switch { "CO_GHI_NHAN" => "Có ghi nhận", "BINH_THUONG" => "Bình thường", _ => "Đã quan sát" })
                                             </span>
                                             <small class="text-muted d-block text-truncate" style="max-width: 140px;">
                                                 @ck.BieuHienQuanSat
@@ -342,10 +349,11 @@
         </div>
 
         <!-- ================= TAB 2: SỔ THEO DÕI LỊCH SỬ ================= -->
-        <div class="tab-pane fade" id="tab-history" role="tabpanel">
+        <div class="tab-pane fade @(isHistoryTab ? "show active" : "")" id="tab-history" role="tabpanel">
             <!-- Filter Toolbar -->
             <div class="filter-toolbar mb-3">
                 <form method="get" class="d-flex flex-wrap align-items-center gap-3 w-100">
+                    <input type="hidden" name="tab" value="history" />
                     <div class="d-flex align-items-center gap-2">
                         <label class="small fw-semibold text-secondary mb-0">
                             <i class="bi bi-filter me-1"></i>Chọn lô xem sổ:
@@ -406,6 +414,10 @@
                                 <tr>
                                     <td>
                                         <span class="fw-bold text-dark">@item.Ngay.ToString("dd/MM/yyyy")</span>
+                                        @if (!item.DaChot && item.Ngay.Date < DateTime.Today)
+                                        {
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">Chưa chốt ca cũ</span>
+                                        }
                                     </td>
 
                                     <!-- 1. Cờ Cám -->

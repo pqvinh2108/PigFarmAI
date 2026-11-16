@@ -336,6 +336,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                             Description = $"Đã chết {chet}/{initial} con. Cần rà soát triệu chứng lâm sàng và quy trình an toàn sinh học.",
                             Controller = "LoNuoi",
                             Action = "Details",
+                            LoId = batch.LoId,
                             BatchCode = batch.MaLo,
                             Badge = $"{tyLeHaoHut}% chết",
                             ActionText = "Xem hồ sơ lô"
@@ -353,6 +354,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                         Description = "Nhân viên chăm sóc cần lập phiếu chăm sóc cấp cám để Quản lý duyệt.",
                         Controller = "PhieuNghiepVu",
                         Action = "CreateChamSoc",
+                        LoId = batch.LoId,
                         BatchCode = batch.MaLo,
                         ActionText = "+ Lập phiếu cám"
                     });
@@ -371,6 +373,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                             Description = "Cân mẫu ngẫu nhiên đại diện đàn để cập nhật chỉ số tăng trọng và FCR.",
                             Controller = "PhieuNghiepVu",
                             Action = "CreateCanMau",
+                            LoId = batch.LoId,
                             BatchCode = batch.MaLo,
                             ActionText = "+ Cân mẫu"
                         });
@@ -393,6 +396,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                                 Description = $"Hiện còn {stock} con tại chuồng {batch.Chuong?.MaChuong}. Chuẩn bị liên hệ thương lái và lập đơn xuất.",
                                 Controller = "PhieuNghiepVu",
                                 Action = "CreateXuatBan",
+                                LoId = batch.LoId,
                                 BatchCode = batch.MaLo,
                                 ActionText = "Lập xuất bán"
                             });
@@ -407,6 +411,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                             Description = $"Ngày dự kiến ban đầu là {duKienXuat.Value:dd/MM/yyyy}. Tồn chuồng còn {stock} con, cần khẩn trương xuất bán.",
                             Controller = "PhieuNghiepVu",
                             Action = "CreateXuatBan",
+                            LoId = batch.LoId,
                             BatchCode = batch.MaLo,
                             ActionText = "Xuất bán ngay"
                         });
@@ -417,13 +422,18 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             // Cảnh báo chưa chốt nhật ký ngày hôm qua
             if (unclosedYesterdayLoIds.Count > 0 && (isChuTrai || isQuanLy))
             {
+                var unclosedBatches = batches.Where(b => unclosedYesterdayLoIds.Contains(b.LoId)).ToList();
+                var firstUnclosedBatch = unclosedBatches.FirstOrDefault();
+                var maLoText = unclosedBatches.Any() ? $": {string.Join(", ", unclosedBatches.Select(b => b.MaLo))}" : "";
                 model.Alerts.Add(new DashboardAlertViewModel
                 {
                     Level = "warning",
-                    Title = $"Có {unclosedYesterdayLoIds.Count} lô chưa chốt nhật ký ca ngày hôm qua ({yesterday:dd/MM})",
-                    Description = "Kiểm tra và hoàn tất chốt sổ ca trực để tránh dồn ứ số liệu nhật ký.",
+                    Title = $"Có {unclosedYesterdayLoIds.Count} lô chưa chốt nhật ký ca ngày hôm qua ({yesterday:dd/MM}){maLoText}",
+                    Description = "Kiểm tra đủ 3 cờ (Cám, Heo chết, Quan sát) và hoàn tất chốt sổ ca trực để tránh dồn ứ số liệu nhật ký.",
                     Controller = "NhatKyNgay",
                     Action = "Index",
+                    LoId = firstUnclosedBatch?.LoId,
+                    BatchCode = firstUnclosedBatch?.MaLo,
                     ActionText = "Chốt sổ ca trực"
                 });
             }

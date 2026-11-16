@@ -31,8 +31,8 @@ public class NhatKyNgayController : Controller
         _soPhatSinhService = soPhatSinhService;
     }
 
-    // GET: NhatKyNgay?loId=5
-    public async Task<IActionResult> Index(long? loId)
+    // GET: NhatKyNgay?loId=5&tab=history
+    public async Task<IActionResult> Index(long? loId, string? tab = null)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
@@ -60,6 +60,12 @@ public class NhatKyNgayController : Controller
         var loList = await loQuery.OrderByDescending(l => l.NgayTao).ToListAsync();
         ViewBag.LoList = loList;
 
+        ViewBag.IsQuanLy = isQuanLy;
+        ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.IsNhanVien = isNhanVien;
+
+        bool explicitLoId = loId.HasValue;
+
         if (!loId.HasValue && loList.Any())
         {
             loId = loList.First().LoId;
@@ -67,14 +73,16 @@ public class NhatKyNgayController : Controller
 
         if (!loId.HasValue)
         {
+            ViewBag.TongLoTheoDoi = 0;
+            ViewBag.SoLoHoanThanhChecklist = 0;
+            ViewBag.SoPhieuChoDuyet = 0;
+            ViewBag.UnclosedYesterdayNhatKys = new List<NhatKyNgay>();
+            ViewBag.ActiveTab = string.Equals(tab, "history", StringComparison.OrdinalIgnoreCase) ? "history" : "checklist";
             return View(new List<NhatKyNgayViewModel>());
         }
 
         var selectedLo = loList.FirstOrDefault(l => l.LoId == loId.Value);
         ViewBag.SelectedLo = selectedLo;
-        ViewBag.IsQuanLy = isQuanLy;
-        ViewBag.IsChuTrai = isChuTrai;
-        ViewBag.IsNhanVien = isNhanVien;
 
         // Tự động đảm bảo ngày hôm nay có một dòng theo dõi NhatKyNgay cho tất cả các lô hoạt động
         var today = DateTime.Today;
@@ -136,7 +144,7 @@ public class NhatKyNgayController : Controller
                 .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat && !string.IsNullOrWhiteSpace(c.NoiDung))
                 .ToList();
 
-            var canMauPhieu = batchTickets.FirstOrDefault(p => p.LoaiPhieu == LoaiPhieuConstants.CanMau);
+            var canMauPhieu = batchTickets.FirstOrDefault(p => p.LoaiPhieu == LoaiPhieuConstants.CanMau && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc);
             var cmDetail = canMauPhieu?.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau);
 
             int currentStock = await _soPhatSinhService.GetCurrentStockAsync(l.LoId);
@@ -168,6 +176,23 @@ public class NhatKyNgayController : Controller
             dailyChecklist.Add(item);
         }
         ViewBag.DailyChecklist = dailyChecklist;
+
+        var activeLoIds = loList.Select(l => l.LoId).ToList();
+        ViewBag.TongLoTheoDoi = dailyChecklist.Count;
+        ViewBag.SoLoHoanThanhChecklist = dailyChecklist.Count(c => c.TyLeHoanThanh >= 100 || c.DaChotNgay);
+        ViewBag.SoPhieuChoDuyet = await _context.PhieuNghiepVus
+            .CountAsync(p => activeLoIds.Contains(p.LoId) && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan);
+
+        var yesterday = today.AddDays(-1);
+        var unclosedYesterdayNhatKys = await _context.NhatKyNgays
+            .Include(n => n.LoNuoi).ThenInclude(l => l!.Chuong)
+            .Where(n => activeLoIds.Contains(n.LoId) && n.Ngay == yesterday && n.ChotLuc == null)
+            .ToListAsync();
+        ViewBag.UnclosedYesterdayNhatKys = unclosedYesterdayNhatKys;
+
+        bool autoOpenHistory = string.Equals(tab, "history", StringComparison.OrdinalIgnoreCase)
+            || (explicitLoId && unclosedYesterdayNhatKys.Any(n => n.LoId == loId.Value));
+        ViewBag.ActiveTab = autoOpenHistory ? "history" : "checklist";
 
         // Tải lịch sử nhật ký của lô được chọn
         var rawNhatKys = await _context.NhatKyNgays
@@ -233,7 +258,7 @@ public class NhatKyNgayController : Controller
         if (nhatKy.ChotLuc.HasValue)
         {
             TempData["ErrorMessage"] = "Ngày này đã được chốt, không thể thay đổi cờ kiểm tra.";
-            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
         }
 
         string tenNguoi = !string.IsNullOrEmpty(user.HoTen) ? user.HoTen : (user.UserName ?? "Người dùng");
@@ -267,7 +292,7 @@ public class NhatKyNgayController : Controller
                     if (!hasApprovedCam)
                     {
                         TempData["ErrorMessage"] = "Không thể xác nhận kiểm tra cám: Nhân viên chỉ được xác nhận khi đã có phiếu Chăm sóc (ghi nhận cấp cám) được phê duyệt chính thức trong ngày. Vui lòng lập phiếu chăm sóc để quản lý duyệt trước.";
-                        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+                        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
                     }
                 }
 
@@ -287,7 +312,7 @@ public class NhatKyNgayController : Controller
         await _context.SaveChangesAsync();
         TempData["SuccessMessage"] = $"Đã cập nhật trạng thái kiểm tra {loaiKiemTra} thành công cho ngày {nhatKy.Ngay:dd/MM/yyyy}.";
 
-        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
     }
 
     // POST: NhatKyNgay/ChotNgay/5
@@ -314,17 +339,17 @@ public class NhatKyNgayController : Controller
         using var dayTransaction = await _context.Database.BeginTransactionAsync();
         await _context.Database.ExecuteSqlRawAsync("SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", nhatKy.LoId);
         await _context.Entry(nhatKy).ReloadAsync();
-        if (nhatKy.ChotLuc.HasValue) return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+        if (nhatKy.ChotLuc.HasValue) return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
         var nextDay = nhatKy.Ngay.AddDays(1);
         if (await _context.PhieuNghiepVus.AnyAsync(p => p.LoId == nhatKy.LoId && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan && p.ChiTietGhiNhans.Any(c => c.PhatSinhLuc >= nhatKy.Ngay && c.PhatSinhLuc < nextDay)))
         {
             TempData["ErrorMessage"] = "Còn phiếu chờ xác nhận trong ngày. Vui lòng xử lý trước khi chốt.";
-            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
         }        // Kiểm tra điều kiện chốt: Cả 3 cờ kiểm tra phải hoàn tất
         if (!nhatKy.DaKiemTraCam || !nhatKy.DaKiemTraChet || !nhatKy.DaKiemTraQuanSat)
         {
             TempData["ErrorMessage"] = "Không thể chốt ngày vì chưa kiểm tra đầy đủ cả 3 nội dung: Cám cấp, Heo chết và Quan sát sức khỏe.";
-            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
         }
 
         nhatKy.NguoiChotId = user.Id;
@@ -337,7 +362,7 @@ public class NhatKyNgayController : Controller
         await dayTransaction.CommitAsync();
         TempData["SuccessMessage"] = $"Đã chốt hoàn tất nhật ký ngày {nhatKy.Ngay:dd/MM/yyyy}.";
 
-        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
     }
 
     // POST: NhatKyNgay/BoChotNgay/5
@@ -370,6 +395,6 @@ public class NhatKyNgayController : Controller
         await _context.SaveChangesAsync();
         TempData["SuccessMessage"] = $"Đã mở lại trạng thái chưa chốt cho ngày {nhatKy.Ngay:dd/MM/yyyy}.";
 
-        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
     }
 }
