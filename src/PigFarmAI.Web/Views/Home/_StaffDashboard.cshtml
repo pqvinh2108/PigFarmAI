@@ -8,6 +8,8 @@
     var capCamPercent = tongLoCanChamSoc > 0
         ? (int)Math.Round((double)soLoDaCapCam * 100 / tongLoCanChamSoc)
         : 0;
+    var soBanNhap = Model.PendingShiftTickets.Count(p => p.TrangThai == TrangThaiPhieuConstants.Nhap);
+    var tongCanXuLy = Model.PhieuTraLaiCanSua + soBanNhap;
 }
 
 <!-- 1. KPI Ca Trực Hằng Ngày (Dành riêng cho Nhân viên chăm sóc) -->
@@ -91,29 +93,38 @@
 
     <div class="col-sm-6 col-xl-3">
         <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0 border-start border-danger border-4"
-             style="background: linear-gradient(135deg, #ffffff 0%, @(Model.PhieuTraLaiCanSua > 0 ? "#fff1f2" : "#f8fafc") 100%);">
+             style="background: linear-gradient(135deg, #ffffff 0%, @(tongCanXuLy > 0 ? "#fff1f2" : "#f8fafc") 100%);">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
-                    PHIẾU BỊ TRẢ LẠI CẦN SỬA
+                    BẢN NHÁP &amp; PHIẾU CẦN SỬA
                 </span>
-                @if (Model.PhieuTraLaiCanSua > 0)
+                @if (tongCanXuLy > 0)
                 {
                     <span class="badge p-2 rounded-3 shadow-xs" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: #ffffff;">
-                        <i class="bi bi-arrow-return-left fs-6"></i>
+                        <i class="bi bi-pencil-square fs-6"></i>
                     </span>
                 }
                 else
                 {
                     <span class="badge bg-light text-secondary border p-2 rounded-3">
-                        <i class="bi bi-arrow-return-left fs-6"></i>
+                        <i class="bi bi-pencil-square fs-6"></i>
                     </span>
                 }
             </div>
-            <div class="fs-2 fw-bold @(Model.PhieuTraLaiCanSua > 0 ? "text-danger" : "text-dark") font-monospace mb-1">
-                @Model.PhieuTraLaiCanSua <span class="fs-6 fw-normal text-muted">phiếu</span>
+            <div class="fs-2 fw-bold @(Model.PhieuTraLaiCanSua > 0 ? "text-danger" : (soBanNhap > 0 ? "text-primary" : "text-dark")) font-monospace mb-1">
+                @tongCanXuLy <span class="fs-6 fw-normal text-muted">phiếu</span>
             </div>
             <div class="small text-muted mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
-                <span>@(Model.PhieuTraLaiCanSua > 0 ? "Cần chỉnh sửa & gửi lại" : "Không có phiếu trả lại")</span>
+                <span>
+                    @if (tongCanXuLy > 0)
+                    {
+                        <span>@soBanNhap nháp · @Model.PhieuTraLaiCanSua trả lại</span>
+                    }
+                    else
+                    {
+                        <span>Không có bản nháp / trả lại</span>
+                    }
+                </span>
                 <a asp-controller="PhieuNghiepVu" asp-action="Index" class="text-decoration-none text-danger fw-bold" style="font-size: 0.75rem;">
                     Kiểm tra &rarr;
                 </a>
@@ -182,6 +193,23 @@
                                             <strong class="text-dark">@b.QuanLyPhuTrach</strong>
                                         </span>
                                     </div>
+                                    @if (isOpened && b.LenhCamHomNayKg > 0)
+                                    {
+                                        decimal bao25 = Math.Round(b.LenhCamHomNayKg / 25m, 1);
+                                        <div class="mt-2 px-2 py-1 rounded-2 bg-success-subtle text-success-emphasis small d-inline-flex align-items-center gap-2">
+                                            <i class="bi bi-basket2-fill"></i>
+                                            <span>
+                                                @(b.LenhCamTuKeHoachTuan ? "Lệnh cám tuần chia hôm nay:" : "Định mức gợi ý hôm nay:")
+                                                <strong>@b.LenhCamHomNayKg.ToString("N1") kg</strong> (~@bao25.ToString("0.0") bao 25kg)
+                                            </span>
+                                            @if (!b.DaCapCamHomNay)
+                                            {
+                                                <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@b.LoId" asp-route-autoFill="true" class="btn btn-xs btn-success py-0 px-2 fw-semibold" style="font-size: 0.75rem;">
+                                                    Xác nhận theo lệnh
+                                                </a>
+                                            }
+                                        </div>
+                                    }
                                 </div>
 
                                 <div class="d-flex flex-wrap gap-1 align-items-center">
@@ -266,8 +294,6 @@
                                 _ => (p.TrangThai, "bg-light text-dark border")
                             };
 
-                            var canFix = p.TrangThai == TrangThaiPhieuConstants.TraLai || p.TrangThai == TrangThaiPhieuConstants.Nhap;
-
                             <div class="list-group-item px-0 py-2 border-bottom d-flex justify-content-between align-items-center gap-2">
                                 <div class="min-w-0 flex-grow-1">
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -283,7 +309,21 @@
                                         }
                                     </div>
                                 </div>
-                                @if (canFix)
+                                @if (p.TrangThai == TrangThaiPhieuConstants.Nhap)
+                                {
+                                    <div class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                                        <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@p.PhieuId" class="btn btn-sm btn-outline-primary rounded-pill px-2">
+                                            Tiếp tục sửa
+                                        </a>
+                                        <form asp-controller="PhieuNghiepVu" asp-action="SendForApproval" asp-route-id="@p.PhieuId" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-farm-primary rounded-pill px-2">
+                                                Gửi duyệt
+                                            </button>
+                                        </form>
+                                    </div>
+                                }
+                                else if (p.TrangThai == TrangThaiPhieuConstants.TraLai)
                                 {
                                     <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@p.PhieuId" class="btn btn-sm btn-danger rounded-pill px-3 flex-shrink-0">
                                         Sửa lại

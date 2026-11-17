@@ -309,6 +309,9 @@ public class NhatKyNgayViewModel
     public string? GhiChu { get; set; }
     public bool CoPhieuCamChoDuyet { get; set; }
     public bool CoPhieuCamChinhThuc { get; set; }
+    public bool CoPhieuCamNhap { get; set; }
+    public long? PhieuCamNhapId { get; set; }
+    public long? PhieuCamChoDuyetId { get; set; }
 }
 
 public class DotCanMauHistoryItem
@@ -348,11 +351,17 @@ public class CongViecHangNgayItemViewModel
     public int SoDanHienTai { get; set; }
     public long NhatKyId { get; set; }
     public DateTime Ngay { get; set; }
+    public string QuanLyPhuTrach { get; set; } = string.Empty;
+    public string NhanVienPhuTrach { get; set; } = string.Empty;
+    public decimal DinhMucCamNgayKg { get; set; }
 
     // 1. Cấp cám
     public bool DaCapCam { get; set; }
     public decimal? SoKgCamDaCap { get; set; }
-    public string TrangThaiCam { get; set; } = string.Empty; // "DA_CAP", "CHO_DUYET", "CHUA_GHI"
+    public string TrangThaiCam { get; set; } = string.Empty; // "DA_CAP", "CHO_DUYET", "NHAP", "CHUA_GHI"
+    public long? PhieuCamChoDuyetId { get; set; }
+    public long? PhieuCamNhapId { get; set; }
+    public decimal? SoKgCamTamTinh { get; set; }
 
     // 2. Kiểm tra heo chết
     public bool DaKiemTraChet { get; set; }
@@ -390,4 +399,38 @@ public class CongViecHangNgayItemViewModel
     }
     public double TyLeHoanThanh => TongSoViec > 0 ? Math.Round((double)SoViecHoanThanh / TongSoViec * 100, 0) : 0;
 }
+
+public class DieuChinhCreateViewModel
+{
+    public long PhieuGocId { get; set; }
+    public string MaPhieuGoc { get; set; } = string.Empty;
+    public string LoaiPhieuGoc { get; set; } = string.Empty;
+    public long LoId { get; set; }
+    public string MaLo { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Vui lòng nhập mã phiếu điều chỉnh.")]
+    public string MaPhieu { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Vui lòng chọn thời điểm phát sinh.")]
+    public DateTime PhatSinhLuc { get; set; } = DateTime.Now;
+
+    public int? SoConCu { get; set; }
+    public decimal? SoKgCu { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Range(0, 100000, ErrorMessage = "Số con không hợp lệ.")]
+    public int? SoConMoi { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Range(0, 1000000, ErrorMessage = "Khối lượng không hợp lệ.")]
+    public decimal? SoKgMoi { get; set; }
+
+    public string? BieuHienQuanSatMoi { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Vui lòng nhập lý do điều chỉnh số liệu.")]
+    [System.ComponentModel.DataAnnotations.MaxLength(500)]
+    public string LyDoDieuChinh { get; set; } = string.Empty;
+
+    public Guid RequestKey { get; set; } = Guid.NewGuid();
+    public bool XacNhanNgay { get; set; }
+}
+
 

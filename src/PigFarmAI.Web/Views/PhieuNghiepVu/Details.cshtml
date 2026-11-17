@@ -9,22 +9,31 @@
     bool isCreator = !string.IsNullOrEmpty(currentUserId) && Model.NguoiLapId == currentUserId;
 
     bool canApprove = false;
-    if (Model.TrangThai == "CHO_XAC_NHAN" || Model.TrangThai == "NHAP")
+    if (Model.TrangThai == "CHO_XAC_NHAN")
     {
-        if (Model.LoaiPhieu == "MO_LO" || Model.LoaiPhieu == "XUAT_BAN")
+        if (Model.LoaiPhieu == "MO_LO" || Model.LoaiPhieu == "XUAT_BAN" || Model.LoaiPhieu == "DIEU_CHINH")
         {
             canApprove = isChuTrai;
         }
         else if (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU")
         {
-            canApprove = isChuTrai || isQuanLy;
+            // Nguyên tắc 4 mắt: Quản lý không được tự duyệt phiếu của mình
+            canApprove = isChuTrai || (isQuanLy && !isCreator);
         }
     }
 
-    bool canReject = (isChuTrai || (isQuanLy && (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU"))) && (Model.TrangThai == "CHO_XAC_NHAN");
+    bool canReject = (isChuTrai || (isQuanLy && !isCreator && (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU"))) && (Model.TrangThai == "CHO_XAC_NHAN");
     bool canCancel = (isCreator || isChuTrai || isQuanLy) && (Model.TrangThai != "CHINH_THUC" && Model.TrangThai != "HUY");
     bool canSend = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
     bool canEdit = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
+
+    int currentStock = ViewBag.CurrentStock is int cs ? cs : 0;
+    int batchAgeDays = ViewBag.BatchAgeDays is int ba ? ba : 0;
+    decimal suggestedFeedKg = ViewBag.SuggestedDailyFeedKg is decimal sf ? sf : 0m;
+    decimal monthlyQuotaKg = ViewBag.MonthlyQuotaKg is decimal mq ? mq : 0m;
+    decimal monthlyFeedUsedKg = ViewBag.MonthlyFeedUsedKg is decimal mfu ? mfu : 0m;
+    decimal? sampleRatioPercent = ViewBag.SampleRatioPercent as decimal?;
+    bool creatorIsManager = ViewBag.CreatorIsManager == true;
 }
 
 <div class="page-container">
@@ -187,6 +196,106 @@
         </div>
     </div>
 
+    @if (isChuTrai || isQuanLy)
+    {
+        <div class="card-modern mb-4 border-start border-4 @(isChuTrai ? "border-success" : "border-primary")">
+            <div class="card-header-modern py-2 bg-light d-flex justify-content-between align-items-center">
+                <h6 class="card-title-modern mb-0">
+                    <i class="bi @(isChuTrai ? "bi-shield-check text-success" : "bi-clipboard-check text-primary")"></i>
+                    <span>@(isChuTrai ? "Khối Kiểm Soát Tài Sản & Ngân Sách (Dành cho Chủ Trang Trại)" : "Khối Đối Soát Kỹ Thuật Thực Địa (Dành cho Quản Lý)")</span>
+                </h6>
+                <span class="badge bg-white text-dark border">Tồn đàn hiện tại: @currentStock con (@batchAgeDays ngày tuổi)</span>
+            </div>
+            <div class="card-body-modern py-3">
+                @if (isChuTrai && creatorIsManager && Model.TrangThai == "CHO_XAC_NHAN")
+                {
+                    <div class="alert alert-warning py-2 px-3 small mb-3">
+                        <i class="bi bi-people-fill me-1"></i><strong>Kiểm soát chéo 4 mắt:</strong> Phiếu này do Quản lý trực tiếp lập và gửi lên — bắt buộc Chủ trang trại kiểm tra và phê duyệt.
+                    </div>
+                }
+
+                <div class="row g-3 small">
+                    @if (Model.LoaiPhieu == "CHAM_SOC")
+                    {
+                        decimal camTrenPhieu = Model.ChiTiets.Where(c => c.LoaiGhiNhan == "CAM").Sum(c => c.SoKg ?? 0m);
+                        decimal lechKg = camTrenPhieu - suggestedFeedKg;
+                        decimal lechPct = suggestedFeedKg > 0 ? Math.Round(lechKg / suggestedFeedKg * 100m, 1) : 0m;
+                        <div class="col-md-4">
+                            <div class="text-muted">Định mức cám chuẩn/ngày</div>
+                            <div class="fw-bold fs-6">@suggestedFeedKg.ToString("N1") kg/ngày</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="text-muted">So sánh cám trên phiếu</div>
+                            @if (camTrenPhieu > 0 && suggestedFeedKg > 0)
+                            {
+                                <div class="fw-bold fs-6 @(Math.Abs(lechPct) > 10m ? "text-danger" : "text-success")">
+                                    @camTrenPhieu.ToString("N1") kg (@(lechKg >= 0 ? "+" : "")@lechPct.ToString("0.0")%)
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="fw-bold fs-6 text-muted">Không phát sinh cám</div>
+                            }
+                        </div>
+                        @if (isChuTrai)
+                        {
+                            decimal conLaiThang = monthlyQuotaKg - monthlyFeedUsedKg;
+                            <div class="col-md-4">
+                                <div class="text-muted">Quỹ cám tháng còn lại (Chủ trại)</div>
+                                <div class="fw-bold fs-6 @(conLaiThang < 0 ? "text-danger" : "text-primary")">
+                                    @conLaiThang.ToString("N1") / @monthlyQuotaKg.ToString("N1") kg
+                                </div>
+                            </div>
+                        }
+                    }
+                    else if (Model.LoaiPhieu == "CAN_MAU")
+                    {
+                        <div class="col-md-4">
+                            <div class="text-muted">Tỷ lệ lấy mẫu cân</div>
+                            @if (sampleRatioPercent.HasValue)
+                            {
+                                <div class="fw-bold fs-6 @(sampleRatioPercent.Value < 10m ? "text-warning-emphasis" : "text-success")">
+                                    @sampleRatioPercent.Value.ToString("0.0")% tổng đàn @(sampleRatioPercent.Value < 10m ? "(Mẫu nhỏ < 10%)" : "(Đạt chuẩn)")
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="text-muted">—</div>
+                            }
+                        </div>
+                        <div class="col-md-4">
+                            <div class="text-muted">Trọng lượng bình quân</div>
+                            <div class="fw-bold fs-6 text-success">@(Model.TrongLuongBinhQuan.HasValue ? $"{Model.TrongLuongBinhQuan.Value:N2} kg/con" : "—")</div>
+                        </div>
+                    }
+                    else if (Model.LoaiPhieu == "XUAT_BAN" || Model.LoaiPhieu == "MO_LO")
+                    {
+                        <div class="col-md-6">
+                            <div class="text-muted">Tồn đàn sổ sách hiện tại</div>
+                            <div class="fw-bold fs-6 text-primary">@currentStock con</div>
+                        </div>
+                        @if (isChuTrai)
+                        {
+                            <div class="col-md-6">
+                                <div class="text-muted">Thẩm quyền tài chính</div>
+                                <div class="fw-bold text-success">Chủ trang trại phê duyệt xuất nhập tài sản</div>
+                            </div>
+                        }
+                    }
+                    else if (Model.LoaiPhieu == "DIEU_CHINH")
+                    {
+                        <div class="col-12">
+                            <div class="text-muted">Cơ chế Sổ Phát Sinh</div>
+                            <div class="fw-semibold text-warning-emphasis">
+                                Khi Chủ trại phê duyệt, hệ thống tự động sinh bút toán đảo (<code>DaoButToanId</code>) triệt tiêu số liệu cũ và ghi nhận số liệu mới vào Sổ cái.
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
     <!-- Bảng chi tiết ghi nhận -->
     <div class="card-modern mb-4">
         <div class="card-header-modern py-3">
@@ -326,6 +435,13 @@
                     <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal">
                         <i class="bi bi-x-circle"></i> Hủy Phiếu
                     </button>
+                }
+
+                @if (Model.TrangThai == "CHINH_THUC" && Model.LoaiPhieu != "DIEU_CHINH" && (isChuTrai || isQuanLy))
+                {
+                    <a asp-action="CreateDieuChinh" asp-route-phieuGocId="@Model.PhieuId" class="btn btn-warning fw-semibold">
+                        <i class="bi bi-arrow-repeat me-1"></i> Lập Phiếu Điều Chỉnh
+                    </a>
                 }
             </div>
         </div>

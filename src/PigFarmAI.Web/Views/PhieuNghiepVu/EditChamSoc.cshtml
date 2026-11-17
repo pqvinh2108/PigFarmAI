@@ -15,14 +15,23 @@
                         <i class="bi bi-pencil-square text-warning"></i>
                         <span>Chỉnh Sửa Nhật Ký Chăm Sóc (@Model.MaPhieu)</span>
                     </h5>
-                    <span class="badge-status tra-lai">@trangThai</span>
+                    <span class="badge-status @(trangThai == "NHAP" ? "nhap" : "tra-lai")">@(trangThai == "NHAP" ? "Bản nháp" : "Bị trả lại")</span>
                 </div>
                 <div class="card-body-modern">
                     @if (!string.IsNullOrWhiteSpace(ghiChuPhieu))
                     {
-                        <div class="alert alert-warning small mb-4">
-                            <strong>Lý do trả lại / Ghi chú phiếu:</strong> @ghiChuPhieu
-                        </div>
+                        if (trangThai == "TRA_LAI")
+                        {
+                            <div class="alert alert-warning small mb-4">
+                                <strong><i class="bi bi-exclamation-triangle me-1"></i>Lý do trả lại từ cấp trên:</strong> @ghiChuPhieu
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-light border small mb-4 text-secondary">
+                                <strong><i class="bi bi-file-earmark-text me-1"></i>Tóm tắt bản nháp:</strong> @ghiChuPhieu
+                            </div>
+                        }
                     }
 
                     <form asp-action="EditChamSoc" method="post">
@@ -30,7 +39,7 @@
                         <input type="hidden" asp-for="PhieuId" />
                         <input type="hidden" asp-for="LoId" />
                         <input type="hidden" asp-for="RequestKey" />
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
+                        <div asp-validation-summary="All" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
 
                         <div class="row mb-3">
                             <div class="col-md-6">
@@ -46,7 +55,7 @@
 
                         <div class="mb-4">
                             <label asp-for="PhatSinhLuc" class="form-label"></label>
-                            <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                            <input asp-for="PhatSinhLuc" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
                             <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
                         </div>
 
@@ -107,7 +116,7 @@
                                     <i class="bi bi-save"></i> Lưu thay đổi
                                 </button>
                                 <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary">
-                                    <i class="bi bi-send"></i> Lưu & Gửi duyệt lại
+                                    <i class="bi bi-send"></i> @(trangThai == "NHAP" ? "Lưu & Gửi duyệt" : "Lưu & Gửi duyệt lại")
                                 </button>
                             </div>
                         </div>

@@ -63,6 +63,9 @@
             <a asp-controller="SoPhatSinh" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
                 <i class="bi bi-journal-bookmark"></i> Sổ phát sinh
             </a>
+            <a asp-action="Settlement" asp-route-id="@Model.LoId" class="btn btn-farm-outline">
+                <i class="bi bi-file-earmark-check text-success"></i> Nghiệm thu lô
+            </a>
             <a asp-controller="PhieuNghiepVu" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
                 <i class="bi bi-journal-text"></i> Phiếu nghiệp vụ
             </a>

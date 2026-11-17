@@ -82,6 +82,10 @@ public class ActiveBatchItemViewModel
     public DateTime? DuKienXuatBan { get; set; }
     public int? SoNgayConLaiDenHanXuat => DuKienXuatBan.HasValue ? (int)(DuKienXuatBan.Value.Date - DateTime.Today).TotalDays : null;
     public bool CoLichCanMauSapToi { get; set; }
+
+    // Lệnh cám hôm nay (chia từ Quỹ Tuần & số heo chốt hôm qua)
+    public decimal LenhCamHomNayKg { get; set; }
+    public bool LenhCamTuKeHoachTuan { get; set; }
 }
 
 public class RecentActivityViewModel

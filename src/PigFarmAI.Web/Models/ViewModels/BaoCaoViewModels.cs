@@ -48,4 +48,15 @@ public class BaoCaoLoItemViewModel
     public decimal? AdgGramNgay { get; set; } // Tốc độ tăng trọng bình quân (g/con/ngày)
     public decimal? Fcr { get; set; } // Hệ số tiêu tốn thức ăn (kg cám / kg tăng trọng)
     public DateTime? DuKienXuatBan { get; set; }
+
+    // Đối soát Cám Tuần & Hạn mức Tháng (Bước 3)
+    public decimal CamTuanThucTeKg { get; set; }
+    public decimal CamTuanDinhMucKg { get; set; }
+    public decimal HanMucCamThangKg { get; set; }
+    public decimal CamDaDungTrongThangKg { get; set; }
+    public decimal Week1Kg { get; set; }
+    public decimal Week2Kg { get; set; }
+    public decimal Week3Kg { get; set; }
+    public decimal Week4Kg { get; set; }
+    public decimal CamDuThangKg => HanMucCamThangKg - CamDaDungTrongThangKg;
 }

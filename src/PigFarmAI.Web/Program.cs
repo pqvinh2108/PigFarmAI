@@ -146,6 +146,14 @@ builder.Services.AddScoped<
     ILoNuoiExcelImportService,
     LoNuoiExcelImportService>();
 
+builder.Services.AddSingleton<
+    ILivestockMetricService,
+    LivestockMetricService>();
+
+builder.Services.AddSingleton<
+    IFeedQuotaService,
+    FeedQuotaService>();
+
 
 // ==========================================
 // 7. OPENAI CHAT SERVICE

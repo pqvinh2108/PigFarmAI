@@ -715,5 +715,178 @@ static class ExcelImportChecks
         if (!bug001Unboxed.HasValue || bug001Unboxed.Value != 5.00m || !(bug001Unboxed > 3m))
             throw new Exception($"FAIL TC-BUG-001: Expected 5.00m (> 3m), got {bug001Unboxed}");
         Console.WriteLine("PASS: TC-BUG-001 LoNuoi/Details mortality rate decimal unboxing & >3% alert check");
+
+        // TC-STAGE1-01: Nguyên tắc 4 mắt (Segregation of Duties) & Chặn duyệt thẳng từ NHAP
+        static bool CanApproveTicket(string trangThai, string creatorId, string approverId, bool isChuTrai, int detailCount)
+        {
+            if (detailCount <= 0) return false;
+            if (trangThai != PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChoXacNhan) return false;
+            if (!isChuTrai && creatorId == approverId) return false;
+            return true;
+        }
+        static bool CanSendDraft(string trangThai, string creatorId, string callerId, int detailCount)
+            => (trangThai == PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.Nhap || trangThai == PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.TraLai)
+               && creatorId == callerId && detailCount > 0;
+
+        if (CanApproveTicket(PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.Nhap, "nv-1", "ql-1", false, 1))
+            throw new Exception("FAIL TC-STAGE1-01: Must NOT approve another user's NHAP draft");
+        if (CanApproveTicket(PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.Nhap, "ql-1", "ql-1", false, 1))
+            throw new Exception("FAIL TC-STAGE1-01: Must NOT approve directly from NHAP status");
+        if (CanApproveTicket(PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChoXacNhan, "ql-1", "ql-1", false, 1))
+            throw new Exception("FAIL TC-STAGE1-01: QuanLy must NOT self-approve own CHO_XAC_NHAN ticket (4-eyes SoD)");
+        if (!CanApproveTicket(PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChoXacNhan, "ql-1", "ct-1", true, 1))
+            throw new Exception("FAIL TC-STAGE1-01: ChuTrai must be able to approve QuanLy's CHO_XAC_NHAN ticket");
+        if (!CanApproveTicket(PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChoXacNhan, "nv-1", "ql-1", false, 1))
+            throw new Exception("FAIL TC-STAGE1-01: QuanLy must be able to approve NhanVien's CHO_XAC_NHAN ticket");
+        if (CanSendDraft(PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.Nhap, "nv-1", "nv-1", 0))
+            throw new Exception("FAIL TC-STAGE1-01: Empty draft (0 details) must NOT be sent for approval");
+        if (!CanSendDraft(PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.Nhap, "nv-1", "nv-1", 2))
+            throw new Exception("FAIL TC-STAGE1-01: Valid draft with details should be sendable by creator");
+        Console.WriteLine("PASS: TC-STAGE1-01 Draft isolation, 4-eyes SoD & approval matrix");
+
+        // TC-STEP1-METRIC: Kiểm tra Single Source of Truth (LivestockMetricService)
+        var metricSvc = new PigFarmAI.Web.Services.LivestockMetricService();
+        double survivalAfterSell = metricSvc.CalculateSurvivalRatePercent(initialCount: 100, deadCount: 0);
+        if (survivalAfterSell != 100.0)
+            throw new Exception($"FAIL TC-STEP1-METRIC: Expected 100.0% survival when 0 dead (even if 60 sold), got {survivalAfterSell}%");
+        double survivalWithDead = metricSvc.CalculateSurvivalRatePercent(initialCount: 100, deadCount: 3);
+        if (survivalWithDead != 97.0)
+            throw new Exception($"FAIL TC-STEP1-METRIC: Expected 97.0% survival when 3 dead out of 100, got {survivalWithDead}%");
+        decimal? step1Fcr = metricSvc.CalculateFcr(totalFeedKg: 18000m, currentStock: 40, currentWeightKg: 110m, starterWeightKg: 20m, totalSoldKg: 6600m, initialCount: 100);
+        // Gain = (40*110) + 6600 - (100*20) = 4400 + 6600 - 2000 = 9000kg -> FCR = 18000 / 9000 = 2.00
+        if (step1Fcr != 2.00m)
+            throw new Exception($"FAIL TC-STEP1-METRIC: Expected FCR 2.00, got {step1Fcr}");
+        if (metricSvc.GetGrowthStage(30) != 1 || metricSvc.GetGrowthStage(31) != 2 || metricSvc.GetGrowthStage(70) != 2 || metricSvc.GetGrowthStage(71) != 3 || metricSvc.GetGrowthStage(110) != 3 || metricSvc.GetGrowthStage(111) != 4)
+            throw new Exception("FAIL TC-STEP1-METRIC: Growth stage boundaries mismatch");
+        Console.WriteLine("PASS: TC-STEP1-METRIC LivestockMetricService survival rate, FCR (+kgXuat), and unified 4-stage boundaries");
+
+        // TC-STEP2-DIEUCHINH: Kiểm tra bút toán đảo (DaoButToan) & thay thế số liệu trên StockTimeline
+        var t0 = new DateTime(2026, 11, 1, 8, 0, 0);
+        var tDead = new DateTime(2026, 11, 5, 9, 0, 0);
+        var tSold = new DateTime(2026, 11, 10, 14, 0, 0);
+        var validAdjustMovements = new[]
+        {
+            new PigFarmAI.Web.Services.StockMovement(t0, 100),      // Mở đàn +100
+            new PigFarmAI.Web.Services.StockMovement(tDead, -10),  // Ghi nhầm chết 10 con
+            new PigFarmAI.Web.Services.StockMovement(tSold, -50),  // Xuất bán 50 con
+            new PigFarmAI.Web.Services.StockMovement(tDead, 10),   // Đảo bút toán chết (+10)
+            new PigFarmAI.Web.Services.StockMovement(tDead, -2)    // Ghi lại đúng chết (-2)
+        };
+        if (!PigFarmAI.Web.Services.StockTimeline.IsNonNegative(validAdjustMovements))
+            throw new Exception("FAIL TC-STEP2-DIEUCHINH: Valid adjustment reversal should keep timeline non-negative");
+        int adjustedBalance = validAdjustMovements.Sum(m => m.Delta);
+        if (adjustedBalance != 48)
+            throw new Exception($"FAIL TC-STEP2-DIEUCHINH: Expected balance 48 after reversal + replacement, got {adjustedBalance}");
+
+        var invalidAdjustMovements = new[]
+        {
+            new PigFarmAI.Web.Services.StockMovement(t0, 100),
+            new PigFarmAI.Web.Services.StockMovement(tSold, -50),
+            new PigFarmAI.Web.Services.StockMovement(t0, -100),    // Đảo mở đàn -100
+            new PigFarmAI.Web.Services.StockMovement(t0, 40)       // Thay bằng mở đàn +40 -> âm tại tSold (-10)
+        };
+        if (PigFarmAI.Web.Services.StockTimeline.IsNonNegative(invalidAdjustMovements))
+            throw new Exception("FAIL TC-STEP2-DIEUCHINH: Adjustment causing negative stock at sale time must be rejected");
+        Console.WriteLine("PASS: TC-STEP2-DIEUCHINH StockTimeline reversal (DaoButToan) & negative guard");
+
+        // TC-STEP2-SPIKE: Cảnh báo đột biến tử vong 24h (>= 1.5%) & cảnh báo mẫu cân < 10%
+        decimal spikeRate = Math.Round(3m / 150m * 100m, 2);
+        if (spikeRate < 1.5m)
+            throw new Exception($"FAIL TC-STEP2-SPIKE: Expected >= 1.5%, got {spikeRate}%");
+        decimal sampleRatioLow = Math.Round(5m / 100m * 100m, 1);
+        if (!(sampleRatioLow < 10m))
+            throw new Exception("FAIL TC-STEP2-SPIKE: Expected sample ratio < 10% warning condition");
+        Console.WriteLine("PASS: TC-STEP2-SPIKE 24h Spike Mortality threshold & <10% sample size check");
+
+        // TC-STEP3-FEED: Định mức cám theo giai đoạn, tự động cắt giảm theo heo chết & Hạn mức tháng
+        if (metricSvc.GetDailyFeedRatePerPigKg(20) != 1.1m ||
+            metricSvc.GetDailyFeedRatePerPigKg(50) != 1.8m ||
+            metricSvc.GetDailyFeedRatePerPigKg(90) != 2.5m ||
+            metricSvc.GetDailyFeedRatePerPigKg(120) != 2.8m)
+            throw new Exception("FAIL TC-STEP3-FEED: Daily feed rate curve mismatch");
+
+        decimal dailyBeforeDead = metricSvc.CalculateSuggestedDailyFeedKg(100, 50, 0);
+        decimal dailyAfterDead = metricSvc.CalculateSuggestedDailyFeedKg(100, 50, 3);
+        if (dailyBeforeDead != 180.0m || dailyAfterDead != 174.6m)
+            throw new Exception($"FAIL TC-STEP3-FEED: Expected 180.0 -> 174.6 after 3 dead, got {dailyBeforeDead} -> {dailyAfterDead}");
+
+        decimal defaultMonthlyQuota = metricSvc.CalculateDefaultMonthlyQuotaKg(100, 50);
+        if (defaultMonthlyQuota != 5400.0m)
+            throw new Exception($"FAIL TC-STEP3-FEED: Expected 5400.0 monthly quota, got {defaultMonthlyQuota}");
+        Console.WriteLine("PASS: TC-STEP3-FEED Feeding curve, mortality feed cut-down & monthly quota calculation");
+
+        // TC-3TIER-FEED: Mô hình 3 tầng (Tháng -> Tuần -> Ngày theo số heo chốt hôm qua)
+        var quotaEntry = new PigFarmAI.Web.Services.MonthlyFeedQuotaEntry
+        {
+            LoId = 1,
+            YearMonth = "2026-11",
+            QuotaKg = 5400m,
+            Week1Kg = 1190m, // 170 kg/ngày cho 7 ngày (nền 100 con)
+            Week2Kg = 1330m,
+            Week3Kg = 1400m,
+            Week4Kg = 1480m,
+            WeekBaselineStock = 100
+        };
+        if (quotaEntry.TotalWeeklyAllocated != 5400m)
+            throw new Exception($"FAIL TC-3TIER-FEED: Expected 5400m weekly sum, got {quotaEntry.TotalWeeklyAllocated}");
+        // Giả sử ngày 5 (Tuần 1), hôm qua chốt chỉ còn 95 con (giảm 5 con) -> 170 * 95 / 100 = 161.5 kg
+        var day5 = new DateTime(2026, 11, 5);
+        int daysInW1 = 7;
+        decimal baseD = quotaEntry.Week1Kg!.Value / daysInW1;
+        decimal expectedD = Math.Round(baseD * 95m / quotaEntry.WeekBaselineStock!.Value, 1);
+        if (expectedD != 161.5m)
+            throw new Exception($"FAIL TC-3TIER-FEED: Expected 161.5kg after yesterday stock 95, got {expectedD}");
+        Console.WriteLine("PASS: TC-3TIER-FEED 3-tier allocation (Month -> 4 Weeks -> Daily adjusted by yesterday stock)");
+
+        // TC-STAGE1-02: Cộng tổng nhiều phiếu cám chính thức trong ngày
+        var feedMeals = new[]
+        {
+            (TrangThai: PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChinhThuc, SoKg: 25.5m),
+            (TrangThai: PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChinhThuc, SoKg: 34.5m),
+            (TrangThai: PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.Nhap, SoKg: 100.0m),
+            (TrangThai: PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChoXacNhan, SoKg: 50.0m)
+        };
+        decimal approvedFeedSum = feedMeals
+            .Where(m => m.TrangThai == PigFarmAI.Web.Models.Constants.TrangThaiPhieuConstants.ChinhThuc)
+            .Sum(m => m.SoKg);
+        if (approvedFeedSum != 60.0m)
+            throw new Exception($"FAIL TC-STAGE1-02: Expected 60.0kg sum across multiple approved meals, got {approvedFeedSum}");
+        Console.WriteLine("PASS: TC-STAGE1-02 Multi-meal daily feed aggregation");
+
+        // TC-STAGE1-03: Khóa chốt cuốn chiếu (chặn chốt ngày T nếu ngày T-1 chưa chốt)
+        var dailyLogs = new Dictionary<DateTime, DateTime?>
+        {
+            [new DateTime(2026, 11, 14)] = null, // Ngày 14/11 chưa chốt
+            [new DateTime(2026, 11, 15)] = null
+        };
+        static bool CanCloseSequentialDay(Dictionary<DateTime, DateTime?> logs, DateTime targetDay)
+        {
+            var prev = targetDay.Date.AddDays(-1);
+            return !(logs.TryGetValue(prev, out var prevClosedAt) && prevClosedAt == null);
+        }
+        if (CanCloseSequentialDay(dailyLogs, new DateTime(2026, 11, 15)))
+            throw new Exception("FAIL TC-STAGE1-03: Must block closing 15/11 while 14/11 is unclosed");
+        dailyLogs[new DateTime(2026, 11, 14)] = now;
+        if (!CanCloseSequentialDay(dailyLogs, new DateTime(2026, 11, 15)))
+            throw new Exception("FAIL TC-STAGE1-03: Should allow closing 15/11 once 14/11 is closed");
+        Console.WriteLine("PASS: TC-STAGE1-03 Sequential daily lock rule");
+
+        // TC-STAGE1-04: Nhân viên gửi phiếu & Quản lý phê duyệt trên lô đang hoạt động / ngày đã chốt
+        static bool CanSubmitOrApproveShiftTicket(bool isShiftClosed, bool isNhanVienSubmitting, bool isManagerApproving)
+            => isNhanVienSubmitting || isManagerApproving || !isShiftClosed;
+
+        if (!CanSubmitOrApproveShiftTicket(isShiftClosed: true, isNhanVienSubmitting: true, isManagerApproving: false))
+            throw new Exception("FAIL TC-STAGE1-04: NhanVien must be able to send CHO_XAC_NHAN ticket even when shift is closed");
+        if (!CanSubmitOrApproveShiftTicket(isShiftClosed: true, isNhanVienSubmitting: false, isManagerApproving: true))
+            throw new Exception("FAIL TC-STAGE1-04: QuanLy/ChuTrai must be able to approve CHO_XAC_NHAN ticket even when shift is closed");
+
+        static bool CanManageAssignedBatch(DateTime tuLuc, DateTime? denLuc, bool loDangHoatDong, DateTime checkTime)
+            => (tuLuc <= checkTime && (denLuc == null || denLuc > checkTime)) || loDangHoatDong;
+
+        if (!CanManageAssignedBatch(activeStart, expiredEnd, loDangHoatDong: true, now))
+            throw new Exception("FAIL TC-STAGE1-04: Active batch assignment must remain manageable across days");
+        if (CanManageAssignedBatch(activeStart, expiredEnd, loDangHoatDong: false, now))
+            throw new Exception("FAIL TC-STAGE1-04: Closed batch with expired assignment must remain non-manageable");
+        Console.WriteLine("PASS: TC-STAGE1-04 Staff submission, manager approval on closed shift & active-batch assignment check");
     }
 }

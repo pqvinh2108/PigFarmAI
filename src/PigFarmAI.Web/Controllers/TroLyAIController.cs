@@ -15,6 +15,7 @@ namespace PigFarmAI.Web.Controllers;
 public class TroLyAIController(
     IOpenAiChatService chat,
     ILivestockAuthorizationService authService,
+    ILivestockMetricService metricService,
     ApplicationDbContext context) : Controller
 {
     [HttpGet]
@@ -118,20 +119,14 @@ public class TroLyAIController(
             decimal? kgCanMau = (canMauGanNhat != null && canMauGanNhat.SoKg.HasValue && canMauGanNhat.SoCon > 0)
                 ? Math.Round(canMauGanNhat.SoKg.Value / canMauGanNhat.SoCon.Value, 1) : null;
 
-            int soNgayNuoi = Math.Max(0, (DateTime.Today - batch.NgayTao.Date).Days);
-            decimal? adg = null;
-            if (kgCanMau.HasValue && trongLuongGiongBinhQuan.HasValue && soNgayNuoi > 0)
-            {
-                decimal delta = kgCanMau.Value - trongLuongGiongBinhQuan.Value;
-                if (delta > 0) adg = Math.Round((delta / soNgayNuoi) * 1000m, 0);
-            }
+            int soNgayNuoi = metricService.CalculateAgeInDays(batch.NgayTao, DateTime.Today);
+            decimal? adg = (kgCanMau.HasValue && trongLuongGiongBinhQuan.HasValue && soNgayNuoi > 0)
+                ? metricService.CalculateAdgGramPerDay(kgCanMau.Value, trongLuongGiongBinhQuan.Value, soNgayNuoi)
+                : null;
 
-            decimal baseWeight = trongLuongGiongBinhQuan ?? 20m;
-            decimal trongLuongHienTai = kgCanMau
-                ?? Math.Round(Math.Min(115m, baseWeight + (soNgayNuoi * 0.70m)), 1);
-            decimal kgTangTrong = (ton * trongLuongHienTai) + kgXuat - (moDan * baseWeight);
-            decimal? fcr = (kgTangTrong > 0 && totalCamKg > 0) ? Math.Round(totalCamKg / kgTangTrong, 2) : null;
-            decimal tyLeHaoHut = moDan > 0 ? Math.Round((decimal)chet / moDan * 100m, 1) : 0m;
+            decimal? trongLuongHienTai = metricService.EstimateCurrentWeightKg(kgCanMau, trongLuongGiongBinhQuan, soNgayNuoi, moDan);
+            decimal? fcr = metricService.CalculateFcr(totalCamKg, ton, trongLuongHienTai, trongLuongGiongBinhQuan, kgXuat, moDan);
+            decimal tyLeHaoHut = (decimal)metricService.CalculateMortalityRatePercent(moDan, chet);
 
             var sb = new StringBuilder();
             sb.AppendLine($"[HỒ SƠ THỰC TẾ LÔ {batch.MaLo}] (Người hỏi: {role})");

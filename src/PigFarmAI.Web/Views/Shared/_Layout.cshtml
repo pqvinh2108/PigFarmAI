@@ -1,6 +1,10 @@
+@using Microsoft.EntityFrameworkCore
 @using PigFarmAI.Web.Models.Constants
 @using PigFarmAI.Web.Models
+@using PigFarmAI.Web.Models.ViewModels
 @inject Microsoft.AspNetCore.Identity.UserManager<ApplicationUser> Users
+@inject PigFarmAI.Web.Data.ApplicationDbContext DbContext
+@inject PigFarmAI.Web.Services.ILivestockAuthorizationService AuthService
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
@@ -12,6 +16,82 @@
     var staff = User.IsInRole(AppRoles.NhanVien);
     var canUseAi = User.Identity?.IsAuthenticated == true && !admin && (owner || manager || staff);
     var role = admin ? "Quản trị viên" : owner ? "Chủ trang trại" : manager ? "Quản lý" : staff ? "Nhân viên" : "Chưa gán vai trò";
+
+    var pendingApprovals = new List<PendingShiftTicketViewModel>();
+    var staffReturnTickets = new List<PendingShiftTicketViewModel>();
+    var staffPendingTickets = new List<PendingShiftTicketViewModel>();
+
+    if (account != null && !admin && (owner || manager || staff))
+    {
+        if (owner)
+        {
+            pendingApprovals = await DbContext.PhieuNghiepVus.AsNoTracking()
+                .Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)
+                .OrderByDescending(p => p.TaoLuc)
+                .ThenByDescending(p => p.PhieuId)
+                .Select(p => new PendingShiftTicketViewModel
+                {
+                    PhieuId = p.PhieuId,
+                    MaPhieu = p.MaPhieu,
+                    LoaiPhieu = p.LoaiPhieu,
+                    MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
+                    NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
+                    NgayNghiepVu = p.TaoLuc,
+                    GhiChu = p.GhiChu,
+                    TrangThai = p.TrangThai
+                })
+                .ToListAsync();
+        }
+        else if (manager)
+        {
+            var permittedLoIds = await AuthService.GetPermittedLoIdsAsync(User);
+            pendingApprovals = await DbContext.PhieuNghiepVus.AsNoTracking()
+                .Where(p => permittedLoIds.Contains(p.LoId)
+                         && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan
+                         && p.NguoiLapId != account.Id
+                         && (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau))
+                .OrderByDescending(p => p.TaoLuc)
+                .ThenByDescending(p => p.PhieuId)
+                .Select(p => new PendingShiftTicketViewModel
+                {
+                    PhieuId = p.PhieuId,
+                    MaPhieu = p.MaPhieu,
+                    LoaiPhieu = p.LoaiPhieu,
+                    MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
+                    NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
+                    NgayNghiepVu = p.TaoLuc,
+                    GhiChu = p.GhiChu,
+                    TrangThai = p.TrangThai
+                })
+                .ToListAsync();
+        }
+        else if (staff)
+        {
+            var myTickets = await DbContext.PhieuNghiepVus.AsNoTracking()
+                .Where(p => p.NguoiLapId == account.Id
+                         && (p.TrangThai == TrangThaiPhieuConstants.TraLai || p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan))
+                .OrderByDescending(p => p.TaoLuc)
+                .ThenByDescending(p => p.PhieuId)
+                .Select(p => new PendingShiftTicketViewModel
+                {
+                    PhieuId = p.PhieuId,
+                    MaPhieu = p.MaPhieu,
+                    LoaiPhieu = p.LoaiPhieu,
+                    MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
+                    NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
+                    NgayNghiepVu = p.TaoLuc,
+                    GhiChu = p.GhiChu,
+                    TrangThai = p.TrangThai
+                })
+                .ToListAsync();
+            staffReturnTickets = myTickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.TraLai).ToList();
+            staffPendingTickets = myTickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan).ToList();
+        }
+    }
+
+    var pendingApprovalCount = pendingApprovals.Count;
+    var latestPendingApproval = pendingApprovals.FirstOrDefault();
+    var notificationCount = (owner || manager) ? pendingApprovalCount : staffReturnTickets.Count;
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -65,7 +145,13 @@
             </nav>
             <div class="sidebar-group-title">THƯƠNG MẠI & PHÊ DUYỆT</div>
             <nav class="sidebar-nav">
-                <a class="nav-link @(action == "PendingApproval" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="PendingApproval"><i class="bi bi-shield-check"></i><span>Phê duyệt cấp cao</span></a>
+                <a class="nav-link @(action == "PendingApproval" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="PendingApproval">
+                    <i class="bi bi-shield-check"></i><span>Phê duyệt cấp cao</span>
+                    @if (pendingApprovalCount > 0)
+                    {
+                        <span class="badge rounded-pill bg-danger ms-auto">@pendingApprovalCount</span>
+                    }
+                </a>
                 <a class="nav-link @(controller == "PhieuNghiepVu" && action == "CreateXuatBan" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan"><i class="bi bi-truck-front-fill"></i><span>Xuất bán heo</span></a>
                 <a class="nav-link @(controller == "SoPhatSinh" ? "active" : "")" asp-controller="SoPhatSinh" asp-action="Index"><i class="bi bi-journal-bookmark-fill"></i><span>Sổ phát sinh số đàn</span></a>
                 <a class="nav-link @(controller == "PhieuNghiepVu" && action != "PendingApproval" && action != "CreateXuatBan" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="Index"><i class="bi bi-journal-text"></i><span>Tra cứu phiếu</span></a>
@@ -83,7 +169,13 @@
             <nav class="sidebar-nav">
                 <a class="nav-link @(controller == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index"><i class="bi bi-speedometer2"></i><span>Bàn làm việc ca trực</span></a>
                 <a class="nav-link @(controller == "NhatKyNgay" ? "active" : "")" asp-controller="NhatKyNgay" asp-action="Index"><i class="bi bi-calendar2-check-fill"></i><span>Theo dõi & chốt ca</span></a>
-                <a class="nav-link @(action == "PendingApproval" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="PendingApproval"><i class="bi bi-check2-square"></i><span>Duyệt phiếu ca trực</span></a>
+                <a class="nav-link @(action == "PendingApproval" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="PendingApproval">
+                    <i class="bi bi-check2-square"></i><span>Duyệt phiếu ca trực</span>
+                    @if (pendingApprovalCount > 0)
+                    {
+                        <span class="badge rounded-pill bg-danger ms-auto">@pendingApprovalCount</span>
+                    }
+                </a>
                 <a class="nav-link @(controller == "PhieuNghiepVu" && action != "PendingApproval" && action != "CreateCanMau" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="Index"><i class="bi bi-card-checklist"></i><span>Phiếu tác nghiệp</span></a>
             </nav>
             <div class="sidebar-group-title">KỸ THUẬT & ĐÀN PHỤ TRÁCH</div>
@@ -139,6 +231,128 @@
                     <i class="bi bi-calendar3 text-success"></i>
                     <span>@DateTime.Now.ToString("dd'/'MM'/'yyyy")</span>
                 </div>
+                @if (account != null && !admin && (owner || manager || staff))
+                {
+                    <div class="dropdown">
+                        <button type="button"
+                                class="btn btn-light border rounded-pill position-relative d-inline-flex align-items-center justify-content-center"
+                                style="width: 40px; height: 40px;"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                                aria-label="Thông báo phiếu nghiệp vụ"
+                                title="Thông báo phiếu nghiệp vụ">
+                            <i class="bi @(notificationCount > 0 ? "bi-bell-fill text-warning-emphasis" : "bi-bell text-secondary") fs-6"></i>
+                            @if (notificationCount > 0)
+                            {
+                                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.68rem;">
+                                    @notificationCount
+                                </span>
+                            }
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm p-0 border-0" style="width: 390px; max-width: 92vw; max-height: 460px; overflow-y: auto;">
+                            <li class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center">
+                                <span class="fw-bold text-dark small">
+                                    <i class="bi bi-bell-fill text-warning-emphasis me-1"></i>
+                                    @((owner || manager) ? $"Thông báo phê duyệt ({pendingApprovalCount})" : $"Thông báo phiếu của tôi ({notificationCount})")
+                                </span>
+                                <a asp-controller="PhieuNghiepVu" asp-action="@((owner || manager) ? "PendingApproval" : "Index")" class="small text-decoration-none fw-semibold">
+                                    Xem tất cả
+                                </a>
+                            </li>
+                            @if (owner || manager)
+                            {
+                                @if (pendingApprovalCount == 0)
+                                {
+                                    <li class="px-3 py-4 text-center text-muted small">
+                                        <i class="bi bi-check2-circle fs-4 text-success d-block mb-1"></i>
+                                        Hiện không có phiếu nào đang chờ phê duyệt.
+                                    </li>
+                                }
+                                else
+                                {
+                                    @foreach (var p in pendingApprovals.Take(6))
+                                    {
+                                        var typeLabel = p.LoaiPhieu switch
+                                        {
+                                            LoaiPhieuConstants.ChamSoc => "Chăm sóc",
+                                            LoaiPhieuConstants.CanMau => "Cân mẫu",
+                                            LoaiPhieuConstants.MoLo => "Mở đàn",
+                                            LoaiPhieuConstants.XuatBan => "Xuất bán",
+                                            _ => p.LoaiPhieu
+                                        };
+                                        <li class="px-3 py-2 border-bottom">
+                                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                                <div class="min-w-0">
+                                                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.68rem;">@typeLabel</span>
+                                                        <strong class="small text-dark font-monospace">@p.MaPhieu</strong>
+                                                        <span class="small text-muted">· @p.MaLo</span>
+                                                    </div>
+                                                    <div class="small text-muted mt-1">
+                                                        <i class="bi bi-person me-1"></i>@p.NguoiLap · @p.NgayNghiepVu.ToString("dd/MM HH:mm")
+                                                    </div>
+                                                    @if (!string.IsNullOrWhiteSpace(p.GhiChu))
+                                                    {
+                                                        <div class="small text-secondary text-truncate" style="max-width: 220px;">@p.GhiChu</div>
+                                                    }
+                                                </div>
+                                                <div class="d-flex flex-column gap-1 flex-shrink-0">
+                                                    <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@p.PhieuId" method="post" class="d-inline">
+                                                        @Html.AntiForgeryToken()
+                                                        <button type="submit" class="btn btn-sm btn-success py-0 px-2 w-100">
+                                                            <i class="bi bi-check2-circle me-1"></i>Duyệt ngay
+                                                        </button>
+                                                    </form>
+                                                    <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId" class="btn btn-sm btn-outline-secondary py-0 px-2 w-100">
+                                                        Xem
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        </li>
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                @if (!staffReturnTickets.Any() && !staffPendingTickets.Any())
+                                {
+                                    <li class="px-3 py-4 text-center text-muted small">
+                                        Chưa có thông báo mới nào cho phiếu của bạn.
+                                    </li>
+                                }
+                                else
+                                {
+                                    @foreach (var p in staffReturnTickets.Take(3))
+                                    {
+                                        <li class="px-3 py-2 border-bottom bg-danger-subtle bg-opacity-10">
+                                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                                <div class="min-w-0">
+                                                    <span class="badge bg-danger text-white" style="font-size: 0.68rem;">Cần sửa</span>
+                                                    <strong class="small text-dark font-monospace ms-1">@p.MaPhieu</strong>
+                                                    <div class="small text-muted">@p.MaLo · @p.NgayNghiepVu.ToString("dd/MM HH:mm")</div>
+                                                </div>
+                                                <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@p.PhieuId" class="btn btn-sm btn-danger py-0 px-2 flex-shrink-0">Sửa</a>
+                                            </div>
+                                        </li>
+                                    }
+                                    @foreach (var p in staffPendingTickets.Take(3))
+                                    {
+                                        <li class="px-3 py-2 border-bottom">
+                                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                                <div class="min-w-0">
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border" style="font-size: 0.68rem;">Chờ duyệt</span>
+                                                    <strong class="small text-dark font-monospace ms-1">@p.MaPhieu</strong>
+                                                    <div class="small text-muted">@p.MaLo · @p.NgayNghiepVu.ToString("dd/MM HH:mm")</div>
+                                                </div>
+                                                <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId" class="btn btn-sm btn-outline-secondary py-0 px-2 flex-shrink-0">Xem</a>
+                                            </div>
+                                        </li>
+                                    }
+                                }
+                            }
+                        </ul>
+                    </div>
+                }
                 <div class="dropdown">
                     <button class="profile-trigger" data-bs-toggle="dropdown" aria-expanded="false">
                         <span class="profile-monogram">@(name.Length > 0 ? name[..1].ToUpper() : "P")</span>
@@ -166,6 +380,35 @@
             </div>
         </header>
         <main class="app-content" id="mainContent" tabindex="-1">
+            @if ((owner || manager) && pendingApprovalCount > 0 && latestPendingApproval != null && !(controller == "PhieuNghiepVu" && action == "PendingApproval"))
+            {
+                <div class="alert alert-warning border border-warning shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4" role="alert">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                            <i class="bi bi-bell-fill fs-5"></i>
+                        </span>
+                        <div>
+                            <div class="fw-bold text-dark">
+                                Thông báo phê duyệt: Có @pendingApprovalCount phiếu nghiệp vụ từ nhân viên đang chờ bạn xét duyệt
+                            </div>
+                            <div class="small text-muted">
+                                Mới nhất: <strong class="text-dark">@latestPendingApproval.MaPhieu</strong> · Lô <strong class="text-dark">@latestPendingApproval.MaLo</strong> do <strong class="text-dark">@latestPendingApproval.NguoiLap</strong> gửi lúc @latestPendingApproval.NgayNghiepVu.ToString("dd/MM/yyyy HH:mm")
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@latestPendingApproval.PhieuId" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-sm btn-success fw-semibold">
+                                <i class="bi bi-check2-circle me-1"></i>Duyệt phiếu mới nhất
+                            </button>
+                        </form>
+                        <a asp-controller="PhieuNghiepVu" asp-action="PendingApproval" class="btn btn-sm btn-outline-dark fw-semibold">
+                            <i class="bi bi-list-check me-1"></i>Mở danh sách chờ duyệt
+                        </a>
+                    </div>
+                </div>
+            }
             @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success" role="status"><i class="bi bi-check-circle me-2"></i>@success</div> }
             @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-circle me-2"></i>@error</div> }
             @RenderBody()

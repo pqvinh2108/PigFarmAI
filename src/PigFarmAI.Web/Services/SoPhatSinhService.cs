@@ -13,6 +13,7 @@ public interface ISoPhatSinhService
     Task<int> GetStockAtTimeAsync(long loId, DateTime atTime);
     Task<List<SoPhatSinhHistoryItemViewModel>> GetLedgerHistoryAsync(long loId);
     Task<(bool Success, string? ErrorMessage)> PostApprovedPhieuAsync(long phieuId, string userId);
+    Task<(bool Success, string? ErrorMessage)> PostDieuChinhPhieuAsync(long dieuChinhPhieuId, long phieuGocId, string userId);
     Task<(bool IsValid, string? ErrorMessage)> ValidateStockTimelineAsync(long loId, DateTime atTime, int deltaSoCon);
     Task AddAuditLogAsync(string userId, long? phieuId, string hanhDong, string? noiDung, string? truocJson = null, string? sauJson = null);
 }
@@ -295,6 +296,110 @@ public class SoPhatSinhService : ISoPhatSinhService
         // Ghi nhật ký kiểm toán LichSuXuLy
         await AddAuditLogAsync(userId, phieu.PhieuId, LichSuHanhDongConstants.GhiSo,
             $"Ghi {unpostedDetails.Count} bút toán vào Sổ phát sinh số đàn từ phiếu chính thức {phieu.MaPhieu}.");
+
+        await _context.SaveChangesAsync();
+        return (true, null);
+    }
+
+    public async Task<(bool Success, string? ErrorMessage)> PostDieuChinhPhieuAsync(long dieuChinhPhieuId, long phieuGocId, string userId)
+    {
+        var phieuDieuChinh = await _context.PhieuNghiepVus
+            .Include(p => p.ChiTietGhiNhans)
+            .FirstOrDefaultAsync(p => p.PhieuId == dieuChinhPhieuId);
+
+        var phieuGoc = await _context.PhieuNghiepVus
+            .Include(p => p.ChiTietGhiNhans)
+            .FirstOrDefaultAsync(p => p.PhieuId == phieuGocId);
+
+        if (phieuDieuChinh == null || phieuGoc == null)
+            return (false, "Không tìm thấy phiếu điều chỉnh hoặc phiếu gốc.");
+
+        if (phieuDieuChinh.TrangThai != TrangThaiPhieuConstants.ChinhThuc)
+            return (false, "Phiếu điều chỉnh chưa ở trạng thái Chính thức.");
+
+        if (phieuGoc.LoId != phieuDieuChinh.LoId)
+            return (false, "Phiếu điều chỉnh và phiếu gốc không thuộc cùng một lô nuôi.");
+
+        if (phieuGoc.TrangThai == TrangThaiPhieuConstants.Huy)
+            return (false, $"Phiếu gốc {phieuGoc.MaPhieu} đã bị hủy hoặc đã được điều chỉnh trước đó.");
+
+        // Khóa hàng Lô nuôi ở mức SQL Server (Row Lock)
+        await _context.Database.ExecuteSqlRawAsync(
+            "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieuDieuChinh.LoId);
+
+        // Tìm các bút toán của phiếu gốc chưa từng bị đảo
+        var reversedIds = await _context.SoPhatSinhs
+            .Where(s => s.DaoButToanId.HasValue)
+            .Select(s => s.DaoButToanId!.Value)
+            .ToListAsync();
+
+        var originalEntries = await _context.SoPhatSinhs
+            .Include(s => s.ChiTietNguon)
+            .Where(s => s.PhieuCanCuId == phieuGocId && s.ChiTietNguonId.HasValue && !reversedIds.Contains(s.ButToanId))
+            .ToListAsync();
+
+        var newEligibleDetails = phieuDieuChinh.ChiTietGhiNhans
+            .Where(ct => ct.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan ||
+                         ct.LoaiGhiNhan == LoaiGhiNhanConstants.Chet ||
+                         ct.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan)
+            .ToList();
+
+        // Kiểm tra dòng thời gian tồn đàn sau khi đảo cũ + ghi mới
+        var history = await GetLedgerHistoryAsync(phieuDieuChinh.LoId);
+        var reversalMovements = originalEntries.Select(orig =>
+        {
+            int c = orig.ChiTietNguon?.SoCon ?? 0;
+            int delta = orig.ChiTietNguon?.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan ? -c : c;
+            DateTime ts = orig.ChiTietNguon?.PhatSinhLuc ?? orig.GhiSoLuc;
+            return new StockMovement(ts, delta);
+        });
+        var newMovements = newEligibleDetails.Select(ct => new StockMovement(
+            ct.PhatSinhLuc,
+            ct.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan ? (ct.SoCon ?? 0) : -(ct.SoCon ?? 0)));
+
+        var simulated = history.Select(h => new StockMovement(h.PhatSinhLuc, h.BienDong))
+            .Concat(reversalMovements)
+            .Concat(newMovements);
+
+        if (!StockTimeline.IsNonNegative(simulated))
+        {
+            return (false, "Không thể điều chỉnh vì biến động mới làm âm số đàn tại một thời điểm phát sinh.");
+        }
+
+        // 1. Ghi các bút toán đảo cho phiếu gốc
+        foreach (var orig in originalEntries)
+        {
+            _context.SoPhatSinhs.Add(new SoPhatSinh
+            {
+                DaoButToanId = orig.ButToanId,
+                PhieuCanCuId = phieuDieuChinh.PhieuId,
+                GhiSoLuc = orig.ChiTietNguon?.PhatSinhLuc ?? orig.GhiSoLuc
+            });
+        }
+
+        // 2. Ghi các bút toán mới từ phiếu điều chỉnh
+        foreach (var ct in newEligibleDetails)
+        {
+            _context.SoPhatSinhs.Add(new SoPhatSinh
+            {
+                ChiTietNguonId = ct.ChiTietId,
+                PhieuCanCuId = phieuDieuChinh.PhieuId,
+                GhiSoLuc = DateTime.Now
+            });
+        }
+
+        // 3. Đánh dấu phiếu gốc đã được thay thế (Huy) để các truy vấn ChiTietGhiNhan (Cám, Cân mẫu...) không cộng trùng
+        phieuGoc.TrangThai = TrangThaiPhieuConstants.Huy;
+        var tag = $"[Đã điều chỉnh bởi {phieuDieuChinh.MaPhieu}]";
+        phieuGoc.GhiChu = string.IsNullOrWhiteSpace(phieuGoc.GhiChu)
+            ? tag
+            : (phieuGoc.GhiChu.Contains(tag) ? phieuGoc.GhiChu : $"{phieuGoc.GhiChu} {tag}");
+        if (phieuGoc.GhiChu.Length > 1000) phieuGoc.GhiChu = phieuGoc.GhiChu.Substring(0, 1000);
+
+        await AddAuditLogAsync(userId, phieuGoc.PhieuId, LichSuHanhDongConstants.Huy,
+            $"Phiếu {phieuGoc.MaPhieu} được điều chỉnh thay thế bởi phiếu {phieuDieuChinh.MaPhieu} (đã đảo {originalEntries.Count} bút toán).");
+        await AddAuditLogAsync(userId, phieuDieuChinh.PhieuId, LichSuHanhDongConstants.GhiSo,
+            $"Áp dụng điều chỉnh từ phiếu {phieuGoc.MaPhieu}: đảo {originalEntries.Count} bút toán cũ và ghi {newEligibleDetails.Count} bút toán mới.");
 
         await _context.SaveChangesAsync();
         return (true, null);

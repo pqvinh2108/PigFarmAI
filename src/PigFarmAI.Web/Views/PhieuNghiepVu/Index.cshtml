@@ -22,7 +22,7 @@
             <p class="text-muted small mb-0">Vòng đời phiếu chăn nuôi: Nháp &rarr; Chờ xác nhận &rarr; Chính thức / Trả lại / Hủy</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            @if (isChuTrai)
+            @if (isChuTrai || isQuanLy)
             {
                 <a asp-action="CreateMoLo" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">
                     <i class="bi bi-door-open text-success"></i> Mở Đàn Mới
@@ -88,12 +88,32 @@
         </form>
     </div>
 
+    @if (isChuTrai || isQuanLy)
+    {
+        <form asp-action="BatchApprove" method="post" id="batchApproveForm" class="mb-2 d-flex align-items-center justify-content-between bg-light rounded-3 px-3 py-2 border">
+            @Html.AntiForgeryToken()
+            <div class="small text-muted">
+                <i class="bi bi-check2-all text-success me-1"></i>
+                Chọn các phiếu <strong>Chờ xác nhận</strong> hợp lệ để duyệt nhanh hàng loạt.
+            </div>
+            <button type="submit" class="btn btn-sm btn-success fw-semibold" id="btnBatchApprove" disabled>
+                <i class="bi bi-check2-square me-1"></i>Duyệt nhanh đã chọn (<span id="batchCount">0</span>)
+            </button>
+        </form>
+    }
+
     <!-- Modern Data Table -->
     <div class="card-modern">
         <div class="table-responsive-modern">
             <table class="table-farm" id="tablePhieuNghiepVu">
                 <thead>
                     <tr>
+                        @if (isChuTrai || isQuanLy)
+                        {
+                            <th style="width: 36px;">
+                                <input type="checkbox" class="form-check-input" id="chkSelectAllApprove" title="Chọn tất cả phiếu hợp lệ" />
+                            </th>
+                        }
                         <th>MÃ PHIẾU</th>
                         <th>LÔ NUÔI</th>
                         <th>CHUỒNG</th>
@@ -109,7 +129,7 @@
                     @if (!Model.Any())
                     {
                         <tr>
-                            <td colspan="9" class="text-center py-5 text-muted">
+                            <td colspan="@((isChuTrai || isQuanLy) ? 10 : 9)" class="text-center py-5 text-muted">
                                 <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
                                 Không có phiếu nghiệp vụ nào phù hợp với bộ lọc.
                             </td>
@@ -117,7 +137,17 @@
                     }
                     @foreach (var item in Model)
                     {
+                        bool canRowApprove = item.TrangThai == "CHO_XAC_NHAN" && (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && (item.LoaiPhieu == "CHAM_SOC" || item.LoaiPhieu == "CAN_MAU")));
                         <tr>
+                            @if (isChuTrai || isQuanLy)
+                            {
+                                <td>
+                                    @if (canRowApprove)
+                                    {
+                                        <input type="checkbox" class="form-check-input batch-approve-chk" name="selectedIds" form="batchApproveForm" value="@item.PhieuId" />
+                                    }
+                                </td>
+                            }
                             <td>
                                 <a asp-action="Details" asp-route-id="@item.PhieuId" class="fw-bold text-success text-decoration-none">
                                     @item.MaPhieu
@@ -207,11 +237,26 @@
                             </td>
                             <td class="text-end">
                                 <div class="d-inline-flex gap-1">
+                                    @if (item.TrangThai == "CHO_XAC_NHAN" && (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && (item.LoaiPhieu == "CHAM_SOC" || item.LoaiPhieu == "CAN_MAU"))))
+                                    {
+                                        <form asp-action="Approve" asp-route-id="@item.PhieuId" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-success" title="Phê duyệt chính thức phiếu này">
+                                                <i class="bi bi-check2-circle"></i> Duyệt
+                                            </button>
+                                        </form>
+                                    }
                                     @if ((item.TrangThai == "TRA_LAI" || item.TrangThai == "NHAP") && !string.IsNullOrEmpty(currentUserId) && item.NguoiLapId == currentUserId)
                                     {
                                         <a asp-action="Edit" asp-route-id="@item.PhieuId" class="btn btn-sm btn-outline-primary" title="Chỉnh sửa phiếu">
                                             <i class="bi bi-pencil-square"></i> Sửa
                                         </a>
+                                        <form asp-action="SendForApproval" asp-route-id="@item.PhieuId" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-farm-primary" title="Gửi duyệt ngay">
+                                                <i class="bi bi-send"></i> Gửi duyệt
+                                            </button>
+                                        </form>
                                     }
                                     <a asp-action="Details" asp-route-id="@item.PhieuId" class="btn btn-sm btn-light border" title="Xem chi tiết & phê duyệt">
                                         <i class="bi bi-eye"></i> Chi tiết
@@ -225,3 +270,28 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const selectAll = document.getElementById('chkSelectAllApprove');
+            const boxes = Array.from(document.querySelectorAll('.batch-approve-chk'));
+            const btnBatch = document.getElementById('btnBatchApprove');
+            const badgeCount = document.getElementById('batchCount');
+
+            function refreshBatchState() {
+                const checked = boxes.filter(b => b.checked).length;
+                if (badgeCount) badgeCount.textContent = checked;
+                if (btnBatch) btnBatch.disabled = checked === 0;
+            }
+
+            if (selectAll) {
+                selectAll.addEventListener('change', function () {
+                    boxes.forEach(b => b.checked = selectAll.checked);
+                    refreshBatchState();
+                });
+            }
+            boxes.forEach(b => b.addEventListener('change', refreshBatchState));
+        })();
+    </script>
+}

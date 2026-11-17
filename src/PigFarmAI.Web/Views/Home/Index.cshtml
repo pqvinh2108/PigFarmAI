@@ -16,10 +16,10 @@
     var batchCapacities = Model.ActiveBatches.Select(b => b.SucChuaChuong).ToList();
     var batchWeights = Model.ActiveBatches.Select(b => b.TrongLuongBinhQuanKg ?? 0m).ToList();
 
-    int gd1Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi <= 20).Sum(b => b.SoConHienTai);
-    int gd2Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi > 20 && b.SoNgayNuoi <= 60).Sum(b => b.SoConHienTai);
-    int gd3Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi > 60 && b.SoNgayNuoi <= 100).Sum(b => b.SoConHienTai);
-    int gd4Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi > 100).Sum(b => b.SoConHienTai);
+    int gd1Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi <= 30).Sum(b => b.SoConHienTai);
+    int gd2Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi > 30 && b.SoNgayNuoi <= 70).Sum(b => b.SoConHienTai);
+    int gd3Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi > 70 && b.SoNgayNuoi <= 110).Sum(b => b.SoConHienTai);
+    int gd4Count = Model.ActiveBatches.Where(b => b.SoNgayNuoi > 110).Sum(b => b.SoConHienTai);
 }
 
 <div class="page-container py-2">
@@ -383,7 +383,7 @@
                 <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
-                            @(Model.IsChuTrai ? "DUYỆT CẤP CAO (MỞ/XUẤT)" : "PHIẾU CA TRỰC CHỜ DUYỆT")
+                            @(Model.IsChuTrai ? "PHIẾU CA & ĐƠN CHỜ DUYỆT" : "PHIẾU CA TRỰC CHỜ DUYỆT")
                         </span>
                         <span class="badge bg-danger-subtle text-danger p-2 rounded-3 position-relative">
                             <i class="bi bi-hourglass-split fs-6"></i>
@@ -399,14 +399,15 @@
                     <div class="small text-muted mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
                         @if (Model.IsChuTrai)
                         {
-                            <span class="text-muted">Xuất bán: <strong class="@(Model.DonXuatBanChoDuyet > 0 ? "text-danger" : "text-dark")">@Model.DonXuatBanChoDuyet</strong></span>
+                            var soPhieuCa = Math.Max(0, Model.PhieuChoDuyet - Model.DonXuatBanChoDuyet);
+                            <span class="text-muted">Phiếu ca: <strong>@soPhieuCa</strong> · Xuất bán: <strong class="@(Model.DonXuatBanChoDuyet > 0 ? "text-danger" : "text-dark")">@Model.DonXuatBanChoDuyet</strong></span>
                         }
                         else
                         {
                             <span class="text-muted">Duyệt cho nhân viên ca</span>
                         }
                         <a asp-controller="PhieuNghiepVu" asp-action="@(canApprove ? "PendingApproval" : "Index")" class="text-decoration-none text-danger fw-bold" style="font-size: 0.75rem;">
-                            Xử lý ngay &rarr;
+                            Duyệt ngay &rarr;
                         </a>
                     </div>
                 </div>
@@ -654,9 +655,71 @@
                 </section>
             </div>
 
-            <!-- Cột Phải: Executive Hub (AI Copilot, Vận hành chuẩn, Hoạt động gần đây) -->
+            <!-- Cột Phải: Executive Hub (Phiếu chờ duyệt, AI Copilot, Vận hành chuẩn, Hoạt động gần đây) -->
             <div class="col-xl-4">
                 <div class="d-flex flex-column gap-3">
+                    <!-- Thẻ 0: Hàng Đợi Phiếu Ca Trực & Nghiệp Vụ Chờ Duyệt -->
+                    <section class="card card-modern border-0 shadow-sm rounded-4 p-3 bg-white" aria-label="Phiếu ca trực và nghiệp vụ chờ duyệt">
+                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                            <div>
+                                <h6 class="fw-bold mb-0 text-dark">
+                                    <i class="bi bi-check2-square text-warning me-1"></i>
+                                    Phiếu Ca Trực &amp; Nghiệp Vụ Chờ Duyệt (@Model.PhieuChoDuyet)
+                                </h6>
+                                <small class="text-muted">Gồm phiếu từ Quản lý &amp; Nhân viên gửi lên</small>
+                            </div>
+                            <a asp-controller="PhieuNghiepVu" asp-action="PendingApproval" class="btn btn-sm btn-light border flex-shrink-0">
+                                Tất cả &rarr;
+                            </a>
+                        </div>
+
+                        @if (!Model.PendingShiftTickets.Any())
+                        {
+                            <div class="text-center py-3 text-muted small">
+                                <i class="bi bi-check2-all fs-4 text-success d-block mb-1"></i>
+                                Không có phiếu nghiệp vụ nào đang chờ duyệt.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="list-group list-group-flush">
+                                @foreach (var p in Model.PendingShiftTickets)
+                                {
+                                    var (typeLabel, typeClass) = p.LoaiPhieu switch
+                                    {
+                                        LoaiPhieuConstants.CanMau => ("Cân mẫu", "bg-info-subtle text-info-emphasis"),
+                                        LoaiPhieuConstants.MoLo => ("Mở đàn", "bg-success-subtle text-success"),
+                                        LoaiPhieuConstants.XuatBan => ("Xuất bán", "bg-warning-subtle text-warning-emphasis"),
+                                        _ => ("Chăm sóc", "bg-primary-subtle text-primary")
+                                    };
+                                    <div class="list-group-item px-0 py-2 border-bottom d-flex justify-content-between align-items-center gap-2">
+                                        <div class="min-w-0">
+                                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                <span class="badge @typeClass">@typeLabel</span>
+                                                <strong class="small text-dark font-monospace">@p.MaPhieu</strong>
+                                                <span class="small text-muted">· @p.MaLo</span>
+                                            </div>
+                                            <div class="small text-muted text-truncate mt-1">
+                                                <i class="bi bi-person me-1"></i>@p.NguoiLap · @p.NgayNghiepVu.ToString("dd/MM/yyyy HH:mm")
+                                            </div>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                            <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@p.PhieuId" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-success rounded-pill px-2">
+                                                    <i class="bi bi-check2-circle me-1"></i>Duyệt
+                                                </button>
+                                            </form>
+                                            <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId" class="btn btn-sm btn-outline-primary rounded-pill px-2">
+                                                Chi tiết
+                                            </a>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </section>
+
                     <!-- Thẻ 1: Khẩu Lệnh Trợ Lý AI PigFarm Copilot -->
                     <div class="card border-0 shadow-sm rounded-4 p-3" 
                          style="background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 50%, #e0f2fe 100%); border: 1px solid #bbf7d0 !important;">
@@ -896,10 +959,10 @@
                     type: 'doughnut',
                     data: {
                         labels: [
-                            '1. Nhập đàn (1-20 ngày)',
-                            '2. Tăng trưởng (21-60 ngày)',
-                            '3. Vỗ béo (61-100 ngày)',
-                            '4. Xuất bán (>100 ngày)'
+                            '1. Úm & Tập ăn (1-30 ngày)',
+                            '2. Tăng trưởng (31-70 ngày)',
+                            '3. Vỗ béo (71-110 ngày)',
+                            '4. Sẵn sàng xuất (>110 ngày)'
                         ],
                         datasets: [{
                             data: total > 0 ? [gd1, gd2, gd3, gd4] : [1],

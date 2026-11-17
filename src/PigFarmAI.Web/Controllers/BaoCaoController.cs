@@ -12,7 +12,10 @@ namespace PigFarmAI.Web.Controllers;
 [Authorize(Roles = $"{AppRoles.ChuTrai},{AppRoles.QuanLy}")]
 public class BaoCaoController(
     ApplicationDbContext context,
-    ILivestockAuthorizationService authorization) : Controller
+    ILivestockAuthorizationService authorization,
+    ILivestockMetricService metricService,
+    IFeedQuotaService feedQuotaService,
+    ISoPhatSinhService soPhatSinhService) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(string? trangThai)
@@ -21,6 +24,48 @@ public class BaoCaoController(
 
         var model = await BuildReportAsync(trangThai);
         return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = AppRoles.ChuTrai)]
+    public async Task<IActionResult> SetMonthlyFeedQuota(long loId, decimal quotaKg)
+    {
+        if (await authorization.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (quotaKg < 0 || quotaKg > 1000000m)
+        {
+            TempData["ErrorMessage"] = "Hạn mức cám tháng không hợp lệ.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        string userName = User.Identity?.Name ?? "Chủ trại";
+        await feedQuotaService.SetMonthlyQuotaAsync(loId, DateTime.Today.Year, DateTime.Today.Month, quotaKg, userName);
+        TempData["SuccessMessage"] = $"Đã cập nhật hạn mức cám tháng {DateTime.Today:MM/yyyy} là {quotaKg:N1} kg.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetWeeklyFeedAllocations(long loId, decimal week1Kg, decimal week2Kg, decimal week3Kg, decimal week4Kg)
+    {
+        if (await authorization.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await authorization.CanManageLoAsync(User, loId)) return Forbid();
+
+        int baselineStock = await soPhatSinhService.GetCurrentStockAsync(loId);
+        string userName = User.Identity?.Name ?? "Quản lý";
+        var (ok, err) = await feedQuotaService.SetWeeklyAllocationsAsync(
+            loId, DateTime.Today.Year, DateTime.Today.Month,
+            week1Kg, week2Kg, week3Kg, week4Kg, baselineStock, userName);
+
+        if (ok)
+        {
+            TempData["SuccessMessage"] = $"Đã phân chia Quỹ cám tháng ra 4 tuần (Tổng: {(week1Kg + week2Kg + week3Kg + week4Kg):N1} kg, nền {baselineStock} con). Hệ thống sẽ tự chia ngày cho nhân viên.";
+        }
+        else
+        {
+            TempData["ErrorMessage"] = err ?? "Không thể lưu phân bổ cám 4 tuần.";
+        }
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpGet]
@@ -116,6 +161,35 @@ public class BaoCaoController(
         var canMauByLo = canMauRecords.GroupBy(c => c.PhieuNghiepVu!.LoId).ToDictionary(g => g.Key, g => g.ToList());
 
         var entriesByLo = ledgerEntries.GroupBy(s => s.PhieuCanCu!.LoId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var sevenDaysAgo = DateTime.Today.AddDays(-6);
+        var monthStart = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+        var weeklyCamByLo = loIds.Count == 0
+            ? new Dictionary<long, decimal>()
+            : await context.ChiTietGhiNhans.AsNoTracking()
+                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam
+                         && c.PhieuNghiepVu != null
+                         && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc
+                         && loIds.Contains(c.PhieuNghiepVu.LoId)
+                         && c.PhatSinhLuc >= sevenDaysAgo)
+                .GroupBy(c => c.PhieuNghiepVu!.LoId)
+                .Select(g => new { LoId = g.Key, TotalKg = g.Sum(x => x.SoKg ?? 0m) })
+                .ToDictionaryAsync(x => x.LoId, x => x.TotalKg);
+
+        var monthlyCamByLo = loIds.Count == 0
+            ? new Dictionary<long, decimal>()
+            : await context.ChiTietGhiNhans.AsNoTracking()
+                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam
+                         && c.PhieuNghiepVu != null
+                         && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc
+                         && loIds.Contains(c.PhieuNghiepVu.LoId)
+                         && c.PhatSinhLuc >= monthStart)
+                .GroupBy(c => c.PhieuNghiepVu!.LoId)
+                .Select(g => new { LoId = g.Key, TotalKg = g.Sum(x => x.SoKg ?? 0m) })
+                .ToDictionaryAsync(x => x.LoId, x => x.TotalKg);
+
+        var monthQuotas = await feedQuotaService.GetAllQuotasForMonthAsync(DateTime.Today.Year, DateTime.Today.Month);
         var model = new BaoCaoTongHopViewModel { TrangThaiFilter = filter };
 
         decimal totalFarmWeightGain = 0m;
@@ -182,7 +256,7 @@ public class BaoCaoController(
 
             var endRef = batch.DangHoatDong ? DateTime.Today : (lastActivity?.Date ?? DateTime.Today);
             var startRef = (ngayMo ?? batch.NgayTao).Date;
-            var soNgay = Math.Max(0, (endRef - startRef).Days);
+            var soNgay = metricService.CalculateAgeInDays(startRef, endRef);
             camByLo.TryGetValue(batch.LoId, out var camKg);
 
             // Xử lý dữ liệu Giống & Mở lô
@@ -204,14 +278,13 @@ public class BaoCaoController(
                 : null;
             DateTime? ngayCanMauGanNhat = canMauGanNhat?.PhatSinhLuc;
 
-            // Xác định trọng lượng bình quân hiện tại
+            // Xác định trọng lượng bình quân hiện tại (thống nhất qua ILivestockMetricService)
             decimal? trongLuongHienTai = kgCanMauGanNhat;
             if (!trongLuongHienTai.HasValue)
             {
                 if (batch.DangHoatDong && soNgay > 0)
                 {
-                    decimal giongKhoiDau = trongLuongGiongBinhQuan ?? 20m;
-                    trongLuongHienTai = Math.Round(Math.Min(120m, giongKhoiDau + (soNgay * 0.70m)), 1);
+                    trongLuongHienTai = metricService.EstimateCurrentWeightKg(null, trongLuongGiongBinhQuan, soNgay, moDan);
                 }
                 else if (!batch.DangHoatDong && xuatBan > 0 && kgXuat > 0)
                 {
@@ -228,19 +301,11 @@ public class BaoCaoController(
             if (kgCanMauGanNhat.HasValue && trongLuongGiongBinhQuan.HasValue && canMauGanNhat != null)
             {
                 int daysBetween = Math.Max(1, (canMauGanNhat.PhatSinhLuc.Date - startRef).Days);
-                decimal delta = kgCanMauGanNhat.Value - trongLuongGiongBinhQuan.Value;
-                if (delta > 0)
-                {
-                    adg = Math.Round((delta / daysBetween) * 1000m, 0);
-                }
+                adg = metricService.CalculateAdgGramPerDay(kgCanMauGanNhat.Value, trongLuongGiongBinhQuan.Value, daysBetween);
             }
             else if (!batch.DangHoatDong && xuatBan > 0 && soNgay > 0 && trongLuongHienTai.HasValue && trongLuongGiongBinhQuan.HasValue)
             {
-                decimal delta = trongLuongHienTai.Value - trongLuongGiongBinhQuan.Value;
-                if (delta > 0)
-                {
-                    adg = Math.Round((delta / soNgay) * 1000m, 0);
-                }
+                adg = metricService.CalculateAdgGramPerDay(trongLuongHienTai.Value, trongLuongGiongBinhQuan.Value, soNgay);
             }
 
             if (adg.HasValue)
@@ -249,15 +314,23 @@ public class BaoCaoController(
                 batchesWithAdg++;
             }
 
-            // Tính toán FCR = Tổng cám / Tổng kg tăng trọng
-            decimal? fcr = null;
-            decimal baseWeight = trongLuongGiongBinhQuan ?? 20m;
+            // Tính toán FCR = Tổng cám / Tổng kg tăng trọng (thống nhất qua ILivestockMetricService)
+            decimal? fcr = metricService.CalculateFcr(camKg, ton, trongLuongHienTai, trongLuongGiongBinhQuan, kgXuat, moDan);
+            decimal baseWeight = trongLuongGiongBinhQuan ?? LivestockMetricService.DefaultStarterWeightKg;
             decimal kgTangTrongHienTai = (ton * (trongLuongHienTai ?? baseWeight)) + kgXuat - (moDan * baseWeight);
             if (kgTangTrongHienTai > 0 && camKg > 0)
             {
-                fcr = Math.Round(camKg / kgTangTrongHienTai, 2);
                 totalFarmWeightGain += kgTangTrongHienTai;
             }
+
+            weeklyCamByLo.TryGetValue(batch.LoId, out var camTuanThucTe);
+            monthlyCamByLo.TryGetValue(batch.LoId, out var camThangDaDung);
+            decimal camTuanDinhMuc = batch.DangHoatDong && ton > 0
+                ? Math.Round(metricService.CalculateSuggestedDailyFeedKg(ton, soNgay) * 7m, 1)
+                : 0m;
+            decimal hanMucThang = monthQuotas.TryGetValue(batch.LoId, out var qEntry)
+                ? qEntry.QuotaKg
+                : metricService.CalculateDefaultMonthlyQuotaKg(ton, soNgay);
 
             var row = new BaoCaoLoItemViewModel
             {
@@ -275,6 +348,14 @@ public class BaoCaoController(
                 TonHienTai = ton,
                 TongCamKg = camKg,
                 TongKgXuatBan = kgXuat,
+                CamTuanThucTeKg = camTuanThucTe,
+                CamTuanDinhMucKg = camTuanDinhMuc,
+                HanMucCamThangKg = hanMucThang,
+                CamDaDungTrongThangKg = camThangDaDung,
+                Week1Kg = qEntry?.Week1Kg ?? 0m,
+                Week2Kg = qEntry?.Week2Kg ?? 0m,
+                Week3Kg = qEntry?.Week3Kg ?? 0m,
+                Week4Kg = qEntry?.Week4Kg ?? 0m,
 
                 // Chỉ số chuyên sâu Giai đoạn 4
                 TongKgGiong = tongKgGiong,

@@ -14,7 +14,7 @@
                         <i class="bi bi-pencil-square text-warning"></i>
                         <span>Chỉnh Sửa Phiếu Xuất Bán (@Model.MaPhieu)</span>
                     </h5>
-                    <span class="badge-status tra-lai">@trangThai</span>
+                    <span class="badge-status @(trangThai == "NHAP" ? "nhap" : "tra-lai")">@(trangThai == "NHAP" ? "Bản nháp" : "Bị trả lại")</span>
                 </div>
                 <div class="card-body-modern">
                     @if (!string.IsNullOrWhiteSpace(Model.GhiChu))
@@ -106,7 +106,7 @@
                                     <i class="bi bi-save"></i> Lưu thay đổi
                                 </button>
                                 <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary">
-                                    <i class="bi bi-send"></i> Lưu & Gửi duyệt lại
+                                    <i class="bi bi-send"></i> @(trangThai == "NHAP" ? "Lưu & Gửi duyệt" : "Lưu & Gửi duyệt lại")
                                 </button>
                             </div>
                         </div>

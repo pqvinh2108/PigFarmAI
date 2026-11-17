@@ -2319,3 +2319,8 @@ body {
   border-color: #94a3b8 !important;
   color: #0f172a !important;
 }
+
+/* Ẩn khung thông báo lỗi rỗng của ASP.NET Core Validation Summary khi chưa có lỗi */
+.validation-summary-valid {
+  display: none !important;
+}

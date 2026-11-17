@@ -1,0 +1,130 @@
+@model PigFarmAI.Web.Models.Entities.LoNuoi
+@{
+    ViewData["Title"] = $"Nghiệm Thu Lô {Model.MaLo}";
+    int soDanHienTai = ViewBag.SoDanHienTai is int sd ? sd : 0;
+    int tongMoDan = ViewBag.TongMoDan is int md ? md : 0;
+    decimal tongKgGiong = ViewBag.TongKgGiong is decimal kg ? kg : 0m;
+    decimal? tlGiongBq = ViewBag.TrongLuongGiongBq as decimal?;
+    int tongChet = ViewBag.TongChet is int c ? c : 0;
+    int tongXuatBan = ViewBag.TongXuatBan is int xb ? xb : 0;
+    decimal tongKgXuat = ViewBag.TongKgXuat is decimal kx ? kx : 0m;
+    decimal tongCamKg = ViewBag.TongCamKg is decimal cam ? cam : 0m;
+    int soNgayNuoi = ViewBag.SoNgayNuoi is int sn ? sn : 0;
+    DateTime startDate = ViewBag.StartDate is DateTime sDate ? sDate : Model.NgayTao;
+    DateTime endDate = ViewBag.EndDate is DateTime eDate ? eDate : DateTime.Today;
+    decimal? tlBinhQuan = ViewBag.TrongLuongBinhQuan as decimal?;
+    decimal? fcr = ViewBag.Fcr as decimal?;
+    double tyLeSong = ViewBag.TyLeSong is double tls ? tls : 0d;
+    double tyLeChet = ViewBag.TyLeChet is double tlc ? tlc : 0d;
+
+    bool fcrDatChuan = fcr.HasValue && fcr.Value <= 2.65m;
+    bool songDatChuan = tyLeSong >= 97.0;
+}
+
+<div class="page-container py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 d-print-none">
+        <div>
+            <div class="eyebrow">QUYẾT TOÁN CHU KỲ CHĂN NUÔI</div>
+            <h2 class="fw-bold mb-0"><i class="bi bi-file-earmark-check text-success me-2"></i>Biên Bản Nghiệm Thu Lô @Model.MaLo</h2>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" onclick="window.print()" class="btn btn-outline-primary">
+                <i class="bi bi-printer me-1"></i>In Biên Bản / Xuất PDF
+            </button>
+            <a asp-action="Details" asp-route-id="@Model.LoId" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Quay lại hồ sơ lô
+            </a>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm p-4">
+        <div class="text-center border-bottom pb-3 mb-4">
+            <div class="text-uppercase small text-muted fw-semibold">TRANG TRẠI CHĂN NUÔI PIGFARMAI</div>
+            <h3 class="fw-bold mt-1 mb-1">BIÊN BẢN NGHIỆM THU & QUYẾT TOÁN LÔ NUÔI @Model.MaLo</h3>
+            <div class="small text-muted">
+                Chuồng: <strong>@(Model.Chuong?.MaChuong) - @(Model.Chuong?.TenChuong)</strong> ·
+                Thời gian nuôi: <strong>@startDate.ToString("dd/MM/yyyy") → @endDate.ToString("dd/MM/yyyy")</strong> (@soNgayNuoi ngày) ·
+                Trạng thái: <span class="badge @(Model.DangHoatDong ? "bg-success" : "bg-secondary")">@(Model.DangHoatDong ? "Đang nuôi (Tạm tính)" : "Đã kết thúc")</span>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="p-3 bg-light rounded-3 h-100">
+                    <div class="small text-muted">Tỷ lệ sống toàn chu kỳ</div>
+                    <div class="fs-4 fw-bold @(songDatChuan ? "text-success" : "text-danger")">@tyLeSong.ToString("0.0")%</div>
+                    <div class="small text-muted">Chết: @tongChet / @tongMoDan con (@tyLeChet.ToString("0.00")%)</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-3 bg-light rounded-3 h-100">
+                    <div class="small text-muted">Hệ số chuyển hóa (FCR)</div>
+                    <div class="fs-4 fw-bold @(fcrDatChuan ? "text-success" : "text-warning-emphasis")">@(fcr.HasValue ? fcr.Value.ToString("0.00") : "—")</div>
+                    <div class="small text-muted">Chuẩn công nghiệp: ≤ 2.65</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-3 bg-light rounded-3 h-100">
+                    <div class="small text-muted">Tổng cám tiêu thụ</div>
+                    <div class="fs-4 fw-bold text-primary">@tongCamKg.ToString("N1") kg</div>
+                    <div class="small text-muted">@(tongMoDan > 0 ? $"~{(tongCamKg / tongMoDan):N1} kg/con mở" : "—")</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-3 bg-light rounded-3 h-100">
+                    <div class="small text-muted">Tổng sản lượng xuất bán</div>
+                    <div class="fs-4 fw-bold text-dark">@tongKgXuat.ToString("N1") kg</div>
+                    <div class="small text-muted">@tongXuatBan con (Tồn: @soDanHienTai con)</div>
+                </div>
+            </div>
+        </div>
+
+        <table class="table table-bordered align-middle mb-4">
+            <thead class="table-light">
+                <tr>
+                    <th>Hạng mục quyết toán</th>
+                    <th class="text-end">Số lượng / Giá trị</th>
+                    <th>Đánh giá / Ghi chú</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>1. Nhập giống mở đàn</td>
+                    <td class="text-end fw-semibold">@tongMoDan con (@tongKgGiong.ToString("N1") kg)</td>
+                    <td>Bình quân giống: @(tlGiongBq.HasValue ? $"{tlGiongBq.Value:N2} kg/con" : "—")</td>
+                </tr>
+                <tr>
+                    <td>2. Hao hụt (Heo chết trong kỳ)</td>
+                    <td class="text-end fw-semibold text-danger">@tongChet con (@tyLeChet.ToString("0.00")%)</td>
+                    <td>@(songDatChuan ? "Đạt chuẩn an toàn sinh học (≤ 3%)" : "Vượt ngưỡng hao hụt cho phép (> 3%)")</td>
+                </tr>
+                <tr>
+                    <td>3. Xuất bán thương phẩm</td>
+                    <td class="text-end fw-semibold">@tongXuatBan con (@tongKgXuat.ToString("N1") kg)</td>
+                    <td>@(tongXuatBan > 0 ? $"Bình quân xuất: {(tongKgXuat / tongXuatBan):N1} kg/con" : "Chưa có đợt xuất bán")</td>
+                </tr>
+                <tr>
+                    <td>4. Trọng lượng bình quân hiện tại / cuối kỳ</td>
+                    <td class="text-end fw-semibold">@(tlBinhQuan.HasValue ? $"{tlBinhQuan.Value:N1} kg/con" : "—")</td>
+                    <td>Cập nhật theo cân mẫu / xuất bán thực tế</td>
+                </tr>
+                <tr>
+                    <td>5. Tổng kết hiệu quả sử dụng cám (FCR)</td>
+                    <td class="text-end fw-bold">@(fcr.HasValue ? fcr.Value.ToString("0.00") : "Đang tích lũy")</td>
+                    <td>@(fcr.HasValue ? (fcrDatChuan ? "Đạt KPI thưởng hiệu suất cám" : "Cần rà soát thất thoát / định mức cám") : "Chờ thêm dữ liệu tăng trọng")</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="row text-center mt-5 pt-3">
+            <div class="col-6">
+                <div class="fw-bold">QUẢN LÝ TRẠI LẬP BIÊN BẢN</div>
+                <div class="small text-muted">(Ký & ghi rõ họ tên)</div>
+            </div>
+            <div class="col-6">
+                <div class="fw-bold">CHỦ TRANG TRẠI PHÊ DUYỆT</div>
+                <div class="small text-muted">(Ký & đóng dấu xác nhận)</div>
+            </div>
+        </div>
+    </div>
+</div>

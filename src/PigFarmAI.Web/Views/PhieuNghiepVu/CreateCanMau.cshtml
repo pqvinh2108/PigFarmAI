@@ -39,7 +39,9 @@
                     <form asp-action="CreateCanMau" method="post">
                         @Html.AntiForgeryToken()
                         <input type="hidden" asp-for="RequestKey" />
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
+                        <input type="hidden" asp-for="LuuNhap" id="inputLuuNhapCanMau" />
+                        <input type="hidden" asp-for="XacNhanNgay" id="inputXacNhanNgayCanMau" value="false" />
+                        <div asp-validation-summary="All" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
 
                         <div class="row mb-3">
                             <div class="col-md-6">
@@ -58,7 +60,7 @@
 
                         <div class="mb-3">
                             <label asp-for="PhatSinhLuc" class="form-label"></label>
-                            <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                            <input asp-for="PhatSinhLuc" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
                             <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
                         </div>
 
@@ -117,26 +119,33 @@
                             </div>
                         </div>
 
-                        @if (isChuTrai || isQuanLy)
-                        {
-                            <div class="form-section-box form-check">
-                                <input asp-for="XacNhanNgay" class="form-check-input ms-0 me-2" />
-                                <label asp-for="XacNhanNgay" class="form-check-label fw-semibold text-success"></label>
-                                <div class="text-muted small ms-4 mt-1">
-                                    Khi chọn tùy chọn này, kết quả cân mẫu sẽ chuyển sang trạng thái <strong>Chính thức</strong> ngay lập tức để phục vụ tính toán chỉ số ADG và dự báo xuất bán.
-                                </div>
-                            </div>
-                        }
-
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top mt-3">
                             <a asp-action="Index" class="btn btn-farm-secondary">Quay lại danh sách</a>
-                            <div class="d-flex gap-2">
-                                <button type="submit" name="submitAction" value="draft" class="btn btn-farm-outline">
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="submit" name="submitAction" value="draft" formnovalidate class="btn btn-farm-outline cancel" onclick="document.getElementById('inputLuuNhapCanMau').value='true';document.getElementById('inputXacNhanNgayCanMau').value='false';">
                                     <i class="bi bi-file-earmark me-1"></i>Lưu Nháp
                                 </button>
-                                <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary px-4">
-                                    <i class="bi bi-check2-circle me-1"></i>@(isChuTrai || isQuanLy ? "Lưu Kết Quả Cân" : "Gửi Phiếu Chờ Duyệt")
-                                </button>
+                                @if (isChuTrai)
+                                {
+                                    <button type="submit" name="submitAction" value="send" class="btn btn-outline-primary px-3" onclick="document.getElementById('inputLuuNhapCanMau').value='false';document.getElementById('inputXacNhanNgayCanMau').value='false';">
+                                        <i class="bi bi-hourglass-split me-1"></i>Lưu Chờ Duyệt
+                                    </button>
+                                    <button type="submit" name="submitAction" value="confirm" class="btn btn-farm-primary px-4" onclick="document.getElementById('inputLuuNhapCanMau').value='false';document.getElementById('inputXacNhanNgayCanMau').value='true';">
+                                        <i class="bi bi-check2-circle me-1"></i>Xác Nhận Chính Thức
+                                    </button>
+                                }
+                                else if (isQuanLy)
+                                {
+                                    <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary px-4" onclick="document.getElementById('inputLuuNhapCanMau').value='false';document.getElementById('inputXacNhanNgayCanMau').value='false';">
+                                        <i class="bi bi-send-check me-1"></i>Gửi Chủ Trại Phê Duyệt
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary px-4" onclick="document.getElementById('inputLuuNhapCanMau').value='false';document.getElementById('inputXacNhanNgayCanMau').value='false';">
+                                        <i class="bi bi-check2-circle me-1"></i>Gửi Phiếu Chờ Duyệt
+                                    </button>
+                                }
                             </div>
                         </div>
                     </form>

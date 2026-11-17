@@ -33,7 +33,9 @@
                     <form asp-action="CreateChamSoc" method="post">
                         @Html.AntiForgeryToken()
                         <input type="hidden" asp-for="RequestKey" />
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
+                        <input type="hidden" asp-for="LuuNhap" id="inputLuuNhapChamSoc" />
+                        <input type="hidden" asp-for="XacNhanNgay" id="inputXacNhanNgayChamSoc" value="false" />
+                        <div asp-validation-summary="All" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
 
                         <div class="row mb-3">
                             <div class="col-md-6">
@@ -52,17 +54,27 @@
 
                         <div class="mb-4">
                             <label asp-for="PhatSinhLuc" class="form-label"></label>
-                            <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                            <input asp-for="PhatSinhLuc" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
                             <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
                         </div>
 
                         <div class="form-section-box">
-                            <h6 class="fw-bold text-success mb-3"><i class="bi bi-bag me-1"></i>1. Lượng thức ăn (Cám đã cấp)</h6>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <h6 class="fw-bold text-success mb-0"><i class="bi bi-bag me-1"></i>1. Lượng thức ăn (Cám đã cấp)</h6>
+                                <button type="button" id="btnSmartFillChamSoc" class="btn btn-sm btn-outline-success fw-semibold rounded-pill">
+                                    <i class="bi bi-magic me-1"></i>Điền nhanh 1-chạm theo định mức
+                                </button>
+                            </div>
+                            <div id="smartFeedHint" class="small text-success mb-2 d-none"></div>
+                            <div id="feedCutdownAlert" class="alert alert-info py-2 px-3 small d-none mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <span id="feedCutdownText"></span>
+                                <button type="button" id="btnApplyCutdown" class="btn btn-sm btn-info text-white fw-semibold py-0 px-2">Áp dụng mức giảm</button>
+                            </div>
                             <div class="row align-items-center">
                                 <div class="col-md-6">
                                     <label asp-for="SoKgCam" class="form-label small"></label>
                                     <div class="input-group">
-                                        <input asp-for="SoKgCam" type="number" step="0.1" min="0" class="form-control" placeholder="VD: 50.5" />
+                                        <input asp-for="SoKgCam" id="inputSoKgCam" type="number" step="0.1" min="0" class="form-control" placeholder="VD: 50.5" />
                                         <span class="input-group-text">kg</span>
                                     </div>
                                     <span asp-validation-for="SoKgCam" class="text-danger small"></span>
@@ -79,7 +91,7 @@
                                 <div class="col-md-6">
                                     <label asp-for="SoConChet" class="form-label small"></label>
                                     <div class="input-group">
-                                        <input asp-for="SoConChet" type="number" min="0" class="form-control" placeholder="VD: 2" />
+                                        <input asp-for="SoConChet" id="inputSoConChet" type="number" min="0" class="form-control" placeholder="VD: 2" />
                                         <span class="input-group-text">con</span>
                                     </div>
                                     <span asp-validation-for="SoConChet" class="text-danger small"></span>
@@ -97,10 +109,17 @@
                         </div>
 
                         <div class="form-section-box">
-                            <h6 class="fw-bold text-success mb-3"><i class="bi bi-clipboard2-pulse me-1"></i>3. Quan sát sức khỏe lâm sàng</h6>
+                            <h6 class="fw-bold text-success mb-2"><i class="bi bi-clipboard2-pulse me-1"></i>3. Quan sát sức khỏe lâm sàng</h6>
                             <div class="mb-2">
+                                <div class="d-flex flex-wrap gap-1 mb-2" id="symptomChipContainer">
+                                    <span class="small text-muted me-1 align-self-center">Chọn nhanh:</span>
+                                    @foreach (var tag in new[] { "Ho khan", "Thở dốc", "Tiêu chảy", "Bỏ ăn", "Sốt đỏ da", "Đi khập khiễng", "Cắn đuôi" })
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 symptom-chip" data-tag="@tag" style="font-size: 0.78rem;">+ @tag</button>
+                                    }
+                                </div>
                                 <label asp-for="BieuHienQuanSat" class="form-label small"></label>
-                                <textarea asp-for="BieuHienQuanSat" rows="2" class="form-control" placeholder="Ghi nhận triệu chứng quan sát: ho nhẹ, phân lỏng ô số 2, heo ăn uống bình thường..."></textarea>
+                                <textarea asp-for="BieuHienQuanSat" id="txtBieuHienQuanSat" rows="2" class="form-control" placeholder="Ghi nhận triệu chứng quan sát: ho nhẹ, phân lỏng ô số 2, heo ăn uống bình thường..."></textarea>
                                 <span asp-validation-for="BieuHienQuanSat" class="text-danger small"></span>
                             </div>
                             <div class="form-check">
@@ -109,26 +128,33 @@
                             </div>
                         </div>
 
-                        @if (isChuTrai || isQuanLy)
-                        {
-                            <div class="form-section-box form-check">
-                                <input asp-for="XacNhanNgay" class="form-check-input ms-0 me-2" />
-                                <label asp-for="XacNhanNgay" class="form-check-label fw-semibold text-success"></label>
-                                <div class="text-muted small ms-4 mt-1">
-                                    Quản lý hoặc Chủ trại có thể chọn xác nhận chính thức ngay để cập nhật sổ phát sinh và cờ nhật ký ngày.
-                                </div>
-                            </div>
-                        }
-
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top mt-3">
                             <a asp-action="Index" class="btn btn-farm-secondary">Quay lại danh sách</a>
-                            <div class="d-flex gap-2">
-                                <button type="submit" name="submitAction" value="draft" class="btn btn-farm-outline">
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="submit" name="submitAction" value="draft" formnovalidate class="btn btn-farm-outline cancel" onclick="document.getElementById('inputLuuNhapChamSoc').value='true';document.getElementById('inputXacNhanNgayChamSoc').value='false';">
                                     <i class="bi bi-file-earmark me-1"></i>Lưu Nháp
                                 </button>
-                                <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary px-4">
-                                    <i class="bi bi-send-check me-1"></i>@(isChuTrai || isQuanLy ? "Lưu / Ghi Nhận" : "Gửi Phiếu Cho Quản Lý")
-                                </button>
+                                @if (isChuTrai)
+                                {
+                                    <button type="submit" name="submitAction" value="send" class="btn btn-outline-primary px-3" onclick="document.getElementById('inputLuuNhapChamSoc').value='false';document.getElementById('inputXacNhanNgayChamSoc').value='false';">
+                                        <i class="bi bi-hourglass-split me-1"></i>Lưu Chờ Duyệt
+                                    </button>
+                                    <button type="submit" name="submitAction" value="confirm" class="btn btn-farm-primary px-4" onclick="document.getElementById('inputLuuNhapChamSoc').value='false';document.getElementById('inputXacNhanNgayChamSoc').value='true';">
+                                        <i class="bi bi-check2-circle me-1"></i>Xác Nhận Chính Thức
+                                    </button>
+                                }
+                                else if (isQuanLy)
+                                {
+                                    <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary px-4" onclick="document.getElementById('inputLuuNhapChamSoc').value='false';document.getElementById('inputXacNhanNgayChamSoc').value='false';">
+                                        <i class="bi bi-send-check me-1"></i>Gửi Chủ Trại Phê Duyệt
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary px-4" onclick="document.getElementById('inputLuuNhapChamSoc').value='false';document.getElementById('inputXacNhanNgayChamSoc').value='false';">
+                                        <i class="bi bi-send-check me-1"></i>Gửi Phiếu Cho Quản Lý
+                                    </button>
+                                }
                             </div>
                         </div>
                     </form>
@@ -140,4 +166,94 @@
 
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <script>
+        (function () {
+            const feedMap = @Html.Raw(ViewBag.BatchFeedSuggestionsJson ?? "{}");
+            const loSelect = document.getElementById('LoId');
+            const inputCam = document.getElementById('inputSoKgCam');
+            const inputChet = document.getElementById('inputSoConChet');
+            const hint = document.getElementById('smartFeedHint');
+            const cutAlert = document.getElementById('feedCutdownAlert');
+            const cutText = document.getElementById('feedCutdownText');
+            const btnApplyCut = document.getElementById('btnApplyCutdown');
+            const btnSmart = document.getElementById('btnSmartFillChamSoc');
+            const chkNoDead = document.getElementById('DaKiemTraKhongChet');
+            const chkNoObs = document.getElementById('DaKiemTraKhongQuanSat');
+            const txtObs = document.getElementById('txtBieuHienQuanSat');
+            let currentAdjustedFeed = 0;
+
+            function updateHint() {
+                if (!loSelect || !hint) return;
+                const info = feedMap[loSelect.value];
+                if (info && info.stock > 0) {
+                    const sourceLabel = info.isFromWeeklyPlan
+                        ? `Lệnh Tuần ${info.weekNum} (Quỹ tuần: ${info.weekBudgetKg} kg)`
+                        : `Định mức giai đoạn (${info.ratePerPig} kg/con)`;
+                    const fedNote = info.alreadyFedTodayKg > 0 ? ` | Đã cấp trước đó hôm nay: ${info.alreadyFedTodayKg} kg` : '';
+                    const healthNote = info.hasHealthReduction ? ` | <span class="text-danger fw-semibold">Giảm 25% do đàn có dấu hiệu bệnh</span>` : '';
+                    hint.innerHTML = `<i class="bi bi-check-circle me-1"></i>Đề xuất còn lại hôm nay: <strong>${info.suggestedKg} kg</strong> (~<strong>${info.bags25Kg} bao 25kg</strong>) · ${info.stock} con · ${sourceLabel}${fedNote}${healthNote}`;
+                    hint.classList.remove('d-none');
+                } else {
+                    hint.classList.add('d-none');
+                }
+                updateCutdown();
+            }
+
+            if (new URLSearchParams(window.location.search).get('autoFill') === 'true' && btnSmart) {
+                setTimeout(() => btnSmart.click(), 50);
+            }
+
+            function updateCutdown() {
+                if (!cutAlert || !cutText || !loSelect || !inputChet) return;
+                const info = feedMap[loSelect.value];
+                const dead = parseInt(inputChet.value || '0', 10);
+                if (info && info.stock > 0 && dead > 0) {
+                    const remain = Math.max(0, info.stock - dead);
+                    const saved = Math.round(dead * info.ratePerPig * 10) / 10;
+                    currentAdjustedFeed = Math.round(remain * info.ratePerPig * 10) / 10;
+                    cutText.innerHTML = `<i class="bi bi-scissors me-1"></i>Phát hiện <strong>${dead} heo chết</strong>: Tự động cắt giảm <strong>${saved} kg</strong> cám tránh thiu máng. Khẩu phần mới cho <strong>${remain} con sống</strong>: <strong>${currentAdjustedFeed} kg</strong>.`;
+                    cutAlert.classList.remove('d-none');
+                    if (chkNoDead) chkNoDead.checked = false;
+                } else {
+                    cutAlert.classList.add('d-none');
+                }
+            }
+
+            if (loSelect) {
+                loSelect.addEventListener('change', updateHint);
+                updateHint();
+            }
+            if (inputChet) {
+                inputChet.addEventListener('input', updateCutdown);
+            }
+            if (btnApplyCut) {
+                btnApplyCut.addEventListener('click', function () {
+                    if (inputCam) inputCam.value = currentAdjustedFeed;
+                });
+            }
+
+            if (btnSmart) {
+                btnSmart.addEventListener('click', function () {
+                    const info = loSelect ? feedMap[loSelect.value] : null;
+                    if (info && info.suggestedKg > 0 && inputCam) {
+                        inputCam.value = info.suggestedKg;
+                    }
+                    if (chkNoDead) chkNoDead.checked = true;
+                    if (chkNoObs) chkNoObs.checked = true;
+                });
+            }
+
+            document.querySelectorAll('.symptom-chip').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const tag = btn.getAttribute('data-tag');
+                    if (!tag || !txtObs) return;
+                    const cur = txtObs.value.trim();
+                    if (!cur.toLowerCase().includes(tag.toLowerCase())) {
+                        txtObs.value = cur ? (cur + ', ' + tag) : tag;
+                    }
+                    if (chkNoObs) chkNoObs.checked = false;
+                });
+            });
+        })();
+    </script>
 }

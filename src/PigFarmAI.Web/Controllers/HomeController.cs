@@ -14,6 +14,8 @@ namespace PigFarmAI.Web.Controllers;
 
 [Authorize]
 public class HomeController(ApplicationDbContext context, ILivestockAuthorizationService authorization,
+    ILivestockMetricService metricService,
+    IFeedQuotaService feedQuotaService,
     UserManager<ApplicationUser> userManager,
     ILogger<HomeController> logger) : Controller
 {
@@ -62,18 +64,13 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             var pendingTicketsQuery = context.PhieuNghiepVus.AsNoTracking()
                 .Where(p => permitted.Contains(p.LoId) && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan);
 
+            string? latestPendingMaPhieu = null;
+            string? latestPendingMaLo = null;
+            string? latestPendingNguoiLap = null;
+
             if (isChuTrai)
             {
                 var pendingTickets = await pendingTicketsQuery
-                    .Select(p => new { p.LoaiPhieu })
-                    .ToListAsync();
-                model.PhieuChoDuyet = pendingTickets.Count;
-                model.DonXuatBanChoDuyet = pendingTickets.Count(p => p.LoaiPhieu == LoaiPhieuConstants.XuatBan);
-            }
-            else if (isQuanLy)
-            {
-                var managerPending = await pendingTicketsQuery
-                    .Where(p => p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau)
                     .OrderByDescending(p => p.TaoLuc)
                     .ThenByDescending(p => p.PhieuId)
                     .Select(p => new PendingShiftTicketViewModel
@@ -82,13 +79,45 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                         MaPhieu = p.MaPhieu,
                         LoaiPhieu = p.LoaiPhieu,
                         MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
-                        NguoiLap = p.NguoiLap != null ? (p.NguoiLap.HoTen ?? p.NguoiLap.UserName ?? "Nhân viên") : "Nhân viên",
+                        NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
                         NgayNghiepVu = p.TaoLuc,
-                        GhiChu = p.GhiChu
+                        GhiChu = p.GhiChu,
+                        TrangThai = p.TrangThai
+                    })
+                    .ToListAsync();
+                model.PhieuChoDuyet = pendingTickets.Count;
+                model.DonXuatBanChoDuyet = pendingTickets.Count(p => p.LoaiPhieu == LoaiPhieuConstants.XuatBan);
+                model.PendingShiftTickets = pendingTickets.Take(8).ToList();
+                var latest = pendingTickets.FirstOrDefault();
+                latestPendingMaPhieu = latest?.MaPhieu;
+                latestPendingMaLo = latest?.MaLo;
+                latestPendingNguoiLap = latest?.NguoiLap;
+            }
+            else if (isQuanLy)
+            {
+                var managerPending = await pendingTicketsQuery
+                    .Where(p => (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau)
+                             && p.NguoiLapId != userId)
+                    .OrderByDescending(p => p.TaoLuc)
+                    .ThenByDescending(p => p.PhieuId)
+                    .Select(p => new PendingShiftTicketViewModel
+                    {
+                        PhieuId = p.PhieuId,
+                        MaPhieu = p.MaPhieu,
+                        LoaiPhieu = p.LoaiPhieu,
+                        MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
+                        NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
+                        NgayNghiepVu = p.TaoLuc,
+                        GhiChu = p.GhiChu,
+                        TrangThai = p.TrangThai
                     })
                     .ToListAsync();
                 model.PhieuChoDuyet = managerPending.Count;
                 model.PendingShiftTickets = managerPending.Take(8).ToList();
+                var latest = managerPending.FirstOrDefault();
+                latestPendingMaPhieu = latest?.MaPhieu;
+                latestPendingMaLo = latest?.MaLo;
+                latestPendingNguoiLap = latest?.NguoiLap;
             }
             else if (isNhanVien)
             {
@@ -189,6 +218,8 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             var nhanVienIds = nhanVienUsers.Select(u => u.Id).ToHashSet();
 
             var now = DateTime.Now;
+            int totalDeadCount = 0;
+            var monthQuotas = await feedQuotaService.GetAllQuotasForMonthAsync(today.Year, today.Month);
 
             foreach (var batch in batches)
             {
@@ -285,19 +316,16 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     ? Math.Round(canMauGanNhat.SoKg.Value / canMauGanNhat.SoCon.Value, 1)
                     : null;
 
-                int soNgayNuoi = Math.Max(0, (today - batch.NgayTao.Date).Days);
-                decimal? trongLuongHienTai = kgCanMauGanNhat;
-                if (!trongLuongHienTai.HasValue && initial > 0)
-                {
-                    decimal baseGiong = trongLuongGiongBinhQuan ?? 20m;
-                    trongLuongHienTai = Math.Round(Math.Min(115m, baseGiong + (soNgayNuoi * 0.70m)), 1);
-                }
+                int soNgayNuoi = metricService.CalculateAgeInDays(batch.NgayTao, today);
+                decimal? trongLuongHienTai = metricService.EstimateCurrentWeightKg(kgCanMauGanNhat, trongLuongGiongBinhQuan, soNgayNuoi, initial);
 
-                // Kiểm tra lịch cân mẫu định kỳ (Mốc 45, 60, 90, 110 ngày tuổi)
-                bool coLichCanMauSapToi = (soNgayNuoi >= 42 && soNgayNuoi <= 48) ||
-                                         (soNgayNuoi >= 57 && soNgayNuoi <= 63) ||
-                                         (soNgayNuoi >= 87 && soNgayNuoi <= 93) ||
-                                         (soNgayNuoi >= 107 && soNgayNuoi <= 113);
+                // Kiểm tra lịch cân mẫu định kỳ (Mốc 30, 60, 90, 110 ngày tuổi)
+                bool coLichCanMauSapToi = metricService.IsSampleWeighingWindow(soNgayNuoi);
+
+                // Tính lệnh cám hôm nay (chia từ Quỹ Tuần theo số heo chốt hôm qua / tồn hiện tại)
+                monthQuotas.TryGetValue(batch.LoId, out var mq);
+                decimal fallbackDailyKg = metricService.CalculateSuggestedDailyFeedKg(stock, soNgayNuoi);
+                var (lenhCamHomNayKg, isFromWeeklyPlan, _, _) = feedQuotaService.ComputeDailyCommand(mq, today, stock, fallbackDailyKg);
 
                 var batchItem = new ActiveBatchItemViewModel
                 {
@@ -316,13 +344,48 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     SucChuaChuong = batch.Chuong?.SucChua ?? 0,
                     TrongLuongBinhQuanKg = trongLuongHienTai,
                     DuKienXuatBan = duKienXuat,
-                    CoLichCanMauSapToi = coLichCanMauSapToi
+                    CoLichCanMauSapToi = coLichCanMauSapToi,
+                    LenhCamHomNayKg = lenhCamHomNayKg,
+                    LenhCamTuKeHoachTuan = isFromWeeklyPlan
                 };
                 model.ActiveBatches.Add(batchItem);
                 model.TongSoHeoHienTai += stock;
+                totalDeadCount += Math.Max(0, chet);
 
                 // CẢNH BÁO MỤC 17:
-                // 1. Cảnh báo tỷ lệ chết > 3%
+                // 0. Cảnh báo đột biến tử vong trong 24 giờ qua (>= 1.5% tổng đàn mở)
+                if (initial > 0)
+                {
+                    var cutoff24h = now.AddHours(-24);
+                    int chet24h = entries
+                        .Where(s => s.ChiTietNguon != null && s.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && s.ChiTietNguon.PhatSinhLuc >= cutoff24h)
+                        .Sum(s => s.ChiTietNguon!.SoCon ?? 0)
+                        - entries
+                        .Where(s => s.DaoButToan?.ChiTietNguon != null && s.DaoButToan.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && s.DaoButToan.ChiTietNguon.PhatSinhLuc >= cutoff24h)
+                        .Sum(s => s.DaoButToan!.ChiTietNguon!.SoCon ?? 0);
+
+                    if (chet24h > 0)
+                    {
+                        decimal tyLeChet24h = Math.Round((decimal)chet24h / initial * 100m, 2);
+                        if (tyLeChet24h >= 1.5m)
+                        {
+                            model.Alerts.Add(new DashboardAlertViewModel
+                            {
+                                Level = "danger",
+                                Title = $"Cảnh báo dịch tễ khẩn cấp (Đột biến 24h): Lô {batch.MaLo} chết {chet24h} con ({tyLeChet24h}%)",
+                                Description = "Tỷ lệ chết trong 24 giờ vượt ngưỡng 1.5%. Cần rà soát triệu chứng lâm sàng, cách ly ô nghi bệnh và báo thú y ngay.",
+                                Controller = "LoNuoi",
+                                Action = "Details",
+                                LoId = batch.LoId,
+                                BatchCode = batch.MaLo,
+                                Badge = $"Spike {tyLeChet24h}%/24h",
+                                ActionText = "Kiểm tra ngay"
+                            });
+                        }
+                    }
+                }
+
+                // 1. Cảnh báo tỷ lệ chết lũy kế > 3%
                 if (initial > 0)
                 {
                     decimal tyLeHaoHut = Math.Round((decimal)chet / initial * 100m, 1);
@@ -344,19 +407,21 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     }
                 }
 
-                // 2. Cảnh báo lô chưa cấp cám hôm nay
+                // 2. Cảnh báo lô chưa cấp cám hôm nay (phân tách hành động theo phân quyền)
                 if (initial > 0 && !fedToday)
                 {
                     model.Alerts.Add(new DashboardAlertViewModel
                     {
                         Level = "warning",
                         Title = $"Lô {batch.MaLo} ({batch.Chuong?.MaChuong}) chưa ghi nhận cấp cám hôm nay",
-                        Description = "Nhân viên chăm sóc cần lập phiếu chăm sóc cấp cám để Quản lý duyệt.",
-                        Controller = "PhieuNghiepVu",
-                        Action = "CreateChamSoc",
+                        Description = isNhanVien
+                            ? "Vui lòng thực hiện cho ăn theo lệnh và lập phiếu chăm sóc."
+                            : (isQuanLy ? "Nhắc nhân viên chăm sóc lập phiếu cấp cám và duyệt ca trực." : "Quản lý và nhân viên chưa hoàn tất ghi nhận cấp cám hôm nay."),
+                        Controller = isNhanVien ? "PhieuNghiepVu" : "NhatKyNgay",
+                        Action = isNhanVien ? "CreateChamSoc" : "Index",
                         LoId = batch.LoId,
                         BatchCode = batch.MaLo,
-                        ActionText = "+ Lập phiếu cám"
+                        ActionText = isNhanVien ? "+ Lập phiếu cám" : (isQuanLy ? "Kiểm tra ca trực" : "Theo dõi nhật ký")
                     });
                 }
 
@@ -442,7 +507,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             model.SoLoHoanThanhChecklistHomNay = model.ActiveBatches.Count(b => b.SoConBanDau > 0 && b.DaChotHomNay);
 
             var initialTotal = model.ActiveBatches.Sum(b => b.SoConBanDau);
-            if (initialTotal > 0) model.TyLeSongTrungBinh = Math.Round(100d * model.TongSoHeoHienTai / initialTotal, 1);
+            if (initialTotal > 0) model.TyLeSongTrungBinh = metricService.CalculateSurvivalRatePercent(initialTotal, totalDeadCount);
 
             // Cảnh báo phiếu bị trả lại
             if (model.PhieuTraLaiCanSua > 0)
@@ -458,18 +523,22 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 });
             }
 
-            // Cảnh báo phiếu chờ duyệt cho Chủ trại & Quản lý
+            // Cảnh báo phiếu chờ duyệt cho Chủ trại & Quản lý (đưa lên đầu danh sách cảnh báo)
             if (model.PhieuChoDuyet > 0 && (isChuTrai || isQuanLy))
             {
-                model.Alerts.Add(new DashboardAlertViewModel
+                var latestNote = !string.IsNullOrEmpty(latestPendingMaPhieu)
+                    ? $"Phiếu mới nhất: {latestPendingMaPhieu} (Lô {latestPendingMaLo}) do {latestPendingNguoiLap} gửi. "
+                    : string.Empty;
+                model.Alerts.Insert(0, new DashboardAlertViewModel
                 {
-                    Level = "success",
-                    Title = $"{model.PhieuChoDuyet} phiếu nghiệp vụ đang chờ xét duyệt",
+                    Level = "warning",
+                    Title = $"Có {model.PhieuChoDuyet} phiếu nghiệp vụ đang chờ bạn phê duyệt",
                     Description = model.DonXuatBanChoDuyet > 0
-                        ? $"Trong đó có {model.DonXuatBanChoDuyet} đơn xuất bán cần Chủ trại phê duyệt chính thức."
-                        : "Kiểm tra và phê duyệt để cập nhật số liệu vào sổ phát sinh.",
+                        ? $"{latestNote}Trong đó có {model.DonXuatBanChoDuyet} đơn xuất bán cần Chủ trại phê duyệt chính thức."
+                        : $"{latestNote}Vui lòng kiểm tra và bấm phê duyệt để cập nhật vào Sổ phát sinh.",
                     Controller = "PhieuNghiepVu",
                     Action = "PendingApproval",
+                    Badge = $"{model.PhieuChoDuyet} chờ duyệt",
                     ActionText = "Phê duyệt ngay"
                 });
             }

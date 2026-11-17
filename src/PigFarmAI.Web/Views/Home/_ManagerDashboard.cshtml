@@ -115,7 +115,10 @@
                         Trạng Thái Ca Trực Các Lô Phụ Trách
                     </h5>
                 </div>
-                <div class="d-flex gap-2 align-items-center">
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="btn btn-sm btn-farm-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-plus-circle"></i> + Ghi nhận cám &amp; chết
+                    </a>
                     <a asp-controller="NhatKyNgay" asp-action="Index" class="btn btn-sm btn-outline-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
                         <i class="bi bi-calendar2-check"></i> Chốt ca ngày
                     </a>
@@ -233,13 +236,19 @@
                     <div class="list-group list-group-flush">
                         @foreach (var p in Model.PendingShiftTickets)
                         {
-                            var isCanMau = p.LoaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.CanMau;
+                            var (typeLabel, typeClass) = p.LoaiPhieu switch
+                            {
+                                PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.CanMau => ("Cân mẫu", "bg-info-subtle text-info-emphasis"),
+                                PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.MoLo => ("Mở đàn", "bg-success-subtle text-success"),
+                                PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.XuatBan => ("Xuất bán", "bg-warning-subtle text-warning-emphasis"),
+                                _ => ("Chăm sóc", "bg-primary-subtle text-primary")
+                            };
+                            var canManagerApprove = p.LoaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.ChamSoc ||
+                                                    p.LoaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.CanMau;
                             <div class="list-group-item px-0 py-2 border-bottom d-flex justify-content-between align-items-center gap-2">
                                 <div class="min-w-0">
                                     <div class="d-flex align-items-center gap-2">
-                                        <span class="badge @(isCanMau ? "bg-info-subtle text-info-emphasis" : "bg-primary-subtle text-primary")">
-                                            @(isCanMau ? "Cân mẫu" : "Chăm sóc")
-                                        </span>
+                                        <span class="badge @typeClass">@typeLabel</span>
                                         <strong class="small text-dark font-monospace">@p.MaPhieu</strong>
                                         <span class="small text-muted">· @p.MaLo</span>
                                     </div>
@@ -247,9 +256,24 @@
                                         <i class="bi bi-person me-1"></i>@p.NguoiLap · @p.NgayNghiepVu.ToString("dd/MM/yyyy")
                                     </div>
                                 </div>
-                                <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId" class="btn btn-sm btn-outline-primary rounded-pill px-3 flex-shrink-0">
-                                    Xem &amp; Duyệt
-                                </a>
+                                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                    @if (canManagerApprove)
+                                    {
+                                        <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@p.PhieuId" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-success rounded-pill px-3">
+                                                <i class="bi bi-check2-circle me-1"></i>Duyệt
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-secondary border rounded-pill px-2 py-1">Chờ Chủ trại</span>
+                                    }
+                                    <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                                        Chi tiết
+                                    </a>
+                                </div>
                             </div>
                         }
                     </div>

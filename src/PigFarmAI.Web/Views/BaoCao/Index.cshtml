@@ -202,4 +202,234 @@
             </div>
         </div>
     </div>
+
+    <!-- BÁO CÁO ĐỐI SOÁT CÁM TUẦN & HẠN MỨC THÁNG (BƯỚC 3) -->
+    <div class="card-modern mt-4">
+        <div class="card-header-modern py-3 d-flex justify-content-between align-items-center">
+            <h6 class="card-title-modern mb-0">
+                <i class="bi bi-basket2-fill text-warning me-2"></i>
+                <span>Đối Soát Cám 7 Ngày Gần Nhất & Hạn Mức Cám Tháng (@DateTime.Today.ToString("MM/yyyy"))</span>
+            </h6>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                Kiểm soát 70% chi phí thức ăn
+            </span>
+        </div>
+        <div class="table-responsive-modern">
+            <table class="table-farm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>LÔ NUÔI</th>
+                        <th class="text-end">CÁM TUẦN THỰC CẤP</th>
+                        <th class="text-end">ĐỊNH MỨC CHUẨN 7 NGÀY</th>
+                        <th class="text-center">ĐỘ LỆCH TUẦN</th>
+                        <th class="text-end">ĐÃ DÙNG THÁNG NÀY</th>
+                        <th class="text-end">CÁM DƯ / TỒN QUỸ</th>
+                        <th class="text-end">HẠN MỨC THÁNG & CHIA 4 TUẦN</th>
+                        <th class="text-end">QUYẾT TOÁN LÔ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items.Where(x => x.DangHoatDong || x.CamTuanThucTeKg > 0 || x.CamDaDungTrongThangKg > 0))
+                    {
+                        decimal diffWeek = item.CamTuanThucTeKg - item.CamTuanDinhMucKg;
+                        decimal diffPct = item.CamTuanDinhMucKg > 0 ? Math.Round(diffWeek / item.CamTuanDinhMucKg * 100m, 1) : 0m;
+                        double quotaUsedPct = item.HanMucCamThangKg > 0 ? Math.Round((double)(item.CamDaDungTrongThangKg / item.HanMucCamThangKg * 100m), 1) : 0d;
+                        <tr>
+                            <td>
+                                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@item.LoId" class="fw-bold text-success text-decoration-none">@item.MaLo</a>
+                                <div class="small text-muted">@item.TenChuong (@item.TonHienTai con)</div>
+                            </td>
+                            <td class="text-end fw-semibold">@item.CamTuanThucTeKg.ToString("N1") kg</td>
+                            <td class="text-end text-muted">@item.CamTuanDinhMucKg.ToString("N1") kg</td>
+                            <td class="text-center">
+                                @if (item.CamTuanDinhMucKg > 0)
+                                {
+                                    if (Math.Abs(diffPct) <= 10m)
+                                    {
+                                        <span class="badge bg-success-subtle text-success">@((diffWeek >= 0 ? "+" : ""))@diffPct.ToString("0.0")% (Chuẩn)</span>
+                                    }
+                                    else if (diffPct > 10m)
+                                    {
+                                        <span class="badge bg-danger-subtle text-danger">+@diffPct.ToString("0.0")% (Dư +@diffWeek.ToString("N1")kg)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning-subtle text-warning-emphasis">@diffPct.ToString("0.0")% (Thiếu)</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">—</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <span class="fw-semibold">@item.CamDaDungTrongThangKg.ToString("N1") kg</span>
+                                @if (item.HanMucCamThangKg > 0)
+                                {
+                                    <div class="small text-muted">@quotaUsedPct.ToString("0.0")% quota</div>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @{
+                                    decimal camDu = item.CamDuThangKg;
+                                    decimal duBao25 = Math.Round(camDu / 25m, 1);
+                                }
+                                @if (item.HanMucCamThangKg > 0)
+                                {
+                                    if (camDu >= 0)
+                                    {
+                                        <span class="fw-bold text-success">+@camDu.ToString("N1") kg</span>
+                                        <div class="small text-muted">~@duBao25.ToString("0.0") bao 25kg</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-bold text-danger">@camDu.ToString("N1") kg</span>
+                                        <div class="small text-danger">Vượt hạn mức</div>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">—</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex flex-column align-items-end gap-1">
+                                    @if (User.IsInRole("CHUTRAI") && item.DangHoatDong)
+                                    {
+                                        <form asp-action="SetMonthlyFeedQuota" method="post" class="d-inline-flex align-items-center justify-content-end gap-1">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="loId" value="@item.LoId" />
+                                            <input type="number" step="10" min="0" name="quotaKg" value="@item.HanMucCamThangKg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm text-end" style="width: 95px;" />
+                                            <button type="submit" class="btn btn-sm btn-outline-primary" title="Lưu hạn mức cám tháng">Lưu</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-semibold">@item.HanMucCamThangKg.ToString("N1") kg</span>
+                                    }
+                                    @if (item.DangHoatDong)
+                                    {
+                                        decimal totalW = item.Week1Kg + item.Week2Kg + item.Week3Kg + item.Week4Kg;
+                                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 btn-chia-tuan"
+                                                style="font-size: 0.75rem;"
+                                                data-bs-toggle="modal" data-bs-target="#modalChiaTuan"
+                                                data-loid="@item.LoId" data-malo="@item.MaLo"
+                                                data-quota="@item.HanMucCamThangKg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-w1="@item.Week1Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-w2="@item.Week2Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-w3="@item.Week3Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-w4="@item.Week4Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)">
+                                            <i class="bi bi-calendar-week me-1"></i>@(totalW > 0 ? $"Đã chia 4 tuần ({totalW:N0}kg)" : "Chia 4 tuần")
+                                        </button>
+                                    }
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                <a asp-controller="LoNuoi" asp-action="Settlement" asp-route-id="@item.LoId" class="btn btn-sm btn-outline-success">
+                                    <i class="bi bi-file-earmark-check me-1"></i>Nghiệm thu
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
+
+<!-- Modal Quản lý Chia Quỹ Cám Tháng ra 4 Tuần -->
+<div class="modal fade" id="modalChiaTuan" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form asp-action="SetWeeklyFeedAllocations" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="loId" id="chiaTuanLoId" />
+                <div class="modal-header bg-light">
+                    <h6 class="modal-title fw-bold">
+                        <i class="bi bi-calendar-week text-success me-2"></i>Phân Bổ Quỹ Tháng Ra 4 Tuần - <span id="chiaTuanMaLo" class="text-success"></span>
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info py-2 small d-flex justify-content-between align-items-center mb-3">
+                        <span>Quỹ tháng Chủ trại cấp: <strong id="chiaTuanQuotaDisplay">0 kg</strong></span>
+                        <button type="button" class="btn btn-sm btn-info text-white py-0 px-2" id="btnAutoSplitWeeks">Chia tăng dần</button>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Tuần 1 (Ngày 1–7)</label>
+                            <input type="number" step="0.1" min="0" name="week1Kg" id="inputW1" class="form-control week-input" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Tuần 2 (Ngày 8–14)</label>
+                            <input type="number" step="0.1" min="0" name="week2Kg" id="inputW2" class="form-control week-input" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Tuần 3 (Ngày 15–21)</label>
+                            <input type="number" step="0.1" min="0" name="week3Kg" id="inputW3" class="form-control week-input" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Tuần 4 (Ngày 22–hết tháng)</label>
+                            <input type="number" step="0.1" min="0" name="week4Kg" id="inputW4" class="form-control week-input" required />
+                        </div>
+                    </div>
+                    <div class="mt-3 small text-muted">
+                        Tổng 4 tuần đã chia: <strong id="chiaTuanTotal">0 kg</strong> (Hệ thống sẽ tự chia tiếp ra từng ngày theo số heo chốt hôm qua).
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-success btn-sm fw-semibold">Lưu Phân Bổ 4 Tuần</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            let currentQuota = 0;
+            const wInputs = ['inputW1', 'inputW2', 'inputW3', 'inputW4'].map(id => document.getElementById(id));
+            const totalEl = document.getElementById('chiaTuanTotal');
+
+            function updateWeekSum() {
+                const sum = wInputs.reduce((acc, el) => acc + parseFloat(el?.value || '0'), 0);
+                if (totalEl) {
+                    totalEl.textContent = sum.toFixed(1) + ' kg';
+                    totalEl.className = sum > currentQuota ? 'text-danger fw-bold' : 'text-success fw-bold';
+                }
+            }
+
+            document.querySelectorAll('.btn-chia-tuan').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    document.getElementById('chiaTuanLoId').value = btn.dataset.loid;
+                    document.getElementById('chiaTuanMaLo').textContent = btn.dataset.malo;
+                    currentQuota = parseFloat(btn.dataset.quota || '0');
+                    document.getElementById('chiaTuanQuotaDisplay').textContent = currentQuota.toFixed(1) + ' kg';
+                    wInputs[0].value = btn.dataset.w1 || '0';
+                    wInputs[1].value = btn.dataset.w2 || '0';
+                    wInputs[2].value = btn.dataset.w3 || '0';
+                    wInputs[3].value = btn.dataset.w4 || '0';
+                    updateWeekSum();
+                });
+            });
+
+            document.getElementById('btnAutoSplitWeeks')?.addEventListener('click', function () {
+                if (currentQuota <= 0) return;
+                // Đường cong tăng dần: 22% - 24% - 26% - 28%
+                const w1 = Math.round(currentQuota * 0.22 * 10) / 10;
+                const w2 = Math.round(currentQuota * 0.24 * 10) / 10;
+                const w3 = Math.round(currentQuota * 0.26 * 10) / 10;
+                const w4 = Math.round((currentQuota - w1 - w2 - w3) * 10) / 10;
+                wInputs[0].value = w1;
+                wInputs[1].value = w2;
+                wInputs[2].value = w3;
+                wInputs[3].value = w4;
+                updateWeekSum();
+            });
+
+            wInputs.forEach(el => el?.addEventListener('input', updateWeekSum));
+        })();
+    </script>
+}
