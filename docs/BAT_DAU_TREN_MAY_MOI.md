@@ -5,6 +5,7 @@
 - Code đã có trên https://github.com/pqvinh2108/PigFarmAI, nhánh `main`.
 - Trong SSMS: Databases → chuột phải PigFarmAI → Tasks → Back Up → Full → Disk → OK. Chờ báo thành công rồi sao chép file `.bak` sang USB hoặc nơi lưu riêng. Ghi lại đường dẫn backup ở màn hình này để tìm file.
 - Database backup chứa tài khoản, mật khẩu đã băm, quyền và dữ liệu nghiệp vụ. Không đưa backup lên GitHub.
+- Kế hoạch cám hiện lưu riêng tại `src/PigFarmAI.Web/App_Data/feed_quotas.json` nếu đã sử dụng. File này không nằm trong backup SQL; dừng web rồi sao chép riêng, đặt lại đúng đường dẫn trên máy mới trước khi chạy. Không đưa dữ liệu vận hành này vào Git.
 - Nếu tiếp tục sửa code sau lần push gần nhất, commit và push trước khi chuyển máy.
 
 ## 2. Cài phần mềm trên máy mới

@@ -100,7 +100,17 @@ dotnet build PigFarmAI.slnx
 dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj
 ```
 
-Bộ kiểm tra gồm bất biến số đàn theo thời gian và adapter OpenAI dùng HTTP giả lập. Không gọi API tính phí, không kết nối database. Chưa thay thế kiểm thử tích hợp SQL Server, phân quyền và giao dịch đồng thời.
+Bộ mặc định kiểm tra số đàn, chỉ số, OTP, Excel parser và adapter OpenAI dùng HTTP giả lập; không gọi API tính phí hoặc kết nối database. Có hai chế độ cần SQL Server `.\SQLEXPRESS` và quyền tạo/xóa database tạm:
+
+```powershell
+dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --sql
+dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --http
+dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --browser
+```
+
+`--sql` kiểm tra dịch vụ/controller với SQL thật. `--http` chạy web thật trên cổng riêng, kiểm tra cookie/antiforgery, 4 vai trò và luồng phiếu đến kết thúc lô. Mỗi bộ tạo database GUID riêng rồi dọn, không dùng database trại. HTTP chưa thay thế kiểm thử JavaScript/trình duyệt/mobile; xem [kết quả và giới hạn](docs/THEO_DOI_LAM_TIEP_2026-11-18.md).
+
+`--browser` chạy HTTP rồi điều khiển Microsoft Edge headless trên Windows qua Playwright; cần cài Edge. `--browser-only` bỏ phần HTTP để lặp kiểm tra giao diện; `--responsive` chỉ kiểm tra đăng nhập/menu/viewport. Các chế độ vẫn tạo database tạm. Ảnh và chẩn đoán nằm trong `artifacts/browser-checks`, không được đưa vào Git. Xem tài liệu tiến độ để biết vòng nào đã đạt và vòng nào còn lỗi; có mã kiểm thử không có nghĩa mọi ca đã đạt.
 
 ## Chức năng hiện có
 
@@ -133,6 +143,8 @@ PigFarmAI.slnx          Solution
 
 ## Tài liệu và cộng tác
 
+- [Bàn giao cho người làm tiếp — nhánh feature/frontend](docs/BAN_GIAO_LAM_TIEP.md)
+- [Theo dõi các đợt làm tiếp nghiệp vụ](docs/THEO_DOI_LAM_TIEP_2026-11-18.md)
 - [Bắt đầu làm tiếp trên máy mới](docs/BAT_DAU_TREN_MAY_MOI.md)
 - [Tạo database và mở bằng SQL Server Management Studio](docs/SQL_SERVER.md)
 - [Đặc tả nghiệp vụ](docs/DAC_TA_HE_THONG.md)

@@ -27,6 +27,10 @@ BackendOptimizationChecks.Run();
 ExcelImportChecks.Run();
 await OtpChecks.RunAsync();
 if (args.Contains("--sql")) await SqlRegressionChecks.RunAsync();
+if (args.Contains("--http")) await HttpWorkflowChecks.RunAsync();
+if (args.Contains("--browser")) await HttpWorkflowChecks.RunAsync(withBrowser: true);
+if (args.Contains("--browser-only")) await HttpWorkflowChecks.RunAsync(withBrowser: true, browserOnly: true);
+if (args.Contains("--responsive")) await HttpWorkflowChecks.RunAsync(withBrowser: true, browserOnly: true, responsiveOnly: true);
 
 static class Phase2Checks
 {

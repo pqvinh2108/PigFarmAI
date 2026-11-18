@@ -35,7 +35,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Không thể xuất SQL từ migrations.' }
     Write-Host "Đã xuất schema: $sqlFile"
     if ($Apply) {
-        dotnet ef database update --project $project
+        # Refuse to update an existing database unless its backup succeeds and verifies.
+        $backupPath = & (Join-Path $PSScriptRoot 'Backup-Database.ps1') -Server $Server -Database $Database -IfExists
+        if ($backupPath) { Write-Host "Backup: $backupPath" }
+        dotnet ef database update --connection $connectionBuilder.ConnectionString --project $project
         if ($LASTEXITCODE -ne 0) { throw 'Không thể cập nhật database. Kiểm tra tên instance và quyền Windows Authentication.' }
         Write-Host "Đã cập nhật database $Database trên $Server. Mở cùng server trong SSMS để xem."
     } else {

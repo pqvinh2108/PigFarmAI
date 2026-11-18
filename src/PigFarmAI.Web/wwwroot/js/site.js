@@ -4,26 +4,47 @@ document.addEventListener('DOMContentLoaded', () => {
     const sidebar = document.getElementById('appSidebar');
     const toggle = document.getElementById('sidebarToggle');
     const backdrop = document.getElementById('sidebarBackdrop');
+    const mobileSidebar = window.matchMedia('(max-width: 991.98px)');
+
+    const syncSidebar = () => {
+        if (mobileSidebar.matches) document.body.classList.remove('sidebar-collapsed');
+        else {
+            sidebar?.classList.remove('show');
+            backdrop?.classList.remove('show');
+        }
+        const expanded = mobileSidebar.matches
+            ? sidebar?.classList.contains('show') === true
+            : !document.body.classList.contains('sidebar-collapsed');
+        toggle?.setAttribute('aria-expanded', String(expanded));
+        sidebar?.toggleAttribute('inert', mobileSidebar.matches && !expanded);
+        sidebar?.setAttribute('aria-hidden', String(mobileSidebar.matches && !expanded));
+    };
 
     const closeSidebar = () => {
         sidebar?.classList.remove('show');
         backdrop?.classList.remove('show');
-        toggle?.setAttribute('aria-expanded', 'false');
+        syncSidebar();
     };
 
     toggle?.addEventListener('click', () => {
-        if (window.innerWidth < 992) {
+        if (mobileSidebar.matches) {
             sidebar?.classList.toggle('show');
             backdrop?.classList.toggle('show');
-            toggle.setAttribute('aria-expanded', String(sidebar?.classList.contains('show')));
         } else {
             document.body.classList.toggle('sidebar-collapsed');
-            toggle.setAttribute('aria-expanded', String(!document.body.classList.contains('sidebar-collapsed')));
         }
+        syncSidebar();
     });
 
     backdrop?.addEventListener('click', closeSidebar);
-    document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSidebar(); });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && mobileSidebar.matches && sidebar?.classList.contains('show')) {
+            closeSidebar();
+            toggle?.focus();
+        }
+    });
+    mobileSidebar.addEventListener('change', closeSidebar);
+    syncSidebar();
 
     document.querySelectorAll('.password-toggle-btn').forEach(button => button.addEventListener('click', () => {
         const input = document.getElementById(button.dataset.targetInput);

@@ -55,18 +55,22 @@ public class LoginModel(SignInManager<ApplicationUser> signInManager, ILogger<Lo
 
     public async Task<IActionResult> OnPostAsync(string? returnUrl = null)
     {
-        returnUrl ??= Url.Content("~/");
+        returnUrl = Url.IsLocalUrl(returnUrl) ? returnUrl : Url.Content("~/");
+        ReturnUrl = returnUrl;
 
         ExternalLogins = (await _signInManager.GetExternalAuthenticationSchemesAsync()).ToList();
 
         if (ModelState.IsValid)
         {
-            var account = await _signInManager.UserManager.FindByEmailAsync(Input.Email);
+            var account = await _signInManager.UserManager.FindByEmailAsync(Input.Email.Trim());
             if (account != null && !account.DangHoatDong)
             {
                 ModelState.AddModelError(string.Empty, "Tài khoản đã tạm khóa. Vui lòng liên hệ quản trị viên.");
                 return Page();
-            }            var result = await _signInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
+            }
+            // Form nhận email; tên đăng nhập có thể khác email (tài khoản do admin tạo).
+            var result = account == null ? Microsoft.AspNetCore.Identity.SignInResult.Failed
+                : await _signInManager.PasswordSignInAsync(account, Input.Password, Input.RememberMe, lockoutOnFailure: true);
             if (result.Succeeded)
             {
                 _logger.LogInformation("Người dùng {Email} đã đăng nhập thành công.", Input.Email);

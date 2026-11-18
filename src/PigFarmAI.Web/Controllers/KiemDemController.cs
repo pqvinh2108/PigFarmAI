@@ -41,6 +41,7 @@ public sealed class KiemDemController(ApplicationDbContext db, ILivestockAuthori
     [HttpGet]
     public async Task<IActionResult> Create(long? loId, CancellationToken ct)
     {
+        if (loId.HasValue && !await auth.CanManageLoAsync(User, loId.Value)) return Forbid();
         await LoadBatches(ct);
         return View(new KiemDemCreateViewModel { LoId = loId ?? 0 });
     }

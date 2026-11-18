@@ -1,0 +1,234 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Playwright;
+using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Services;
+using static Microsoft.Playwright.Assertions;
+
+static class BrowserWorkflowChecks
+{
+    public static async Task RunAsync(Uri baseUri, string password, long loId, ApplicationDbContext db, bool layoutOnly = false)
+    {
+        var output = Path.GetFullPath(Path.Combine("artifacts", "browser-checks", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(output);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "msedge", Headless = true });
+        var contexts = new List<IBrowserContext>();
+        var errors = new List<string>();
+        var pages = new Dictionary<string, IPage>();
+        var states = new Dictionary<string, string>();
+        IBrowserContext? activeContext = null;
+        IPage? activePage = null;
+        string? activeRole = null;
+        async Task<IPage> Session(string role)
+        {
+            if (activeRole == role && activePage != null) return activePage;
+            if (activeContext != null)
+            {
+                states[activeRole!] = await activeContext.StorageStateAsync();
+                await activeContext.CloseAsync();
+            }
+            activeContext = await browser.NewContextAsync(new()
+            {
+                BaseURL = baseUri.ToString(),
+                ViewportSize = new() { Width = 1440, Height = 900 },
+                StorageState = states.GetValueOrDefault(role)
+            });
+            contexts.Add(activeContext);
+            await activeContext.RouteAsync("**/*", route =>
+                new Uri(route.Request.Url).Host == baseUri.Host ? route.ContinueAsync() : route.AbortAsync());
+            activePage = await activeContext.NewPageAsync();
+            activePage.PageError += (_, error) => errors.Add(role + ": " + error);
+            activeRole = role;
+            pages[role] = activePage;
+            return activePage;
+        }
+        try
+        {
+            foreach (var role in new[] { "owner", "manager", "staff", "admin" })
+            {
+                // Keep one browser context alive at a time on development laptops.
+                var page = await Session(role);
+                var landing = role == "admin" ? "/Admin/Users" : "/LoNuoi";
+                await page.GotoAsync("/Identity/Account/Login?returnUrl=" + Uri.EscapeDataString(landing));
+                await page.Locator("#Login_Email").FillAsync(role + "@checks.invalid");
+                await page.Locator("#Login_Password").FillAsync(password);
+                await page.Locator(".auth-panel-signin button[type=submit]").ClickAsync();
+                await page.WaitForURLAsync(url => !url.Contains("/Identity/Account/Login", StringComparison.Ordinal), new() { Timeout = 20000 });
+                Pass(role + " signs in through browser");
+                if (role == "admin")
+                {
+                    await page.GotoAsync("/");
+                    await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/Admin/Users"));
+                }
+            }
+            if (!layoutOnly)
+            {
+                var owner = await Session("owner");
+                var at = DateTime.Today.AddDays(-8).AddHours(8);
+                await owner.GotoAsync("/PhieuNghiepVu/CreateMoLo?loId=" + loId);
+                await Fill(owner, "MaPhieu", "BROWSER-OPEN");
+                await Fill(owner, "SoLuongHeo", "100");
+                await Fill(owner, "TongKhoiLuongKg", "2000");
+                await Fill(owner, "PhatSinhLuc", Time(at));
+                await owner.Locator("input[type=checkbox][name=XacNhanNgay]").CheckAsync();
+                await Submit(owner, "CreateMoLo", "button[value=send]");
+                await State(db, "BROWSER-OPEN", "CHINH_THUC");
+                await Expect(owner.GetByText("Tồn đàn hiện tại: 100 con (8 ngày tuổi)", new() { Exact = true })).ToBeVisibleAsync();
+                await owner.GotoAsync("/");
+                await Expect(owner.Locator("#mainContent")).ToBeVisibleAsync();
+                Pass("owner dashboard renders with an opened batch");
+
+                // Server-side validation: syntactically valid fields, but more deaths than stock.
+                var staff = await Session("staff");
+                await staff.GotoAsync("/");
+                await Expect(staff.Locator("#mainContent")).ToBeVisibleAsync();
+                Pass("staff dashboard renders with assigned stock");
+                await staff.GotoAsync("/PhieuNghiepVu/CreateChamSoc?loId=" + loId);
+                await Fill(staff, "MaPhieu", "BROWSER-INVALID");
+                await Fill(staff, "PhatSinhLuc", Time(at.AddDays(1)));
+                await Fill(staff, "SoConChet", "101");
+                await Fill(staff, "NguyenNhanChet", "Test observation");
+                await Submit(staff, "CreateChamSoc", "button[value=send]");
+                if (await db.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == "BROWSER-INVALID")) throw new Exception("Invalid care persisted.");
+                await Expect(staff.Locator("[data-valmsg-summary=true], .validation-summary-errors").First).ToBeVisibleAsync();
+                Pass("invalid care redisplays errors without storing a ticket");
+                await Fill(staff, "MaPhieu", "BROWSER-CARE"); await Fill(staff, "SoConChet", "2");
+                await Submit(staff, "CreateChamSoc", "button[value=send]");
+                var careId = await State(db, "BROWSER-CARE", "CHO_XAC_NHAN");
+                var manager = await Session("manager");
+                await manager.GotoAsync("/");
+                await Expect(manager.Locator("#mainContent")).ToBeVisibleAsync();
+                Pass("manager dashboard renders with assigned stock");
+                await manager.GotoAsync("/PhieuNghiepVu/Details/" + careId);
+                // Open the actual return modal, rather than bypassing JavaScript with a POST.
+                var rejectForm = manager.Locator("form[action*='/Reject']");
+                var modalId = await rejectForm.EvaluateAsync<string>("form => form.closest('.modal').id");
+                await manager.Locator($"[data-bs-target='#{modalId}']").ClickAsync();
+                await rejectForm.Locator("[name=lyDo]").FillAsync("Verify mortality count");
+                await rejectForm.Locator("button[type=submit]").ClickAsync();
+                await State(db, "BROWSER-CARE", "TRA_LAI");
+                staff = await Session("staff");
+                await staff.GotoAsync("/PhieuNghiepVu/Edit/" + careId);
+                await Submit(staff, "EditChamSoc", "button[value=send]");
+                await State(db, "BROWSER-CARE", "CHO_XAC_NHAN");
+                manager = await Session("manager");
+                await Approve(manager, careId);
+                await State(db, "BROWSER-CARE", "CHINH_THUC");
+
+                await manager.GotoAsync("/PhieuNghiepVu/CreateCanMau?loId=" + loId);
+                await Fill(manager, "MaPhieu", "BROWSER-WEIGH");
+                await Fill(manager, "PhatSinhLuc", Time(at.AddDays(2)));
+                await Fill(manager, "SoConCanMau", "10"); await Fill(manager, "TongKhoiLuongMauKg", "300");
+                await Submit(manager, "CreateCanMau", "button[value=send]");
+                var weighId = await State(db, "BROWSER-WEIGH", "CHO_XAC_NHAN");
+                await manager.GotoAsync("/PhieuNghiepVu/Details/" + weighId);
+                await Expect(manager.Locator("form[action*='/Approve']")).ToHaveCountAsync(0);
+                Pass("manager cannot see self-approval action");
+                owner = await Session("owner");
+                await Approve(owner, weighId);
+                await State(db, "BROWSER-WEIGH", "CHINH_THUC");
+
+                await owner.GotoAsync("/PhieuNghiepVu/CreateDieuChinh?phieuGocId=" + careId);
+                var correctionCode = await owner.Locator("[name=MaPhieu]").InputValueAsync();
+                await Fill(owner, "SoConMoi", "1");
+                await Fill(owner, "LyDoDieuChinh", "Verified one pig instead of two");
+                await owner.Locator("input[type=checkbox][name=XacNhanNgay]").CheckAsync();
+                await Submit(owner, "CreateDieuChinh");
+                await State(db, correctionCode, "CHINH_THUC");
+                if (await new SoPhatSinhService(db).GetCurrentStockAsync(loId) != 99) throw new Exception("Browser correction stock is incorrect.");
+
+                staff = await Session("staff");
+                await staff.GotoAsync("/KiemDem/Create?loId=" + loId);
+                await Fill(staff, "MaPhieu", "BROWSER-COUNT");
+                await Fill(staff, "PhatSinhLuc", Time(at.AddDays(3)));
+                await Fill(staff, "SoThucTe", "99"); await Fill(staff, "PhuongPhap", "Count each pen");
+                await Submit(staff, "/KiemDem/Create");
+                var countId = await State(db, "BROWSER-COUNT", "CHO_XAC_NHAN");
+                manager = await Session("manager");
+                await Approve(manager, countId);
+                await State(db, "BROWSER-COUNT", "CHINH_THUC");
+                if (await db.SoPhatSinhs.AnyAsync(s => s.PhieuCanCuId == countId)) throw new Exception("Physical count changed stock.");
+
+                owner = await Session("owner");
+                await owner.GotoAsync("/PhieuNghiepVu/CreateXuatBan?loId=" + loId);
+                await Fill(owner, "MaPhieu", "BROWSER-SALE");
+                await Fill(owner, "PhatSinhLuc", Time(at.AddDays(4)));
+                await Fill(owner, "SoLuongXuat", "99"); await Fill(owner, "TongKhoiLuongKg", "9900");
+                await owner.Locator("input[type=checkbox][name=XacNhanNgay]").CheckAsync();
+                await Submit(owner, "CreateXuatBan");
+                await State(db, "BROWSER-SALE", "CHINH_THUC");
+                if (await new SoPhatSinhService(db).GetCurrentStockAsync(loId) != 0) throw new Exception("Browser sale stock is not zero.");
+                await owner.GotoAsync("/LoNuoi/Details/" + loId);
+                await owner.Locator("[data-bs-target='#closeBatchModal']").ClickAsync();
+                await owner.Locator("#closeBatchModal [name=lyDo]").FillAsync("All pigs sold; browser test complete");
+                await Submit(owner, "/CloseBatch");
+                if (!await db.LoNuois.AsNoTracking().AnyAsync(l => l.LoId == loId && !l.DangHoatDong)) throw new Exception("Browser closure was not persisted.");
+                Pass("owner closes batch through confirmation modal");
+            }
+
+            foreach (var role in new[] { "owner", "manager", "staff", "admin" })
+            {
+                var page = await Session(role);
+                await page.GotoAsync(role == "admin" ? "/Admin/Users" : "/LoNuoi");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(output, role + "-desktop.png"), FullPage = true, Animations = ScreenshotAnimations.Disabled });
+                await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+                // Include a desktop-collapsed -> mobile transition, not just an empty resize.
+                await page.Locator("#sidebarToggle").ClickAsync();
+                await page.SetViewportSizeAsync(390, 844);
+                await Expect(page.Locator(".app-main")).ToHaveCSSAsync("margin-left", "0px");
+                var main = await page.Locator("#mainContent").BoundingBoxAsync();
+                if (main == null || main.X > 20 || main.Width < 350) throw new Exception(role + " mobile content is squeezed by sidebar.");
+                await Expect(page.Locator("#sidebarToggle")).ToHaveAttributeAsync("aria-expanded", "false");
+                await page.Locator("#sidebarToggle").ClickAsync();
+                await Expect(page.Locator("#sidebarToggle")).ToHaveAttributeAsync("aria-expanded", "true");
+                await page.Keyboard.PressAsync("Escape");
+                await Expect(page.Locator("#sidebarToggle")).ToHaveAttributeAsync("aria-expanded", "false");
+                await Expect(page.Locator("#appSidebar")).ToHaveAttributeAsync("aria-hidden", "true");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(output, role + "-mobile.png"), FullPage = true, Animations = ScreenshotAnimations.Disabled });
+                var overflow = await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > window.innerWidth + 1");
+                if (overflow) throw new Exception(role + " page overflows mobile viewport; see screenshots.");
+                Pass(role + " desktop/mobile page fits viewport");
+            }
+            if (errors.Count > 0) throw new Exception("Browser JavaScript errors: " + string.Join("; ", errors));
+            Pass("browser workflow has no unhandled JavaScript errors");
+            Console.WriteLine("Browser screenshots: " + output);
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine("Browser workflow failed before capture: " + error);
+            foreach (var (role, page) in pages)
+                if (!page.IsClosed)
+                {
+                    try { await page.ScreenshotAsync(new() { Path = Path.Combine(output, role + "-failure.png"), FullPage = true, Timeout = 5000 }); }
+                    catch (Exception captureError) { Console.Error.WriteLine("Could not capture " + role + ": " + captureError.Message); }
+                }
+            Console.Error.WriteLine("Browser failure screenshots: " + output);
+            throw;
+        }
+        finally { foreach (var context in contexts) await context.CloseAsync(); }
+    }
+
+    private static string Time(DateTime at) => at.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+    private static Task Fill(IPage page, string name, string value) => page.Locator($"[name='{name}']").FillAsync(value);
+    private static async Task Submit(IPage page, string action, string button = "button[type=submit]")
+    {
+        await page.Locator($"form[action*='{action}'] {button}:visible").First.ClickAsync();
+        await page.WaitForLoadStateAsync();
+    }
+    private static async Task Approve(IPage page, long id)
+    {
+        await page.GotoAsync("/PhieuNghiepVu/Details/" + id);
+        page.Dialog += AcceptDialog;
+        try { await Submit(page, "/Approve"); }
+        finally { page.Dialog -= AcceptDialog; }
+    }
+    private static async void AcceptDialog(object? sender, IDialog dialog) => await dialog.AcceptAsync();
+    private static async Task<long> State(ApplicationDbContext db, string code, string state)
+    {
+        var ticket = await db.PhieuNghiepVus.AsNoTracking().SingleOrDefaultAsync(p => p.MaPhieu == code);
+        if (ticket?.TrangThai != state) throw new Exception($"Browser ticket {code}: expected {state}, got {ticket?.TrangThai ?? "missing"}.");
+        Pass(code + " = " + state); return ticket.PhieuId;
+    }
+    private static void Pass(string message) => Console.WriteLine("PASS BROWSER: " + message);
+}

@@ -1,0 +1,292 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models;
+using PigFarmAI.Web.Models.Constants;
+using PigFarmAI.Web.Models.Entities;
+
+// Opt-in HTTP checks with real Identity cookies, Razor forms, antiforgery and SQL Server.
+// No application connection string, SMTP credentials or external AI calls are used.
+static class HttpWorkflowChecks
+{
+    public static async Task RunAsync(bool withBrowser = false, bool browserOnly = false, bool responsiveOnly = false)
+    {
+        var dbName = "PigFarmAI_HttpChecks_" + Guid.NewGuid().ToString("N");
+        var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
+        {
+            DataSource = @".\SQLEXPRESS",
+            InitialCatalog = dbName,
+            IntegratedSecurity = true,
+            TrustServerCertificate = true,
+            Pooling = true,
+            ConnectTimeout = 10
+        }.ConnectionString;
+        var services = new ServiceCollection().AddLogging();
+        services.AddDbContext<ApplicationDbContext>(o => o.UseSqlServer(connection));
+        services.AddIdentityCore<ApplicationUser>(o => o.Stores.MaxLengthForKeys = 128)
+            .AddRoles<IdentityRole>().AddEntityFrameworkStores<ApplicationDbContext>();
+        await using var provider = services.BuildServiceProvider();
+        var tempRoot = Path.Combine(Path.GetTempPath(), dbName);
+        Directory.CreateDirectory(tempRoot);
+        Process? host = null;
+        var hostLog = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        void Capture(string? line) { if (line != null) { hostLog.Enqueue(line); while (hostLog.Count > 40) hostLog.TryDequeue(out _); } }
+        Console.WriteLine("HTTP checks: isolated database " + dbName);
+        try
+        {
+            await using var scope = provider.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.Database.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            await CheckMissingSchemaAsync(connection, tempRoot);
+            await db.Database.MigrateAsync();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+            foreach (var role in AppRoles.AllRoles) IdentityOk(await roles.CreateAsync(new IdentityRole(role)));
+            var password = "HttpChecks!" + Guid.NewGuid().ToString("N");
+            foreach (var (id, role) in new[] { ("owner", AppRoles.ChuTrai), ("manager", AppRoles.QuanLy), ("staff", AppRoles.NhanVien), ("admin", AppRoles.Admin) })
+            {
+                // Deliberately different username and email exercises the email login contract.
+                var user = new ApplicationUser { Id = id, UserName = "http-" + id, Email = id + "@checks.invalid", EmailConfirmed = true, HoTen = id };
+                IdentityOk(await users.CreateAsync(user, password));
+                IdentityOk(await users.AddToRoleAsync(user, role));
+            }
+            var batch = new LoNuoi { MaLo = "HTTP-FLOW", Chuong = new Chuong { MaChuong = "HTTP-C1", TenChuong = "HTTP test barn", SucChua = 200 } };
+            var other = new LoNuoi { MaLo = "HTTP-PRIVATE", Chuong = new Chuong { MaChuong = "HTTP-C2", TenChuong = "Private barn", SucChua = 200 } };
+            db.LoNuois.AddRange(batch, other);
+            await db.SaveChangesAsync();
+            foreach (var id in new[] { "manager", "staff" })
+                db.PhanCongs.Add(new PhanCong { LoId = batch.LoId, NguoiDungId = id, TuLuc = DateTime.Today.AddDays(-60) });
+            await db.SaveChangesAsync();
+
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            var baseUri = new Uri($"http://127.0.0.1:{port}");
+            var hostPath = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
+                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
+            var start = new ProcessStartInfo(hostPath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = tempRoot };
+            var webAssembly = typeof(PigFarmAI.Web.Controllers.HomeController).Assembly.Location;
+            start.ArgumentList.Add("exec");
+            start.ArgumentList.Add("--runtimeconfig");
+            start.ArgumentList.Add(Path.ChangeExtension(typeof(HttpWorkflowChecks).Assembly.Location, ".runtimeconfig.json"));
+            start.ArgumentList.Add("--depsfile");
+            start.ArgumentList.Add(Path.ChangeExtension(typeof(HttpWorkflowChecks).Assembly.Location, ".deps.json"));
+            start.ArgumentList.Add(webAssembly);
+            start.ArgumentList.Add("--contentRoot"); start.ArgumentList.Add(tempRoot);
+            start.ArgumentList.Add("--urls"); start.ArgumentList.Add(baseUri.ToString());
+            start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
+            start.Environment["DOTNET_ENVIRONMENT"] = "Development";
+            start.Environment["ConnectionStrings__DefaultConnection"] = connection;
+            start.Environment["SeedData__Enabled"] = "false";
+            start.Environment["Authentication__RequireConfirmedEmail"] = "false";
+            start.Environment["Logging__LogLevel__Default"] = "Warning";
+            start.Environment["Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics"] = "Information";
+            host = new Process { StartInfo = start };
+            host.OutputDataReceived += (_, e) => Capture(e.Data);
+            host.ErrorDataReceived += (_, e) => Capture(e.Data);
+            host.Start(); host.BeginOutputReadLine(); host.BeginErrorReadLine();
+            using var anonymous = Client(baseUri);
+            var ready = false;
+            for (var attempt = 0; attempt < 100 && !host.HasExited; attempt++)
+            {
+                try { using var response = await anonymous.GetAsync("/Identity/Account/Login"); ready = response.StatusCode == HttpStatusCode.OK; if (ready) break; }
+                catch (HttpRequestException) { }
+                await Task.Delay(200);
+            }
+            Check(ready, "HTTP host starts");
+            if (browserOnly)
+            {
+                await BrowserWorkflowChecks.RunAsync(baseUri, password, batch.LoId, db, layoutOnly: responsiveOnly);
+                return;
+            }
+            using (var response = await anonymous.GetAsync("/LoNuoi"))
+                Check(IsRedirect(response) && response.Headers.Location?.OriginalString.Contains("/Identity/Account/Login") == true, "anonymous request requires login");
+            using var owner = Client(baseUri); using var manager = Client(baseUri);
+            using var staff = Client(baseUri); using var admin = Client(baseUri);
+            using (var result = await Post(owner, "/Identity/Account/Login", "/Identity/Account/Login", new { },
+                new() { ["Input.Email"] = "owner@checks.invalid", ["Input.Password"] = "Incorrect-Password!" }))
+                Check(result.StatusCode == HttpStatusCode.OK, "incorrect password redisplays login form");
+            foreach (var (client, id) in new[] { (owner, "owner"), (manager, "manager"), (staff, "staff"), (admin, "admin") })
+            {
+                using var result = await Post(client, "/Identity/Account/Login", "/Identity/Account/Login", new { Input = "unused" },
+                    new() { ["Input.Email"] = id + "@checks.invalid", ["Input.Password"] = password });
+                Check(IsRedirect(result), id + " logs in by email using a real cookie");
+            }
+            foreach (var (client, path) in new[] { (owner, "/LoNuoi"), (manager, "/PhieuNghiepVu"), (staff, "/KiemDem"), (admin, "/Admin/Users") })
+            {
+                using var result = await client.GetAsync(path);
+                Check(result.StatusCode == HttpStatusCode.OK, "authorized page renders: " + path);
+            }
+            using (var asset = await owner.GetAsync("/css/site.css"))
+                Check(asset.StatusCode == HttpStatusCode.OK && !asset.Headers.Contains("Set-Cookie"), "public static asset does not renew or validate identity cookie");
+            using (var result = await staff.GetAsync("/Admin/Users")) Check(Denied(result), "staff cannot access admin users");
+            using (var result = await admin.GetAsync("/KiemDem")) Check(Denied(result), "admin cannot access livestock counts");
+            foreach (var route in new[] { "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateChamSoc", "/PhieuNghiepVu/CreateCanMau", "/PhieuNghiepVu/CreateXuatBan", "/KiemDem/Create" })
+            {
+                using var result = await manager.GetAsync(route + "?loId=" + other.LoId);
+                Check(Denied(result), "form cannot disclose an unassigned batch: " + route);
+            }
+            using (var result = await owner.PostAsync("/LoNuoi/CloseBatch", new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = batch.LoId.ToString() })))
+                Check(result.StatusCode == HttpStatusCode.BadRequest, "POST without antiforgery is rejected");
+            using (var result = await Post(staff, "/KiemDem/Create", "/KiemDem/Create", new { LoId = other.LoId, MaPhieu = "HTTP-OUTSIDE", SoThucTe = 1, PhuongPhap = "test", PhatSinhLuc = DateTime.Today, RequestKey = Guid.NewGuid() }))
+                Check(Denied(result), "staff cannot write outside assigned batch");
+
+            var openingAt = DateTime.Today.AddDays(-10).AddHours(8);
+            using (var result = await Post(owner, "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateMoLo", new { LoId = batch.LoId, MaPhieu = "HTTP-OPEN", SoLuongHeo = 100, TongKhoiLuongKg = 2000, PhatSinhLuc = openingAt, RequestKey = Guid.NewGuid(), XacNhanNgay = true }))
+                Check(IsRedirect(result), "opening form accepted");
+            var opening = await TicketState(db, "HTTP-OPEN", TrangThaiPhieuConstants.ChinhThuc);
+            using (var detail = await owner.GetAsync("/PhieuNghiepVu/Details/" + opening.PhieuId))
+                Check(WebUtility.HtmlDecode(await detail.Content.ReadAsStringAsync()).Contains("(10 ngày tuổi)", StringComparison.Ordinal), "ticket detail age uses opening date, not dossier creation");
+            await Stock(db, batch.LoId, 100);
+            var careData = new { LoId = batch.LoId, MaPhieu = "HTTP-CARE", SoConChet = 2, PhatSinhLuc = openingAt.AddDays(1), RequestKey = Guid.NewGuid(), BieuHienQuanSat = "Test observation", NguyenNhanChet = "Test mortality observation" };
+            using (var result = await Post(staff, "/PhieuNghiepVu/CreateChamSoc?loId=" + batch.LoId, "/PhieuNghiepVu/CreateChamSoc", careData))
+                Check(IsRedirect(result), "staff sends care ticket");
+            var care = await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChoXacNhan);
+            await Stock(db, batch.LoId, 100);
+            using (var result = await Post(manager, $"/PhieuNghiepVu/Details/{care.PhieuId}", "/PhieuNghiepVu/Reject", new { id = care.PhieuId, lyDo = "Please verify mortality count" })) Check(IsRedirect(result), "manager returns ticket");
+            await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.TraLai);
+            using (var result = await Post(staff, $"/PhieuNghiepVu/Edit/{care.PhieuId}", "/PhieuNghiepVu/EditChamSoc", new { PhieuId = care.PhieuId, careData.LoId, careData.MaPhieu, careData.SoConChet, careData.PhatSinhLuc, careData.RequestKey, careData.BieuHienQuanSat, careData.NguyenNhanChet, submitAction = "send" })) Check(IsRedirect(result), "staff edits returned ticket and resubmits");
+            await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChoXacNhan);
+            await Approve(manager, care.PhieuId);
+            await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChinhThuc);
+            await Stock(db, batch.LoId, 98);
+            using (var result = await Post(manager, "/PhieuNghiepVu/CreateCanMau?loId=" + batch.LoId, "/PhieuNghiepVu/CreateCanMau", new { LoId = batch.LoId, MaPhieu = "HTTP-WEIGH", SoConCanMau = 10, TongKhoiLuongMauKg = 300, PhatSinhLuc = openingAt.AddDays(3), PhuongPhap = "Sample", RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check(IsRedirect(result), "manager sends weighing ticket");
+            var weighing = await TicketState(db, "HTTP-WEIGH", TrangThaiPhieuConstants.ChoXacNhan);
+            await Approve(manager, weighing.PhieuId);
+            await TicketState(db, "HTTP-WEIGH", TrangThaiPhieuConstants.ChoXacNhan);
+            Check(true, "manager cannot self-approve even with direct-confirm form value");
+            await Approve(owner, weighing.PhieuId);
+            await TicketState(db, "HTTP-WEIGH", TrangThaiPhieuConstants.ChinhThuc);
+            using (var result = await Post(owner, $"/PhieuNghiepVu/CreateDieuChinh?phieuGocId={care.PhieuId}", "/PhieuNghiepVu/CreateDieuChinh", new { PhieuGocId = care.PhieuId, MaPhieu = "HTTP-CORRECT", PhatSinhLuc = careData.PhatSinhLuc, SoConMoi = 1, LyDoDieuChinh = "Verified mortality was one pig", RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check(IsRedirect(result), "owner submits correction");
+            await TicketState(db, "HTTP-CORRECT", TrangThaiPhieuConstants.ChinhThuc);
+            await Stock(db, batch.LoId, 99);
+            Check(await db.ChiTietGhiNhans.AsNoTracking().AnyAsync(d => d.PhieuId == care.PhieuId && d.SoCon == 2), "correction preserves original detail");
+
+            using (var result = await Post(staff, "/KiemDem/Create", "/KiemDem/Create", new { LoId = batch.LoId, MaPhieu = "HTTP-COUNT", SoThucTe = 99, PhatSinhLuc = openingAt.AddDays(4), PhuongPhap = "Count all pens", RequestKey = Guid.NewGuid() })) Check(IsRedirect(result), "staff submits physical count");
+            var count = await TicketState(db, "HTTP-COUNT", TrangThaiPhieuConstants.ChoXacNhan);
+            await Approve(manager, count.PhieuId);
+            await TicketState(db, "HTTP-COUNT", TrangThaiPhieuConstants.ChinhThuc);
+            await Stock(db, batch.LoId, 99);
+            Check(!await db.SoPhatSinhs.AnyAsync(s => s.PhieuCanCuId == count.PhieuId), "count creates no stock entries");
+            using (var result = await Post(manager, "/KiemDem", "/KiemDem/Reconcile", new { id = count.PhieuId })) Check(IsRedirect(result), "manager reconciles matching count");
+            Check(await db.ChiTietGhiNhans.AnyAsync(d => d.PhieuId == count.PhieuId && d.DoiChieuLuc != null), "reconciliation is persisted");
+            using (var result = await Post(owner, "/PhieuNghiepVu/CreateXuatBan?loId=" + batch.LoId, "/PhieuNghiepVu/CreateXuatBan", new { LoId = batch.LoId, MaPhieu = "HTTP-SALE", SoLuongXuat = 99, TongKhoiLuongKg = 9900, PhatSinhLuc = openingAt.AddDays(5), RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check(IsRedirect(result), "owner sells remaining stock");
+            await TicketState(db, "HTTP-SALE", TrangThaiPhieuConstants.ChinhThuc);
+            await Stock(db, batch.LoId, 0);
+            using (var result = await Post(owner, $"/LoNuoi/Details/{batch.LoId}", "/LoNuoi/CloseBatch", new { id = batch.LoId, lyDo = "HTTP workflow complete" })) Check(IsRedirect(result), "owner closes batch");
+            Check(await db.LoNuois.AsNoTracking().AnyAsync(l => l.LoId == batch.LoId && !l.DangHoatDong), "batch closure is persisted");
+
+            var month = DateTime.Today.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            using (var result = await Post(manager, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month, locked = true, reason = "HTTP test" })) Check(Denied(result), "manager cannot lock periods");
+            using (var result = await Post(owner, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month, locked = true, reason = "HTTP test" })) Check(IsRedirect(result), "owner locks period");
+            using (var result = await Post(owner, "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateMoLo", new { LoId = other.LoId, MaPhieu = "HTTP-LOCKED", SoLuongHeo = 10, PhatSinhLuc = DateTime.ParseExact(month + "-02", "yyyy-MM-dd", CultureInfo.InvariantCulture), RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check((int)result.StatusCode < 500, "locked period form fails without server error");
+            Check(!await db.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == "HTTP-LOCKED"), "locked period prevents HTTP write");
+            if (withBrowser)
+            {
+                foreach (var id in new[] { "manager", "staff" })
+                    db.PhanCongs.Add(new PhanCong { LoId = other.LoId, NguoiDungId = id, TuLuc = DateTime.Today.AddDays(-60) });
+                await db.SaveChangesAsync();
+                await BrowserWorkflowChecks.RunAsync(baseUri, password, other.LoId, db);
+            }
+            // Revocation must apply to a cookie that was issued before the status change.
+            db.ChangeTracker.Clear();
+            var staffUser = await users.FindByIdAsync("staff"); staffUser!.DangHoatDong = false;
+            IdentityOk(await users.UpdateAsync(staffUser));
+            using (var result = await staff.GetAsync("/KiemDem")) Check(IsRedirect(result) && result.Headers.Location?.OriginalString.Contains("/Identity/Account/Login") == true, "disabled user loses existing cookie access");
+            Console.WriteLine(withBrowser
+                ? "All HTTP and browser workflow checks passed (real cookies/antiforgery/SQL/Edge; no external AI provider)."
+                : "All HTTP workflow checks passed (real cookies/antiforgery/SQL; no browser or AI provider).");
+        }
+        catch
+        {
+            Console.Error.WriteLine("HTTP host diagnostics:\n" + string.Join('\n', hostLog));
+            throw;
+        }
+        finally
+        {
+            if (host is { HasExited: false }) { host.Kill(entireProcessTree: true); await host.WaitForExitAsync(); }
+            host?.Dispose();
+            if (!Guid.TryParseExact(dbName["PigFarmAI_HttpChecks_".Length..], "N", out _)) throw new InvalidOperationException("Refusing unexpected cleanup target.");
+            await using var cleanup = provider.CreateAsyncScope();
+            await cleanup.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeletedAsync();
+            var cleanupPath = Path.GetFullPath(tempRoot);
+            var tempBase = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+            if (!string.Equals(Path.GetDirectoryName(cleanupPath), tempBase, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Path.GetFileName(cleanupPath), dbName, StringComparison.Ordinal))
+                throw new InvalidOperationException("Refusing cleanup outside this test's temporary directory.");
+            Directory.Delete(tempRoot, recursive: true);
+            Console.WriteLine("HTTP checks: isolated database and host files removed.");
+        }
+    }
+
+    private static HttpClient Client(Uri uri) => new(new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = new CookieContainer() }) { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(20) };
+    private static async Task CheckMissingSchemaAsync(string connection, string tempRoot)
+    {
+        var hostPath = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
+        var start = new ProcessStartInfo(hostPath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = tempRoot };
+        foreach (var argument in new[] { "exec", "--runtimeconfig", Path.ChangeExtension(typeof(HttpWorkflowChecks).Assembly.Location, ".runtimeconfig.json"), "--depsfile", Path.ChangeExtension(typeof(HttpWorkflowChecks).Assembly.Location, ".deps.json"), typeof(PigFarmAI.Web.Controllers.HomeController).Assembly.Location, "--contentRoot", tempRoot, "--urls", "http://127.0.0.1:0" })
+            start.ArgumentList.Add(argument);
+        start.Environment["ConnectionStrings__DefaultConnection"] = connection;
+        start.Environment["SeedData__Enabled"] = "false";
+        start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
+        start.Environment["DOTNET_ENVIRONMENT"] = "Development";
+        using var process = Process.Start(start) ?? throw new Exception("Schema guard host failed to launch.");
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            await process.WaitForExitAsync(deadline.Token);
+            var output = await stdout + await stderr;
+            var givesInstructions = output.Contains("dotnet ef database update --project src/PigFarmAI.Web", StringComparison.Ordinal)
+                && output.Contains("20261117175940_AddStockCountReconciliation", StringComparison.Ordinal);
+            if (!givesInstructions) Console.Error.WriteLine("Schema guard diagnostics: " + output);
+            Check(process.ExitCode != 0 && givesInstructions, "startup refuses missing schema with migration instructions");
+        }
+        finally
+        {
+            if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+        }
+    }
+    private static bool IsRedirect(HttpResponseMessage r) => r.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.SeeOther;
+    private static bool Denied(HttpResponseMessage r) => r.StatusCode == HttpStatusCode.Forbidden || (IsRedirect(r) && r.Headers.Location?.OriginalString.Contains("AccessDenied", StringComparison.OrdinalIgnoreCase) == true);
+    private static void Check(bool value, string name) { if (!value) throw new Exception("FAIL HTTP: " + name); Console.WriteLine("PASS HTTP: " + name); }
+    private static void IdentityOk(IdentityResult result) { if (!result.Succeeded) throw new Exception(string.Join("; ", result.Errors.Select(e => e.Description))); }
+    private static async Task<HttpResponseMessage> Post(HttpClient client, string formPage, string target, object values, Dictionary<string, string>? extra = null)
+    {
+        using var page = await client.GetAsync(formPage);
+        Check(page.StatusCode == HttpStatusCode.OK, "form renders " + formPage);
+        var html = await page.Content.ReadAsStringAsync();
+        var token = Regex.Matches(html, "<input\\b[^>]*>", RegexOptions.IgnoreCase)
+            .Select(m => m.Value).FirstOrDefault(input => input.Contains("name=\"__RequestVerificationToken\"", StringComparison.Ordinal));
+        if (token == null) throw new Exception("Missing antiforgery input on " + formPage);
+        var data = values.GetType().GetProperties().Where(p => p.GetValue(values) != null).ToDictionary(p => p.Name, p =>
+            p.GetValue(values) is DateTime date ? date.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture) : Convert.ToString(p.GetValue(values), CultureInfo.InvariantCulture)!);
+        if (extra != null) foreach (var item in extra) data[item.Key] = item.Value;
+        data["__RequestVerificationToken"] = WebUtility.HtmlDecode(Regex.Match(token, "\\bvalue=\"([^\"]*)\"").Groups[1].Value);
+        return await client.PostAsync(target, new FormUrlEncodedContent(data));
+    }
+    private static async Task Approve(HttpClient client, long id)
+    {
+        using var response = await Post(client, $"/PhieuNghiepVu/Details/{id}", "/PhieuNghiepVu/Approve", new { id });
+        Check(IsRedirect(response), "approve response " + id);
+    }
+    private static async Task<PhieuNghiepVu> TicketState(ApplicationDbContext db, string code, string expected)
+    {
+        var ticket = await db.PhieuNghiepVus.AsNoTracking().SingleOrDefaultAsync(p => p.MaPhieu == code);
+        Check(ticket?.TrangThai == expected, code + " state = " + expected);
+        return ticket!;
+    }
+    private static async Task Stock(ApplicationDbContext db, long loId, int expected) =>
+        Check(await new PigFarmAI.Web.Services.SoPhatSinhService(db).GetCurrentStockAsync(loId) == expected, "persisted ledger stock = " + expected);
+}

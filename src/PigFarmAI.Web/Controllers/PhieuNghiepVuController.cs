@@ -256,7 +256,8 @@ public class PhieuNghiepVuController : Controller
         if (isChuTrai || isQuanLy)
         {
             int currentStock = await _soPhatSinhService.GetCurrentStockAsync(phieu.LoId);
-            int ageDays = phieu.LoNuoi != null ? _metricService.CalculateAgeInDays(phieu.LoNuoi.NgayTao, DateTime.Today) : 0;
+            var openedAt = await TicketSemantics.OpeningAtAsync(_context, phieu.LoId);
+            int ageDays = _metricService.CalculateAgeInDays(openedAt ?? phieu.LoNuoi?.NgayTao ?? DateTime.Today, DateTime.Today);
             decimal suggestedFeedKg = _metricService.CalculateSuggestedDailyFeedKg(currentStock, ageDays);
 
             ViewBag.CurrentStock = currentStock;
@@ -264,7 +265,7 @@ public class PhieuNghiepVuController : Controller
             ViewBag.SuggestedDailyFeedKg = suggestedFeedKg;
             ViewBag.CreatorIsManager = phieu.NguoiLap != null && await _userManager.IsInRoleAsync(phieu.NguoiLap, AppRoles.QuanLy);
 
-            if (phieu.LoaiPhieu == LoaiPhieuConstants.CanMau && firstDetail?.SoCon > 0 && currentStock > 0)
+            if (TicketSemantics.EffectiveKind(phieu) == LoaiPhieuConstants.CanMau && firstDetail?.SoCon > 0 && currentStock > 0)
             {
                 ViewBag.SampleRatioPercent = Math.Round((decimal)firstDetail.SoCon.Value / currentStock * 100m, 1);
             }
@@ -294,6 +295,7 @@ public class PhieuNghiepVuController : Controller
     public async Task<IActionResult> CreateMoLo(long? loId)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (loId.HasValue && !await _authService.CanManageLoAsync(User, loId.Value)) return Forbid();
 
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return Challenge();
@@ -518,6 +520,7 @@ public class PhieuNghiepVuController : Controller
     // GET: PhieuNghiepVu/CreateChamSoc
     public async Task<IActionResult> CreateChamSoc(long? loId, DateTime? ngay = null)
     {
+        if (loId.HasValue && !await _authService.CanManageLoAsync(User, loId.Value)) return Forbid();
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
         var user = await _userManager.GetUserAsync(User);
@@ -897,6 +900,7 @@ public class PhieuNghiepVuController : Controller
     // GET: PhieuNghiepVu/CreateCanMau
     public async Task<IActionResult> CreateCanMau(long? loId)
     {
+        if (loId.HasValue && !await _authService.CanManageLoAsync(User, loId.Value)) return Forbid();
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
         var user = await _userManager.GetUserAsync(User);
@@ -1558,6 +1562,7 @@ public class PhieuNghiepVuController : Controller
     // GET: PhieuNghiepVu/CreateXuatBan
     public async Task<IActionResult> CreateXuatBan(long? loId)
     {
+        if (loId.HasValue && !await _authService.CanManageLoAsync(User, loId.Value)) return Forbid();
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
         var user = await _userManager.GetUserAsync(User);

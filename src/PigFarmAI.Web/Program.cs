@@ -227,6 +227,18 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+// Báo lỗi schema ngay khi khởi động, trước khi seed hoặc phục vụ nghiệp vụ.
+// Không tự áp dụng migrations lên database người dùng.
+using (var schemaScope = app.Services.CreateScope())
+{
+    var database = schemaScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var pending = (await database.Database.GetPendingMigrationsAsync()).ToArray();
+    if (pending.Length > 0)
+        throw new InvalidOperationException(
+            "Database chưa đúng phiên bản của ứng dụng. Hãy sao lưu database, rồi chạy " +
+            "dotnet ef database update --project src/PigFarmAI.Web. Migrations còn thiếu: " + string.Join(", ", pending));
+}
+
 
 // ==========================================
 // 10. KHỞI TẠO ROLE VÀ TÀI KHOẢN
@@ -274,7 +286,9 @@ app.UseAuthorization();
 // 12. STATIC FILES VÀ ROUTING
 // ==========================================
 
-app.MapStaticAssets();
+// CSS/JS/ảnh trong wwwroot là công khai: không chạy lại Identity/SQL cho từng asset.
+// Controller/Razor Pages vẫn đi qua xác thực và phân quyền đầy đủ.
+app.MapStaticAssets().ShortCircuit();
 
 app.MapControllerRoute(
         name: "default",

@@ -1,6 +1,6 @@
 # Tạo và xem database PigFarmAI bằng SQL Server / SSMS
 
-Project đã có 4 migrations: Identity, chuồng/lô/phân công, phiếu/nhật ký/sổ phát sinh và lịch sử xử lý. Dùng migrations làm nguồn tạo schema để giữ đúng kiểu dữ liệu, khóa ngoại, chỉ mục và lịch sử EF; không tạo các bảng thủ công.
+Project hiện có 7 migrations: Identity, chuồng/lô/phân công, phiếu/nhật ký/sổ phát sinh, lịch sử xử lý, khóa kỳ/thời điểm hiệu lực, đối chiếu kiểm đếm và index nghiệp vụ. Dùng migrations làm nguồn tạo schema để giữ đúng kiểu dữ liệu, khóa ngoại, chỉ mục và lịch sử EF; không tạo các bảng thủ công.
 
 ## 1. Cài phần mềm trên Windows
 
@@ -15,10 +15,20 @@ Mở lại Terminal sau khi cài. Kiểm tra `dotnet --info`. Trong Windows Serv
 Tại thư mục gốc project, dùng Windows Authentication:
 
 ```powershell
-powershell -NoProfile -File .\scripts\Setup-Database.ps1 -Server '.\SQLEXPRESS' -Apply
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Setup-Database.ps1 -Server '.\SQLEXPRESS' -Apply
 ```
 
 Thay server bằng tên instance thực tế. Nếu cài default instance, có thể dùng `localhost`. Script lưu kết nối trong User Secrets, khôi phục dependencies, xuất `artifacts/sql/PigFarmAI.Migrations.sql`, rồi tạo/cập nhật database bằng EF. Tài khoản Windows cần quyền tạo database hoặc quyền cập nhật database đã được cấp sẵn.
+
+Trước khi nâng cấp database đã tồn tại, script tạo backup `COPY_ONLY` có checksum trong thư mục backup mặc định trên máy SQL Server và chạy `RESTORE VERIFYONLY`. Nếu backup/verify lỗi thì dừng, không áp dụng migrations. Tài khoản cũng cần quyền backup; dịch vụ SQL Server cần quyền ghi thư mục backup. Đường dẫn được in ra Terminal; sao chép file đó ra nơi lưu riêng nếu cần chuyển máy. Nên dừng web trước khi chạy để tránh lỗi khóa file build.
+
+Muốn chỉ backup, không đổi schema:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Backup-Database.ps1 -Server '.\SQLEXPRESS' -Database PigFarmAI
+```
+
+Web kiểm tra migrations còn thiếu khi khởi động và báo lệnh cần chạy; không tự nâng cấp schema. Script setup truyền kết nối đích tường minh cho EF để backup và cập nhật cùng database.
 
 Muốn chỉ xuất SQL để xem trước, bỏ `-Apply`. Lệnh này vẫn lưu cấu hình kết nối nhưng không áp dụng schema. Script dùng chứng chỉ tự ký cho phát triển local; kết nối production cần chứng chỉ tin cậy.
 

@@ -58,6 +58,7 @@ $RECYCLE.BIN/
 *.publishsettings
 
 ## SQL Server local data / backups (use migrations to recreate schema)
+/src/PigFarmAI.Web/App_Data/
 *.mdf
 *.ldf
 *.ndf
@@ -69,5 +70,8 @@ $RECYCLE.BIN/
 .claude/
 run.ps1
 watch.ps1
-scripts/
+/scripts/*
+!/scripts/Setup-Database.ps1
+!/scripts/Backup-Database.ps1
+!/scripts/sql/
 

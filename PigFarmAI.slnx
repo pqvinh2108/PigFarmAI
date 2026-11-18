@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/PigFarmAI.Web/PigFarmAI.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj" />
+  </Folder>
 </Solution>

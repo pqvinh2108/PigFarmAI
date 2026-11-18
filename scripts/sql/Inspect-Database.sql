@@ -7,7 +7,7 @@ SELECT [MigrationId], [ProductVersion]
 FROM [dbo].[__EFMigrationsHistory]
 ORDER BY [MigrationId];
 
-SELECT s.name AS SchemaName, t.name AS TableName, SUM(p.rows) AS RowCount
+SELECT s.name AS SchemaName, t.name AS TableName, SUM(p.rows) AS [RowCount]
 FROM sys.tables AS t
 JOIN sys.schemas AS s ON s.schema_id = t.schema_id
 JOIN sys.partitions AS p ON p.object_id = t.object_id AND p.index_id IN (0, 1)
