@@ -1,0 +1,22 @@
+﻿{
+    "File":  "PigFarmAI.bak",
+    "Database":  "PigFarmAI",
+    "SqlServerMajorVersion":  17,
+    "BackupStarted":  "2026-11-18T15:37:52.0000000",
+    "BackupFinished":  "2026-11-18T15:37:52.0000000",
+    "CopyOnly":  true,
+    "Checksums":  true,
+    "VerifyOnlyPassed":  true,
+    "Bytes":  5820416,
+    "Sha256":  "A47BC9070F1F7A648456D6A659E060A1553147D5B5CAEF2DB98C2717B92991F8",
+    "CodeCommit":  "935760d",
+    "Migrations":  [
+                       "20261106183705_InitialIdentity",
+                       "20261106191221_AddModule1_ChuongLoPhanCong",
+                       "20261107163403_AddModule2_PhieuNhatKySoPhatSinh",
+                       "20261107180154_AddModule2_LichSuXuLy",
+                       "20261117173723_AddMonthlyPeriodLocksAndLedgerEffectiveTime",
+                       "20261117175940_AddStockCountReconciliation",
+                       "20261117181345_AddOperationalLookupIndexes"
+                   ]
+}

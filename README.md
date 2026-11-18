@@ -1,5 +1,7 @@
 # PigFarmAI
 
+> Nhánh bàn giao database: file **`database-backup/PigFarmAI.bak`**, hướng dẫn khôi phục tại [database-backup/README.md](database-backup/README.md). Cần SQL Server 2025 hoặc mới hơn. Code làm việc chung ở nhánh `feature/frontend`.
+
 Website quản lý trang trại heo thịt sử dụng ASP.NET Core MVC, .NET 10, Entity Framework Core, SQL Server và ASP.NET Core Identity. Có tích hợp OpenAI API cho hỏi đáp kiến thức chung.
 
 ## Yêu cầu
