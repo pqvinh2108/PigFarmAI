@@ -10,6 +10,9 @@ public class SoPhatSinh
 
     public long PhieuCanCuId { get; set; }
 
+    // Effective time of a reversal, independent of when it was recorded.
+    public DateTime? PhatSinhLuc { get; set; }
+
     public DateTime GhiSoLuc { get; set; } = DateTime.Now;
 
     // Navigation properties

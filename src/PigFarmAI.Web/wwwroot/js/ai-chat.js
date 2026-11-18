@@ -1,6 +1,6 @@
 'use strict';
 document.addEventListener('DOMContentLoaded', () => {
-    const STORAGE_KEY = 'pigfarm_copilot_history_v1';
+    const STORAGE_KEY = 'pigfarm_copilot_history_v2:';
     const panel = document.getElementById('aiChatbotPanel');
     const toggleBtn = document.getElementById('aiChatbotToggle');
     const closeBtn = document.getElementById('aiChatbotClose');
@@ -106,14 +106,43 @@ document.addEventListener('DOMContentLoaded', () => {
             return article;
         };
 
-        const saveHistory = () => {
-            if (!isWidget) return;
-            try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(history)); } catch { /* ignore */ }
+        const getActiveScope = () => {
+            const scopeRadio = root.querySelector('.js-ai-scope-radio:checked') ||
+                               document.querySelector('.js-ai-scope-radio:checked');
+            return scopeRadio ? scopeRadio.value : 'CHUNG';
         };
 
-        if (isWidget) {
+        const getSelectedLoId = () => {
+            const loSelect = document.getElementById('aiSelectedLoId');
+            return (loSelect && getActiveScope() === 'MOT_LO') ? parseInt(loSelect.value, 10) : null;
+        };
+
+        const userId = root.dataset.aiUser || '';
+        const getContextKey = () => `${getActiveScope()}:${getSelectedLoId() || ''}`;
+        let historyContext = getContextKey();
+        const storageKey = () => `${STORAGE_KEY}${userId}:${historyContext}`;
+        // Discard the legacy shared key: it did not identify the signed-in user.
+        try { sessionStorage.removeItem('pigfarm_copilot_history_v1'); } catch { /* unavailable storage */ }
+        const syncHistoryContext = () => {
+            const next = getContextKey();
+            if (next === historyContext) return;
+            historyContext = next;
+            history = [];
+            if (welcomeNode) messages.replaceChildren(welcomeNode.cloneNode(true));
+            else messages.replaceChildren();
+        };
+        document.querySelectorAll('.js-ai-scope-radio, #aiSelectedLoId').forEach(control => {
+            control.addEventListener('change', syncHistoryContext);
+        });
+
+        const saveHistory = () => {
+            if (!isWidget || !userId) return;
+            try { sessionStorage.setItem(storageKey(), JSON.stringify(history)); } catch { /* ignore */ }
+        };
+
+        if (isWidget && userId) {
             try {
-                const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '[]');
+                const saved = JSON.parse(sessionStorage.getItem(storageKey()) || '[]');
                 if (Array.isArray(saved) && saved.length > 0) {
                     history = saved.filter(t => t && (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string');
                     history.forEach(t => createBubble(t.role, t.content));
@@ -128,6 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (reset) reset.disabled = value;
             form.setAttribute('aria-busy', String(value));
             suggestions.forEach(btn => { btn.disabled = value || !enabled; });
+            document.querySelectorAll('.js-ai-scope-radio, #aiSelectedLoId').forEach(control => { control.disabled = value || !enabled; });
         };
 
         input.addEventListener('input', () => {
@@ -164,23 +194,13 @@ document.addEventListener('DOMContentLoaded', () => {
             if (enabled) input.focus();
         });
 
-        const getActiveScope = () => {
-            const scopeRadio = root.querySelector('.js-ai-scope-radio:checked') ||
-                               document.querySelector('.js-ai-scope-radio:checked');
-            return scopeRadio ? scopeRadio.value : 'CHUNG';
-        };
-
-        const getSelectedLoId = () => {
-            const loSelect = document.getElementById('aiSelectedLoId');
-            return (loSelect && getActiveScope() === 'MOT_LO') ? parseInt(loSelect.value, 10) : null;
-        };
-
         form.addEventListener('submit', async event => {
             event.preventDefault();
             const question = input.value.trim();
             if (busy || !enabled || !question || question.length > 2000) return;
 
             if (error) error.hidden = true;
+            syncHistoryContext();
             setBusy(true);
             createBubble('user', question);
             const pending = createBubble('assistant', '', true);

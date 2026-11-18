@@ -1,0 +1,20 @@
+@model IReadOnlyList<PigFarmAI.Web.Models.ViewModels.KiemDemItem>
+@{ ViewData["Title"] = "Kiểm đếm và đối chiếu số đàn"; bool canReconcile = User.IsInRole("CHUTRAI") || User.IsInRole("QUANLY"); }
+<div class="page-container">
+    <h1 class="h3">Kiểm đếm và đối chiếu số đàn</h1>
+    <p>Chênh lệch = số thực tế − số sổ tại thời điểm kiểm đếm. Nếu lệch, bổ sung chứng từ còn thiếu hoặc điều chỉnh phiếu sai rồi đối chiếu lại.</p>
+    <a asp-action="Create" class="btn btn-farm-primary mb-3">Lập phiếu kiểm đếm</a>
+    <div class="table-responsive surface-panel"><table class="table"><caption>100 phiếu gần nhất trong phạm vi được xem</caption><thead><tr><th scope="col">Phiếu / lô</th><th scope="col">Thời điểm</th><th scope="col">Thực tế</th><th scope="col">Số sổ hiện đối chiếu</th><th scope="col">Số sổ khi duyệt</th><th scope="col">Chênh lệch / trạng thái</th><th scope="col">Xử lý</th></tr></thead><tbody>
+    @foreach (var p in Model)
+    {
+        var diff = p.ThucTe - p.SoSachHienTai;
+        <tr><td><a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId">@p.MaPhieu</a><br />@p.MaLo</td><td>@p.PhatSinhLuc.ToString("dd/MM/yyyy HH:mm")</td><td>@p.ThucTe</td><td>@p.SoSachHienTai</td><td>@(p.SoSachTaiDuyet?.ToString() ?? "Chưa duyệt")</td><td>@diff con<br />@(p.TrangThai switch { "CHO_XAC_NHAN" => "Chờ duyệt", "CHINH_THUC" => diff == 0 && p.DoiChieuLuc.HasValue ? "Đã khớp" : "Cần xử lý/đối chiếu", "TRA_LAI" => "Trả lại", "HUY" => "Đã hủy", _ => p.TrangThai })</td><td>
+        @if (canReconcile && p.TrangThai == "CHINH_THUC")
+        {
+            <form asp-action="Reconcile" method="post"><input type="hidden" name="id" value="@p.PhieuId" /><button type="submit" class="btn btn-outline-success btn-sm">Đối chiếu lại @p.MaPhieu</button></form>
+        }
+        </td></tr>
+    }
+    @if (Model.Count == 0) { <tr><td colspan="7">Chưa có phiếu kiểm đếm.</td></tr> }
+    </tbody></table></div>
+</div>

@@ -20,7 +20,7 @@
         <div class="d-flex align-items-center gap-2">
             <span class="subtle-chip">
                 <span class="status-dot" style="background:@(configured ? "#4b9256" : "#b68b45")"></span>
-                @(configured ? "Đã kết nối OpenAI AI Service" : "Chưa cấu hình API key")
+                @(configured ? "Đã cấu hình API key · chưa kiểm tra kết nối" : "Chưa cấu hình API key")
             </span>
         </div>
     </div>
@@ -28,7 +28,7 @@
     @if (!configured)
     {
         <div class="alert alert-warning mb-4" role="status">
-            <i class="bi bi-key me-2"></i><strong>Trợ lý chưa được kích hoạt API key.</strong> Vui lòng cấu hình OpenAI API key trong <code>appsettings.json</code> để kích hoạt trợ lý AI.
+            <i class="bi bi-key me-2"></i><strong>Trợ lý chưa được kích hoạt API key.</strong> Vui lòng liên hệ quản trị viên cấu hình API key trên máy chủ để kích hoạt trợ lý AI.
         </div>
     }
 
@@ -77,7 +77,7 @@
     </div>
 
     <div class="ai-workspace">
-        <section class="ai-chatbot-page card-modern" aria-label="Khung chatbot Trợ lý AI" data-ai-root="page" data-configured="@configured.ToString().ToLowerInvariant()">
+        <section class="ai-chatbot-page card-modern" aria-label="Khung chatbot Trợ lý AI" data-ai-root="page" data-configured="@configured.ToString().ToLowerInvariant()" data-ai-user="@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)">
             <header class="ai-chatbot-header">
                 <div class="ai-chatbot-identity">
                     <div class="ai-bot-avatar">

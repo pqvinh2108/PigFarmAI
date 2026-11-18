@@ -144,7 +144,7 @@ public class BaoCaoController(
         var moLoTickets = loIds.Count == 0 ? [] : await context.PhieuNghiepVus.AsNoTracking()
             .Include(p => p.ChiTietGhiNhans)
             .Where(p => loIds.Contains(p.LoId)
-                     && p.LoaiPhieu == LoaiPhieuConstants.MoLo
+                     && (p.LoaiPhieu == LoaiPhieuConstants.MoLo || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)))
                      && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
             .ToListAsync();
         var moLoByLo = moLoTickets.GroupBy(p => p.LoId).ToDictionary(g => g.Key, g => g.OrderBy(p => p.TaoLuc).First());
@@ -255,7 +255,9 @@ public class BaoCaoController(
             }
 
             var endRef = batch.DangHoatDong ? DateTime.Today : (lastActivity?.Date ?? DateTime.Today);
-            var startRef = (ngayMo ?? batch.NgayTao).Date;
+            moLoByLo.TryGetValue(batch.LoId, out var effectiveOpening);
+            var effectiveOpeningAt = effectiveOpening?.ChiTietGhiNhans.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Select(d => (DateTime?)d.PhatSinhLuc).Min();
+            var startRef = (effectiveOpeningAt ?? ngayMo ?? batch.NgayTao).Date;
             var soNgay = metricService.CalculateAgeInDays(startRef, endRef);
             camByLo.TryGetValue(batch.LoId, out var camKg);
 

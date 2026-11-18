@@ -409,6 +409,7 @@ public class DieuChinhCreateViewModel
     public string MaLo { get; set; } = string.Empty;
 
     [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Vui lòng nhập mã phiếu điều chỉnh.")]
+    [System.ComponentModel.DataAnnotations.MaxLength(50)]
     public string MaPhieu { get; set; } = string.Empty;
 
     [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Vui lòng chọn thời điểm phát sinh.")]
@@ -423,6 +424,7 @@ public class DieuChinhCreateViewModel
     [System.ComponentModel.DataAnnotations.Range(0, 1000000, ErrorMessage = "Khối lượng không hợp lệ.")]
     public decimal? SoKgMoi { get; set; }
 
+    [System.ComponentModel.DataAnnotations.MaxLength(1000)]
     public string? BieuHienQuanSatMoi { get; set; }
 
     [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Vui lòng nhập lý do điều chỉnh số liệu.")]

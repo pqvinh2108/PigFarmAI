@@ -1,0 +1,116 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using PigFarmAI.Web.Controllers;
+using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models;
+using PigFarmAI.Web.Models.Entities;
+using PigFarmAI.Web.Models.ViewModels;
+using PigFarmAI.Web.Services;
+
+static class CountAndMetricSqlChecks
+{
+    public static async Task RunAsync(IServiceProvider provider, ClaimsPrincipal owner, ClaimsPrincipal manager, ClaimsPrincipal staff,
+        long countLoId, DateTime countAt, long metricLoId)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<ApplicationDbContext>();
+        var auth = sp.GetRequiredService<ILivestockAuthorizationService>();
+        var ledger = sp.GetRequiredService<ISoPhatSinhService>();
+        var users = sp.GetRequiredService<UserManager<ApplicationUser>>();
+        var metrics = new LivestockMetricService();
+        var quotas = new NoQuotas();
+        T Attach<T>(T controller, ClaimsPrincipal principal) where T : Controller
+        {
+            controller.ControllerContext = new() { HttpContext = new DefaultHttpContext { User = principal } };
+            controller.TempData = new TempDataDictionary(controller.HttpContext, new TempProvider());
+            return controller;
+        }
+        foreach (var id in new[] { "manager", "staff" }) db.PhanCongs.Add(new()
+        { LoId = countLoId, NguoiDungId = id, TuLuc = DateTime.Now.AddDays(-1) });
+        await db.SaveChangesAsync();
+        var counts = Attach(new KiemDemController(db, auth, ledger), staff);
+        var current = await ledger.GetStockAtTimeAsync(countLoId, countAt);
+        var create = await counts.Create(new KiemDemCreateViewModel { LoId = countLoId, MaPhieu = "COUNT-DIFF", SoThucTe = current - 1,
+            PhatSinhLuc = countAt, PhuongPhap = "Đếm trực tiếp từng ô" }, default);
+        Check(create is RedirectToActionResult, "staff submits count");
+        var ticket = await db.PhieuNghiepVus.Include(p => p.ChiTietGhiNhans).SingleAsync(p => p.MaPhieu == "COUNT-DIFF");
+        var approver = Attach(new PhieuNghiepVuController(db, users, ledger, auth, metrics, quotas), manager);
+        await approver.Approve(ticket.PhieuId, Convert.ToBase64String(ticket.RowVersion!));
+        Check(ticket.TrangThai == "CHINH_THUC", "assigned manager approves staff count");
+        var row = ticket.ChiTietGhiNhans.Single();
+        Check(row.SoSachTaiKiemDem == current && row.SoCon == current - 1 && row.DoiChieuLuc == null, "approval snapshots book without overwriting actual");
+        Check(await ledger.GetStockAtTimeAsync(countLoId, countAt) == current, "count does not change ledger balance");
+        Check(!await db.SoPhatSinhs.AnyAsync(s => s.PhieuCanCuId == ticket.PhieuId), "count emits no stock movement");
+        Check(await StockReconciliation.HasUnresolvedAsync(db, ledger, countLoId), "count mismatch remains unresolved");
+        var managerCounts = Attach(new KiemDemController(db, auth, ledger), manager);
+        await managerCounts.Reconcile(ticket.PhieuId, default);
+        Check(row.DoiChieuLuc == null, "mismatched count cannot be marked reconciled");
+        var missing = new PhieuNghiepVu { MaPhieu = "COUNT-MISSING-MOVEMENT", LoId = countLoId, NguoiLapId = "owner",
+            LoaiPhieu = "CHAM_SOC", TrangThai = "CHINH_THUC", ChiTietGhiNhans = new List<ChiTietGhiNhan>
+            { new() { STT = 1, LoaiGhiNhan = "CHET", SoCon = 1, PhatSinhLuc = countAt.AddMinutes(-1), NoiDung = "Bổ sung chứng từ còn thiếu" } } };
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            db.PhieuNghiepVus.Add(missing); await db.SaveChangesAsync();
+            Check((await ledger.PostApprovedPhieuAsync(missing.PhieuId, "owner")).Success, "valid missing movement posts");
+            await tx.CommitAsync();
+        }
+        await managerCounts.Reconcile(ticket.PhieuId, default);
+        Check(row.DoiChieuLuc != null && !await StockReconciliation.HasUnresolvedAsync(db, ledger, countLoId), "reconcile succeeds after ledger evidence matches");
+        var ownerApprover = Attach(new PhieuNghiepVuController(db, users, ledger, auth, metrics, quotas), owner);
+        var balanceBeforeCountFix = await ledger.GetCurrentStockAsync(countLoId);
+        async Task<long> CorrectCount(long sourceId, int actual, string code)
+        {
+            var form = (ViewResult)await ownerApprover.CreateDieuChinh(sourceId);
+            var input = (DieuChinhCreateViewModel)form.Model!;
+            Check(input.LoaiPhieuGoc == "KIEM_DEM", "count correction form resolves original kind");
+            input.MaPhieu = code; input.SoConMoi = actual; input.SoKgMoi = null;
+            input.LyDoDieuChinh = "Sửa số kiểm đếm nhập nhầm"; input.XacNhanNgay = true;
+            await ownerApprover.CreateDieuChinh(input);
+            var request = await db.PhieuNghiepVus.SingleAsync(p => p.MaPhieu == code);
+            Check(request.TrangThai == "CHINH_THUC", "owner approves count correction");
+            return request.PhieuId;
+        }
+        var firstCountFix = await CorrectCount(ticket.PhieuId, current - 2, "COUNT-FIX-1");
+        Check(await StockReconciliation.HasUnresolvedAsync(db, ledger, countLoId), "correcting count to a mismatch keeps it unresolved");
+        await CorrectCount(firstCountFix, current - 1, "COUNT-FIX-2");
+        Check(await ledger.GetCurrentStockAsync(countLoId) == balanceBeforeCountFix, "chained count correction never changes stock");
+        Check(!await StockReconciliation.HasUnresolvedAsync(db, ledger, countLoId), "corrected count is reconciled when book matches");        var staffApprover = Attach(new PhieuNghiepVuController(db, users, ledger, auth, metrics, quotas), staff);
+        Check(await staffApprover.Approve(ticket.PhieuId, null) is ForbidResult, "staff cannot approve counts");
+
+        var report = Attach(new BaoCaoController(db, auth, metrics, quotas, ledger), owner);
+        var reportView = (ViewResult)await report.Index("all");
+        var item = ((BaoCaoTongHopViewModel)reportView.Model!).Items.Single(i => i.LoId == metricLoId);
+        var details = Attach(new LoNuoiController(db, users, auth, ledger, null!, metrics), owner);
+        Check(await details.Details(metricLoId) is ViewResult, "batch detail loads");
+        var home = Attach(new HomeController(db, auth, metrics, quotas, users, NullLogger<HomeController>.Instance), owner);
+        var homeView = (ViewResult)await home.Index();
+        var dashboard = (DashboardViewModel)homeView.Model!;
+        Check(dashboard.HasRealData, "dashboard query succeeds");
+        var homeItem = dashboard.ActiveBatches.Single(i => i.LoId == metricLoId);
+        Check(item.SoNgayNuoi == 20 && (int)details.ViewBag.SoNgayNuoi == 20 && homeItem.SoNgayNuoi == 20, "report/detail/dashboard share actual opening date");
+        Check(item.AdgGramNgay == 1000 && (decimal?)details.ViewBag.AdgAverage == 1000, "report/detail share full-period measured ADG");
+        Check(item.Fcr == (decimal?)details.ViewBag.FcrEstimated, $"report/detail share FCR after corrections (report={item.Fcr}, detail={details.ViewBag.FcrEstimated})");
+        Console.WriteLine("PASS: SQL count submission/approval/no balance overwrite/reconciliation and dashboard-report-detail metric consistency");
+    }
+    private static void Check(bool ok, string message) { if (!ok) throw new Exception("FAIL count/metrics SQL: " + message); }
+    private sealed class TempProvider : ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values) { }
+    }
+    private sealed class NoQuotas : IFeedQuotaService
+    {
+        public Task<MonthlyFeedQuotaEntry?> GetMonthlyQuotaAsync(long loId, int year, int month) => Task.FromResult<MonthlyFeedQuotaEntry?>(null);
+        public Task<Dictionary<long, MonthlyFeedQuotaEntry>> GetAllQuotasForMonthAsync(int year, int month) => Task.FromResult(new Dictionary<long, MonthlyFeedQuotaEntry>());
+        public Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string updatedBy) => throw new NotSupportedException();
+        public Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(long loId, int year, int month, decimal a, decimal b, decimal c, decimal d, int stock, string by) => throw new NotSupportedException();
+        public (decimal DailyCommandKg, bool IsFromWeeklyPlan, int WeekNumber, decimal WeekBudgetKg) ComputeDailyCommand(MonthlyFeedQuotaEntry? e, DateTime d, int stock, decimal fallback) => (fallback, false, 1, 0);
+    }
+}

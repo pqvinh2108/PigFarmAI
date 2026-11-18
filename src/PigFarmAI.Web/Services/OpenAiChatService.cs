@@ -18,6 +18,8 @@ public sealed record AiResult(string? Answer, string? Error, int StatusCode = 20
 
 public sealed class AiQuestion
 {
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.StringLength(2000)]
     public string Message { get; set; } = "";
     public List<AiTurn>? History { get; set; }
     public string Scope { get; set; } = "CHUNG"; // "CHUNG", "MOT_LO", "TOAN_TRAI"
@@ -47,11 +49,12 @@ public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> o
 
         if (!string.IsNullOrWhiteSpace(systemContext))
         {
-            instructions += "\n\n=== DỮ LIỆU THỰC TẾ XÁC THỰC TỪ TRANG TRẠI (ĐÃ ĐỐI SOÁT TỪ SỔ PHÁT SINH) ===\n" +
+            instructions += "\n\n=== DỮ LIỆU THỰC TẾ XÁC THỰC TỪ TRANG TRẠI (SỐ ĐÀN TỪ SỔ PHÁT SINH; CHỈ SỐ ƯỚC TÍNH ĐƯỢC GHI RÕ) ===\n" +
                 systemContext +
                 "\n\nHƯỚNG DẪN DÀNH CHO BẠN:\n" +
                 "- Hãy sử dụng chính xác các số liệu thực tế ở trên (tồn đàn, heo chết, cám, ADG, FCR, cảnh báo rủi ro, ngày dự kiến xuất) để phân tích, đánh giá hiệu quả và giải đáp câu hỏi của người dùng.\n" +
                 "- Chỉ ra các điểm mạnh, các rủi ro tiềm ẩn (nếu có tỷ lệ chết > 3%, FCR cao, quá hạn xuất chuồng) và đề xuất các giải pháp kỹ thuật cụ thể.\n" +
+                "- Phân biệt số liệu đã ghi nhận và số ước tính; không trình bày FCR ước tính như kết quả đo thực tế. Không kê đơn thuốc; trường hợp bất thường cần liên hệ bác sĩ thú y. Không yêu cầu mật khẩu hoặc API key.\n" +
                 "- Không tự bịa thêm các con số ngoài dữ liệu đã cung cấp. Trả lời bằng văn bản thuần; không xuất mã HTML thô.";
         }
         else

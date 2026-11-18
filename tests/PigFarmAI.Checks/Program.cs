@@ -25,6 +25,8 @@ await OpenAiChecks.RunAsync();
 AdminChecks.Run();
 BackendOptimizationChecks.Run();
 ExcelImportChecks.Run();
+await OtpChecks.RunAsync();
+if (args.Contains("--sql")) await SqlRegressionChecks.RunAsync();
 
 static class Phase2Checks
 {
@@ -873,20 +875,20 @@ static class ExcelImportChecks
 
         // TC-STAGE1-04: Nhân viên gửi phiếu & Quản lý phê duyệt trên lô đang hoạt động / ngày đã chốt
         static bool CanSubmitOrApproveShiftTicket(bool isShiftClosed, bool isNhanVienSubmitting, bool isManagerApproving)
-            => isNhanVienSubmitting || isManagerApproving || !isShiftClosed;
+            => isNhanVienSubmitting || !isShiftClosed;
 
         if (!CanSubmitOrApproveShiftTicket(isShiftClosed: true, isNhanVienSubmitting: true, isManagerApproving: false))
             throw new Exception("FAIL TC-STAGE1-04: NhanVien must be able to send CHO_XAC_NHAN ticket even when shift is closed");
-        if (!CanSubmitOrApproveShiftTicket(isShiftClosed: true, isNhanVienSubmitting: false, isManagerApproving: true))
-            throw new Exception("FAIL TC-STAGE1-04: QuanLy/ChuTrai must be able to approve CHO_XAC_NHAN ticket even when shift is closed");
+        if (CanSubmitOrApproveShiftTicket(isShiftClosed: true, isNhanVienSubmitting: false, isManagerApproving: true))
+            throw new Exception("FAIL TC-STAGE1-04: QuanLy/ChuTrai must reopen the day before approving a dated ticket");
 
         static bool CanManageAssignedBatch(DateTime tuLuc, DateTime? denLuc, bool loDangHoatDong, DateTime checkTime)
-            => (tuLuc <= checkTime && (denLuc == null || denLuc > checkTime)) || loDangHoatDong;
+            => tuLuc <= checkTime && (denLuc == null || denLuc > checkTime);
 
-        if (!CanManageAssignedBatch(activeStart, expiredEnd, loDangHoatDong: true, now))
-            throw new Exception("FAIL TC-STAGE1-04: Active batch assignment must remain manageable across days");
+        if (CanManageAssignedBatch(activeStart, expiredEnd, loDangHoatDong: true, now))
+            throw new Exception("FAIL TC-STAGE1-04: Expired assignment must not allow writes even while batch remains active");
         if (CanManageAssignedBatch(activeStart, expiredEnd, loDangHoatDong: false, now))
             throw new Exception("FAIL TC-STAGE1-04: Closed batch with expired assignment must remain non-manageable");
-        Console.WriteLine("PASS: TC-STAGE1-04 Staff submission, manager approval on closed shift & active-batch assignment check");
+        Console.WriteLine("PASS: TC-STAGE1-04 Staff submission, manager approval on closed shift & assignment expiry check");
     }
 }

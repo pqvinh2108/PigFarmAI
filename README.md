@@ -104,22 +104,23 @@ Bộ kiểm tra gồm bất biến số đàn theo thời gian và adapter OpenA
 
 ## Chức năng hiện có
 
-- Tài khoản/vai trò, chuồng, lô nuôi, phân công và bàn giao.
-- Phiếu mở đàn/chăm sóc, duyệt/trả lại/hủy/gửi duyệt.
-- Sổ phát sinh số đàn, nhật ký kiểm tra và chốt ngày.
-- Dashboard theo phạm vi phân công; giao diện xanh lá–trắng, tìm/lọc/phân trang danh sách.
-- OpenAI Responses API cho hỏi đáp kiến thức, chưa truy cập dữ liệu trang trại.
+- Tài khoản/vai trò, chuồng, lô nuôi, phân công và bàn giao; quyền thao tác theo phân công còn hiệu lực.
+- Phiếu mở đàn, chăm sóc, cân mẫu, xuất bán; lưu nháp, gửi duyệt, trả lại và sửa lại; quản lý không tự duyệt phiếu mình lập.
+- Điều chỉnh phiếu chính thức bằng bút toán đảo và số liệu thay thế; giữ dữ liệu gốc, kiểm tra tồn đàn lịch sử và điều chỉnh tiếp khi cần.
+- Khóa/mở kỳ tháng theo lô có lý do và nhật ký; kiểm tra dùng chung cho các đường ghi dữ liệu, duyệt và nhập Excel.
+- Kiểm đếm thực tế, lưu số sổ khi duyệt, xử lý/đối chiếu chênh lệch bằng chứng từ; không tự ghi đè tồn đàn.
+- Dashboard, cảnh báo, báo cáo/CSV, nghiệm thu lô và định mức cám tháng/tuần/ngày. Kế hoạch cám hiện lưu JSON, chưa phải sổ kho.
+- Trợ lý OpenAI: hỏi đáp chung, một lô hoặc các lô được phép xem; số liệu được chuẩn bị ở backend. API thật và giao diện vẫn cần kiểm thử riêng.
+
+Xem [tiến độ và hướng dẫn nghiệp vụ 18/11/2026](docs/TIEN_DO_HOAN_THIEN_2026-11-18.md) để biết phạm vi đã kiểm thử, migrations và phần còn lại. Trước khi chạy code mới cần cập nhật schema bằng migrations trên database phát triển đã chọn.
 
 ## Cần làm tiếp
 
-- Cân mẫu, kiểm đếm, xuất bán, điều chỉnh và bút toán đảo, khóa kỳ.
-- Nhập/xuất Excel, chứng từ, tiêm phòng/điều trị.
-- Sửa phiếu bị trả lại, quy trình kết thúc/mở lại lô.
-- Tra cứu dữ liệu bằng AI theo quyền và nguồn chứng minh.
-- Kiểm thử tích hợp SQL Server, truy cập lịch sử phân công, concurrency và hiệu năng danh sách lớn.
+- Module tiêm phòng/điều trị, đính kèm chứng từ có phân quyền.
+- Kiểm thử HTTP/giao diện toàn luồng và OpenAI thật; kiểm thử thêm nhập muộn, Excel đồng thời và dữ liệu lớn.
+- Làm bền dữ liệu quỹ cám; tối ưu truy vấn theo kết quả đo thực tế.
 
-Một số trang trong `Views/Placeholder` chỉ là mô phỏng, không phải nghiệp vụ hoàn chỉnh.
-
+Một số trang trong `Views/Placeholder` là giao diện cũ; ưu tiên các controller và menu hiện đang sử dụng.
 ## Cấu trúc
 
 ```text

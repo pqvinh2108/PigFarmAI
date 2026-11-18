@@ -49,7 +49,7 @@
                 .Where(p => permittedLoIds.Contains(p.LoId)
                          && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan
                          && p.NguoiLapId != account.Id
-                         && (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau))
+                         && (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau || p.LoaiPhieu == LoaiPhieuConstants.KiemDem))
                 .OrderByDescending(p => p.TaoLuc)
                 .ThenByDescending(p => p.PhieuId)
                 .Select(p => new PendingShiftTicketViewModel
@@ -204,7 +204,14 @@
                 <a class="nav-link @(controller == "SoPhatSinh" ? "active" : "")" asp-controller="SoPhatSinh" asp-action="Index"><i class="bi bi-journal-bookmark"></i><span>Sổ phát sinh đàn</span></a>
             </nav>
         }
-        @if (canUseAi)
+        @if (owner || manager)
+        {
+            <div class="sidebar-group-title">KIỂM SOÁT SỐ LIỆU</div>
+            <nav class="sidebar-nav"><a class="nav-link @(controller == "KhoaKy" ? "active" : "")" asp-controller="KhoaKy" asp-action="Index"><i class="bi bi-lock" aria-hidden="true"></i><span>Khóa kỳ theo tháng</span></a></nav>
+        }        @if (owner || manager || staff)
+        {
+            <nav class="sidebar-nav"><a class="nav-link @(controller == "KiemDem" ? "active" : "")" asp-controller="KiemDem" asp-action="Index"><i class="bi bi-list-check" aria-hidden="true"></i><span>Kiểm đếm thực tế</span></a></nav>
+        }        @if (canUseAi)
         {
             <div class="sidebar-group-title">TRỢ LÝ THÔNG MINH</div>
             <nav class="sidebar-nav"><a class="nav-link @(controller == "TroLyAI" ? "active" : "")" asp-controller="TroLyAI" asp-action="Index"><i class="bi bi-robot"></i><span>Trợ lý AI PigFarm</span></a></nav>

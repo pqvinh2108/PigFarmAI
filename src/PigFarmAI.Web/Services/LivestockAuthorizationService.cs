@@ -66,25 +66,12 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
 
         if (await _userManager.IsInRoleAsync(appUser, AppRoles.QuanLy))
         {
-            // Quản lý: Có quyền xem các lô đang hoạt động hoặc các lô đã từng phụ trách (kể cả lô đã đóng)
-            return await _context.LoNuois.AnyAsync(l => l.LoId == loId && l.DangHoatDong)
-                || await _context.PhanCongs.AnyAsync(p => p.LoId == loId && p.NguoiDungId == appUser.Id);
+            // Quản lý: Có quyền xem và quản lý các lô mình đang phụ trách hoặc đã từng phụ trách (kể cả lô đã đóng)
+            return await _context.PhanCongs.AnyAsync(p => p.LoId == loId && p.NguoiDungId == appUser.Id);
         }
 
-        // Nhân viên: Quyền truy cập trên lô được phân công (trong ca hoặc lô đang hoạt động), hoặc lô đang hoạt động nếu chưa có phân công riêng
-        var now = DateTime.Now;
-        var hasAssigned = await _context.PhanCongs.AnyAsync(p =>
-            p.LoId == loId
-            && p.NguoiDungId == appUser.Id
-            && ((p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
-                || (p.LoNuoi != null && p.LoNuoi.DangHoatDong)));
-        if (hasAssigned) return true;
-
-        var hasAnyStaffAssignment = await _context.PhanCongs.AnyAsync(p =>
-            p.NguoiDungId == appUser.Id
-            && ((p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
-                || (p.LoNuoi != null && p.LoNuoi.DangHoatDong)));
-        return !hasAnyStaffAssignment && await _context.LoNuois.AnyAsync(l => l.LoId == loId && l.DangHoatDong);
+        // Nhân viên: Quyền thao tác trên lô chỉ có hiệu lực trong khoảng phân công hiện tại
+        return await _context.PhanCongs.AnyAsync(p => p.LoId == loId && p.NguoiDungId == appUser.Id && p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now));
     }
 
     public async Task<bool> CanManageLoAsync(ClaimsPrincipal user, long loId)
@@ -110,29 +97,12 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
         }
 
         var now = DateTime.Now;
-        if (await _userManager.IsInRoleAsync(appUser, AppRoles.QuanLy))
-        {
-            // Quản lý: Được thao tác/phê duyệt phiếu trên mọi lô đang hoạt động hoặc lô được phân công
-            return await _context.LoNuois.AnyAsync(l => l.LoId == loId && l.DangHoatDong)
-                || await _context.PhanCongs.AnyAsync(p =>
-                    p.LoId == loId
-                    && p.NguoiDungId == appUser.Id
-                    && (p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now)));
-        }
-
-        // Nhân viên: Được thao tác/lập phiếu trên lô được phân công (hiệu lực hoặc đang hoạt động), hoặc lô đang hoạt động nếu chưa có phân công riêng
-        var hasAssigned = await _context.PhanCongs.AnyAsync(p =>
+        // Quản lý và Nhân viên: Chỉ được thao tác/ghi/duyệt khi phân công đang còn hiệu lực
+        return await _context.PhanCongs.AnyAsync(p =>
             p.LoId == loId
             && p.NguoiDungId == appUser.Id
-            && ((p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
-                || (p.LoNuoi != null && p.LoNuoi.DangHoatDong)));
-        if (hasAssigned) return true;
-
-        var hasAnyStaffAssignment = await _context.PhanCongs.AnyAsync(p =>
-            p.NguoiDungId == appUser.Id
-            && ((p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
-                || (p.LoNuoi != null && p.LoNuoi.DangHoatDong)));
-        return !hasAnyStaffAssignment && await _context.LoNuois.AnyAsync(l => l.LoId == loId && l.DangHoatDong);
+            && p.TuLuc <= now
+            && (p.DenLuc == null || p.DenLuc > now));
     }
 
     public async Task<List<long>> GetPermittedLoIdsAsync(ClaimsPrincipal user)
@@ -154,37 +124,20 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
 
         if (await _userManager.IsInRoleAsync(appUser, AppRoles.QuanLy))
         {
-            // Quản lý: Hợp của tất cả các lô đang hoạt động và các lô đã từng được phân công
-            var activeLoIds = await _context.LoNuois
-                .Where(l => l.DangHoatDong)
-                .Select(l => l.LoId)
-                .ToListAsync();
-            var assignedLoIds = await _context.PhanCongs
+            // Quản lý: Trả về danh sách lô đang phụ trách hoặc đã từng phụ trách (để theo dõi lịch sử và báo cáo lô đã đóng)
+            return await _context.PhanCongs
                 .Where(p => p.NguoiDungId == appUser.Id)
                 .Select(p => p.LoId)
+                .Distinct()
                 .ToListAsync();
-            return activeLoIds.Union(assignedLoIds).Distinct().ToList();
         }
 
-        // Nhân viên: Trả về danh sách lô được phân công đang trong ca hiệu lực hoặc thuộc lô đang hoạt động; nếu rỗng thì fallback về lô đang hoạt động
-        var now = DateTime.Now;
-        var staffLoIds = await _context.PhanCongs
-            .Where(p => p.NguoiDungId == appUser.Id
-                && ((p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
-                    || (p.LoNuoi != null && p.LoNuoi.DangHoatDong)))
+        // Nhân viên: Trả về danh sách lô mà nhân viên đang được phân công trong ca trực hiệu lực
+        return await _context.PhanCongs
+            .Where(p => p.NguoiDungId == appUser.Id && (p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now)))
             .Select(p => p.LoId)
             .Distinct()
             .ToListAsync();
-
-        if (staffLoIds.Count == 0)
-        {
-            staffLoIds = await _context.LoNuois
-                .Where(l => l.DangHoatDong)
-                .Select(l => l.LoId)
-                .ToListAsync();
-        }
-
-        return staffLoIds;
     }
 
     public async Task<(bool Allowed, string? ErrorMessage)> CanAssignUserToLoAsync(ClaimsPrincipal currentUser, long loId, string targetUserId)

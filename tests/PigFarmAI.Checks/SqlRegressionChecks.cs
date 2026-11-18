@@ -1,0 +1,205 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using PigFarmAI.Web.Controllers;
+using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models;
+using PigFarmAI.Web.Models.Constants;
+using PigFarmAI.Web.Models.Entities;
+using PigFarmAI.Web.Services;
+
+static class SqlRegressionChecks
+{
+    // Explicit opt-in only. Never read the application's connection string or use an existing database.
+    public static async Task RunAsync()
+    {
+        var dbName = "PigFarmAI_Checks_" + Guid.NewGuid().ToString("N");
+        var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
+        {
+            DataSource = @".\SQLEXPRESS", InitialCatalog = dbName, IntegratedSecurity = true,
+            TrustServerCertificate = true, ConnectTimeout = 10, Pooling = false
+        }.ConnectionString;
+        var services = new ServiceCollection().AddLogging();
+        services.AddDbContext<ApplicationDbContext>(o => o.UseSqlServer(connection));
+        services.AddIdentityCore<ApplicationUser>(o => o.Stores.MaxLengthForKeys = 128).AddRoles<IdentityRole>()
+            .AddEntityFrameworkStores<ApplicationDbContext>();
+        services.AddScoped<ILivestockAuthorizationService, LivestockAuthorizationService>();
+        services.AddScoped<ISoPhatSinhService, SoPhatSinhService>();
+        await using var provider = services.BuildServiceProvider();
+        Console.WriteLine("SQL checks: isolated database " + dbName);
+        try
+        {
+            await using var scope = provider.CreateAsyncScope();
+            var sp = scope.ServiceProvider;
+            var db = sp.GetRequiredService<ApplicationDbContext>();
+            await db.Database.MigrateAsync();
+            var users = sp.GetRequiredService<UserManager<ApplicationUser>>();
+            var roles = sp.GetRequiredService<RoleManager<IdentityRole>>();
+            foreach (var role in AppRoles.AllRoles) Require((await roles.CreateAsync(new IdentityRole(role))).Succeeded, "seed role");
+            async Task<ClaimsPrincipal> AddUser(string id, string role)
+            {
+                var user = new ApplicationUser { Id = id, UserName = id, HoTen = id };
+                Require((await users.CreateAsync(user)).Succeeded, "seed user");
+                Require((await users.AddToRoleAsync(user, role)).Succeeded, "seed user role");
+                return new ClaimsPrincipal(new ClaimsIdentity([
+                    new(ClaimTypes.NameIdentifier, id), new(ClaimTypes.Name, id), new(ClaimTypes.Role, role)
+                ], "sql-checks"));
+            }
+            var owner = await AddUser("owner", AppRoles.ChuTrai);
+            var manager = await AddUser("manager", AppRoles.QuanLy);
+            var staff = await AddUser("staff", AppRoles.NhanVien);
+            var unassigned = await AddUser("unassigned", AppRoles.NhanVien);
+            var admin = await AddUser("admin", AppRoles.Admin);
+            var now = DateTime.Now;
+            var batches = Enumerable.Range(1, 4).Select(i => new LoNuoi
+            {
+                MaLo = "CHECK-" + i, NgayTao = DateTime.Today.AddDays(-40),
+                Chuong = new Chuong { MaChuong = "C-" + i, TenChuong = "Test barn", SucChua = 200 }
+            }).ToList();
+            db.LoNuois.AddRange(batches);
+            await db.SaveChangesAsync();
+            foreach (var id in new[] { "manager", "staff" })
+            {
+                db.PhanCongs.AddRange(
+                    new() { LoId = batches[0].LoId, NguoiDungId = id, TuLuc = now.AddDays(-3) },
+                    new() { LoId = batches[2].LoId, NguoiDungId = id, TuLuc = now.AddDays(-3), DenLuc = now.AddDays(-1) },
+                    new() { LoId = batches[3].LoId, NguoiDungId = id, TuLuc = now.AddDays(1) });
+            }
+            await db.SaveChangesAsync();
+            var auth = sp.GetRequiredService<ILivestockAuthorizationService>();
+            foreach (var principal in new[] { manager, staff })
+            {
+                Require(await auth.CanManageLoAsync(principal, batches[0].LoId), "active assignment permits write");
+                Require(!await auth.CanManageLoAsync(principal, batches[1].LoId), "unassigned active batch denies write");
+                Require(!await auth.CanManageLoAsync(principal, batches[2].LoId), "expired assignment denies write");
+                Require(!await auth.CanManageLoAsync(principal, batches[3].LoId), "future assignment denies write");
+                var ids = await auth.GetPermittedLoIdsAsync(principal);
+                Require(!ids.Contains(batches[1].LoId), "list excludes unassigned batch");
+            }
+            Require(await auth.CanAccessLoAsync(manager, batches[2].LoId), "manager retains historical read");
+            Require(!await auth.CanAccessLoAsync(staff, batches[2].LoId), "staff expired read denied");
+            Require((await auth.GetPermittedLoIdsAsync(unassigned)).Count == 0, "unassigned staff sees no farm data");
+            Require(!await auth.CanManageLoAsync(admin, batches[0].LoId), "admin cannot manage livestock");
+            var capture = new CapturingChat();
+            TroLyAIController Controller(ClaimsPrincipal principal) => new(capture, auth, new LivestockMetricService(), db)
+            {
+                ControllerContext = new() { HttpContext = new DefaultHttpContext { User = principal } }
+            };
+            var denied = await Controller(staff).Ask(new() { Message = "Show data", Scope = "MOT_LO", LoId = batches[1].LoId }, default);
+            Require(denied is ObjectResult { StatusCode: 403 } && capture.Calls == 0, "AI outside scope rejected without provider call");
+            Require(await Controller(owner).Ask(new() { Message = "Show", Scope = "UNKNOWN" }, default) is BadRequestObjectResult, "invalid AI scope rejected");
+            Require(await Controller(owner).Ask(new() { Message = "Show", Scope = "MOT_LO" }, default) is BadRequestObjectResult, "missing AI batch rejected");
+            Require(await Controller(owner).Ask(new() { Message = new string('x', 2001) }, default) is BadRequestObjectResult, "oversized AI input rejected");
+            var loId = batches[0].LoId;
+            var openingAt = DateTime.Today.AddDays(-20).AddHours(8);
+            PhieuNghiepVu Ticket(string code, string type, params ChiTietGhiNhan[] details) => new()
+            {
+                MaPhieu = code, LoId = loId, NguoiLapId = "owner", LoaiPhieu = type,
+                TrangThai = TrangThaiPhieuConstants.ChinhThuc, ChiTietGhiNhans = details
+            };
+            var opening = Ticket("OPEN", "MO_LO", new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "MO_DAN", SoCon = 100, SoKg = 2000, PhatSinhLuc = openingAt });
+            var care = Ticket("CARE", "CHAM_SOC",
+                new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CHET", SoCon = 10, PhatSinhLuc = openingAt.AddDays(5) },
+                new ChiTietGhiNhan { STT = 2, LoaiGhiNhan = "CAM", SoKg = 1000, PhatSinhLuc = openingAt.AddDays(5) });
+            var sample = Ticket("SAMPLE", "CAN_MAU", new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CAN_MAU", SoCon = 10, SoKg = 300, PhatSinhLuc = openingAt.AddDays(10) });
+            var sale = Ticket("SALE", "XUAT_BAN", new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "XUAT_DAN", SoCon = 20, SoKg = 2000, PhatSinhLuc = openingAt.AddDays(15) });
+            db.PhieuNghiepVus.AddRange(opening, care, sample, sale);
+            await db.SaveChangesAsync();
+            var ledger = sp.GetRequiredService<ISoPhatSinhService>();
+            await using (var tx = await db.Database.BeginTransactionAsync())
+            {
+                foreach (var p in new[] { opening, care, sale }) Require((await ledger.PostApprovedPhieuAsync(p.PhieuId, "owner")).Success, "seed ledger");
+                await tx.CommitAsync();
+            }
+            Require(await ledger.GetCurrentStockAsync(loId) == 70, "initial SQL stock");
+            await Controller(owner).Ask(new() { Message = "Analyze", Scope = "MOT_LO", LoId = loId }, default);
+            Require(capture.Context?.Contains("1000 g/ngày") == true, "AI ADG uses 10 measured days, not 40 dossier days or 20 current days");
+            Require(capture.Context?.Contains("mở đàn: 20 ngày") == true, "AI age starts at opening");
+            Require(capture.Context?.Contains("FCR ước tính") == true, "AI identifies estimates");
+            var correction = Ticket("FIX-CARE", "DIEU_CHINH",
+                new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CHET", SoCon = 2, PhatSinhLuc = openingAt.AddDays(5) },
+                new ChiTietGhiNhan { STT = 2, LoaiGhiNhan = "CAM", SoKg = 100, PhatSinhLuc = openingAt.AddDays(5) });
+            correction.MaNguonNgoai = "DIEUCHINH_PHIEU:" + care.PhieuId;
+            db.PhieuNghiepVus.Add(correction);
+            await db.SaveChangesAsync();
+            await using (var tx = await db.Database.BeginTransactionAsync())
+            {
+                var result = await ledger.PostDieuChinhPhieuAsync(correction.PhieuId, care.PhieuId, "owner");
+                Require(result.Success, "SQL correction posts: " + result.ErrorMessage);
+                await tx.CommitAsync();
+            }
+            Require(await ledger.GetCurrentStockAsync(loId) == 78, "corrected stock is 78");
+            Require(await ledger.GetStockAtTimeAsync(loId, openingAt.AddDays(6)) == 98, "historical stock reflects reversal and replacement");
+            Require(care.ChiTietGhiNhans.First(d => d.LoaiGhiNhan == "CHET").SoCon == 10, "original quantities preserved");
+            var feed = await db.ChiTietGhiNhans.Where(d => d.PhieuNghiepVu!.LoId == loId
+                && d.PhieuNghiepVu.TrangThai == "CHINH_THUC" && d.LoaiGhiNhan == "CAM").SumAsync(d => d.SoKg);
+            Require(feed == 100, "corrected feed excludes superseded source");
+            var before = await db.SoPhatSinhs.CountAsync();
+            await using (var tx = await db.Database.BeginTransactionAsync())
+            {
+                Require(!(await ledger.PostDieuChinhPhieuAsync(correction.PhieuId, care.PhieuId, "owner")).Success, "second correction cannot reverse source twice");
+                await tx.RollbackAsync();
+            }
+            Require(await db.SoPhatSinhs.CountAsync() == before, "duplicate attempt adds no entries");
+            // Two contexts have already read the same original before either posts.
+            var fixA = Ticket("SALE-A", "DIEU_CHINH", new ChiTietGhiNhan
+                { STT = 1, LoaiGhiNhan = "XUAT_DAN", SoCon = 15, SoKg = 1500, PhatSinhLuc = openingAt.AddDays(15) });
+            var fixB = Ticket("SALE-B", "DIEU_CHINH", new ChiTietGhiNhan
+                { STT = 1, LoaiGhiNhan = "XUAT_DAN", SoCon = 10, SoKg = 1000, PhatSinhLuc = openingAt.AddDays(15) });
+            fixA.TrangThai = fixB.TrangThai = "CHO_XAC_NHAN";
+            fixA.MaNguonNgoai = fixB.MaNguonNgoai = "DIEUCHINH_PHIEU:" + sale.PhieuId;
+            db.PhieuNghiepVus.AddRange(fixA, fixB);
+            await db.SaveChangesAsync();
+            await using var scopeA = provider.CreateAsyncScope();
+            await using var scopeB = provider.CreateAsyncScope();
+            foreach (var candidate in new[] { scopeA, scopeB })
+                await candidate.ServiceProvider.GetRequiredService<ApplicationDbContext>().PhieuNghiepVus
+                    .Include(p => p.ChiTietGhiNhans).SingleAsync(p => p.PhieuId == sale.PhieuId);
+            async Task<bool> PostConcurrent(IServiceProvider candidate, long correctionId)
+            {
+                var candidateDb = candidate.GetRequiredService<ApplicationDbContext>();
+                await using var tx = await candidateDb.Database.BeginTransactionAsync();
+                var request = await candidateDb.PhieuNghiepVus.FindAsync(correctionId);
+                request!.TrangThai = "CHINH_THUC";
+                await candidateDb.SaveChangesAsync();
+                var result = await candidate.GetRequiredService<ISoPhatSinhService>()
+                    .PostDieuChinhPhieuAsync(correctionId, sale.PhieuId, "owner");
+                if (result.Success) await tx.CommitAsync();
+                else await tx.RollbackAsync();
+                return result.Success;
+            }
+            var outcomes = await Task.WhenAll(PostConcurrent(scopeA.ServiceProvider, fixA.PhieuId),
+                PostConcurrent(scopeB.ServiceProvider, fixB.PhieuId));
+            Require(outcomes.Count(x => x) == 1, "only one competing correction may replace the original");
+            Require(await ledger.GetCurrentStockAsync(loId) is 83 or 88, "competing correction does not double-reduce stock");
+            await PrioritySqlChecks.RunAsync(provider, owner, manager, staff, loId);
+            Console.WriteLine("PASS: SQL concurrent corrections only apply one replacement");            Console.WriteLine("PASS: SQL migrations, live authorization, AI scope/ADG and actual correction ledger/history/feed");
+        }
+        finally
+        {
+            // Delete only the GUID-named database allocated by this invocation.
+            if (!dbName.StartsWith("PigFarmAI_Checks_", StringComparison.Ordinal)
+                || !Guid.TryParseExact(dbName["PigFarmAI_Checks_".Length..], "N", out _))
+                throw new InvalidOperationException("Unexpected test database name; cleanup refused.");
+            await using var cleanup = provider.CreateAsyncScope();
+            var db = cleanup.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.Database.EnsureDeletedAsync();
+            Console.WriteLine("SQL checks: isolated database removed.");
+        }
+    }
+    private static void Require(bool value, string message) { if (!value) throw new Exception("FAIL SQL: " + message); }
+    private sealed class CapturingChat : IOpenAiChatService
+    {
+        public bool IsConfigured => true;
+        public int Calls { get; private set; }
+        public string? Context { get; private set; }
+        public Task<AiResult> AskAsync(string message, IReadOnlyList<AiTurn> history, CancellationToken cancellationToken, string? systemContext = null)
+        {
+            Calls++; Context = systemContext;
+            return Task.FromResult(new AiResult("Test answer", null));
+        }
+    }
+}

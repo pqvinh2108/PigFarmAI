@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Entities;
+using PigFarmAI.Web.Services;
 
 namespace PigFarmAI.Web.Data;
 
@@ -16,6 +17,27 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<SoPhatSinh> SoPhatSinhs => Set<SoPhatSinh>();
     public DbSet<NhatKyNgay> NhatKyNgays => Set<NhatKyNgay>();
     public DbSet<LichSuXuLy> LichSuXuLys => Set<LichSuXuLy>();
+
+    public DbSet<KyKhoa> KyKhoas => Set<KyKhoa>();
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var touches = await PeriodWriteGuard.CollectAsync(this, cancellationToken);
+        if (touches.Count == 0) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var ownTransaction = Database.CurrentTransaction == null
+            ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        try
+        {
+            await PeriodWriteGuard.AssertOpenAsync(this, touches, cancellationToken);
+            var count = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            if (ownTransaction != null) await ownTransaction.CommitAsync(cancellationToken);
+            return count;
+        }
+        finally
+        {
+            if (ownTransaction != null) await ownTransaction.DisposeAsync();
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -52,6 +74,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<PhanCong>(entity =>
         {
             entity.HasKey(p => p.PhanCongId);
+            entity.HasIndex(p => new { p.NguoiDungId, p.LoId, p.TuLuc, p.DenLuc });
 
             // Check constraint DenLuc is null OR DenLuc > TuLuc
             entity.ToTable(t => t.HasCheckConstraint("CK_PhanCong_ThoiGian", "[DenLuc] IS NULL OR [DenLuc] > [TuLuc]"));
@@ -73,6 +96,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<PhieuNghiepVu>(entity =>
         {
             entity.HasKey(p => p.PhieuId);
+            entity.HasIndex(p => new { p.LoId, p.TrangThai, p.LoaiPhieu });
             entity.HasIndex(p => p.MaPhieu).IsUnique();
             entity.HasIndex(p => p.RequestKey).IsUnique();
             entity.Property(p => p.MaPhieu).HasMaxLength(50).IsRequired();
@@ -99,6 +123,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<ChiTietGhiNhan>(entity =>
         {
             entity.HasKey(c => c.ChiTietId);
+            entity.HasIndex(c => new { c.LoaiGhiNhan, c.PhatSinhLuc, c.PhieuId });
             entity.HasIndex(c => new { c.PhieuId, c.STT }).IsUnique();
             entity.Property(c => c.LoaiGhiNhan).HasMaxLength(30).IsRequired();
             entity.Property(c => c.SoKg).HasPrecision(12, 3);
@@ -133,6 +158,15 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        builder.Entity<KyKhoa>(entity =>
+        {
+            entity.HasKey(k => k.KyId);
+            entity.Property(k => k.Thang).HasColumnType("date");
+            entity.HasIndex(k => new { k.LoId, k.Thang }).IsUnique();
+            entity.HasOne(k => k.LoNuoi).WithMany().HasForeignKey(k => k.LoId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(k => k.NguoiKhoa).WithMany().HasForeignKey(k => k.NguoiKhoaId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint("CK_KyKhoa_DauThang", "DAY([Thang]) = 1"));
+        });
         // NhatKyNgay
         builder.Entity<NhatKyNgay>(entity =>
         {
@@ -155,6 +189,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<LichSuXuLy>(entity =>
         {
             entity.HasKey(l => l.LichSuId);
+            entity.HasIndex(l => new { l.PhieuId, l.ThoiDiem });
             entity.Property(l => l.HanhDong).HasMaxLength(50).IsRequired();
             entity.Property(l => l.NoiDung).HasMaxLength(1000);
 

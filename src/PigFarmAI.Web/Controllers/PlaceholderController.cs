@@ -40,7 +40,7 @@ public class PlaceholderController : Controller
     public async Task<IActionResult> KhoaKy()
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
-        return RedirectToAction("Index", "NhatKyNgay");
+        return RedirectToAction("Index", "KhoaKy");
     }
 
     // 11. Báo cáo – thống kê

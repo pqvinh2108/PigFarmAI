@@ -96,8 +96,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             else if (isQuanLy)
             {
                 var managerPending = await pendingTicketsQuery
-                    .Where(p => (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau)
-                             && p.NguoiLapId != userId)
+                    .Where(p => (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau || p.LoaiPhieu == LoaiPhieuConstants.KiemDem) && p.NguoiLapId != userId)
                     .OrderByDescending(p => p.TaoLuc)
                     .ThenByDescending(p => p.PhieuId)
                     .Select(p => new PendingShiftTicketViewModel
@@ -195,7 +194,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             var moLoTickets = loIds.Count == 0 ? [] : await context.PhieuNghiepVus.AsNoTracking()
                 .Include(p => p.ChiTietGhiNhans)
                 .Where(p => loIds.Contains(p.LoId)
-                         && p.LoaiPhieu == LoaiPhieuConstants.MoLo
+                         && (p.LoaiPhieu == LoaiPhieuConstants.MoLo || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)))
                          && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
                 .ToListAsync();
             var moLoByLo = moLoTickets.GroupBy(p => p.LoId).ToDictionary(g => g.Key, g => g.OrderBy(p => p.TaoLuc).First());
@@ -316,7 +315,8 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     ? Math.Round(canMauGanNhat.SoKg.Value / canMauGanNhat.SoCon.Value, 1)
                     : null;
 
-                int soNgayNuoi = metricService.CalculateAgeInDays(batch.NgayTao, today);
+                var openingAt = phieuMoLo?.ChiTietGhiNhans.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Select(d => (DateTime?)d.PhatSinhLuc).Min();
+                int soNgayNuoi = openingAt.HasValue ? metricService.CalculateAgeInDays(openingAt.Value, today) : 0;
                 decimal? trongLuongHienTai = metricService.EstimateCurrentWeightKg(kgCanMauGanNhat, trongLuongGiongBinhQuan, soNgayNuoi, initial);
 
                 // Kiểm tra lịch cân mẫu định kỳ (Mốc 30, 60, 90, 110 ngày tuổi)
@@ -333,7 +333,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     MaLo = batch.MaLo,
                     TenChuong = batch.Chuong?.TenChuong ?? "",
                     MaChuong = batch.Chuong?.MaChuong ?? "",
-                    NgayBatDau = batch.NgayTao,
+                    NgayBatDau = openingAt ?? today,
                     SoConBanDau = initial,
                     SoConHienTai = stock,
                     DaChotHomNay = closedToday,

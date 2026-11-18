@@ -153,18 +153,18 @@ public class NhatKyNgayController : Controller
             var batchTickets = todayTickets.Where(p => p.LoId == l.LoId).ToList();
 
             var approvedCamTickets = batchTickets
-                .Where(p => p.LoaiPhieu == LoaiPhieuConstants.ChamSoc && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam && (c.SoKg ?? 0) > 0))
+                .Where(p => (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam || c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet || c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat))) && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam && (c.SoKg ?? 0) > 0))
                 .ToList();
             decimal totalCamHomNay = approvedCamTickets
                 .SelectMany(p => p.ChiTietGhiNhans)
                 .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam)
                 .Sum(c => c.SoKg ?? 0m);
             var pendingCamPhieu = batchTickets
-                .Where(p => p.LoaiPhieu == LoaiPhieuConstants.ChamSoc && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)
+                .Where(p => (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam || c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet || c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat))) && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)
                 .OrderByDescending(p => p.TaoLuc)
                 .FirstOrDefault();
             var draftCamPhieu = batchTickets
-                .Where(p => p.LoaiPhieu == LoaiPhieuConstants.ChamSoc && p.TrangThai == TrangThaiPhieuConstants.Nhap)
+                .Where(p => (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam || c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet || c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat))) && p.TrangThai == TrangThaiPhieuConstants.Nhap)
                 .OrderByDescending(p => p.TaoLuc)
                 .FirstOrDefault();
 
@@ -179,13 +179,14 @@ public class NhatKyNgayController : Controller
                 .ToList();
 
             var canMauPhieu = batchTickets
-                .Where(p => p.LoaiPhieu == LoaiPhieuConstants.CanMau && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+                .Where(p => (p.LoaiPhieu == LoaiPhieuConstants.CanMau || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau))) && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
                 .OrderByDescending(p => p.TaoLuc)
                 .FirstOrDefault();
             var cmDetail = canMauPhieu?.ChiTietGhiNhans.FirstOrDefault(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau);
 
             int currentStock = await _soPhatSinhService.GetCurrentStockAsync(l.LoId);
-            int ageDays = _metricService.CalculateAgeInDays(l.NgayTao, today);
+            var openingAt = await TicketSemantics.OpeningAtAsync(_context, l.LoId);
+            int ageDays = openingAt.HasValue ? _metricService.CalculateAgeInDays(openingAt.Value, today) : 0;
             decimal fallbackDaily = _metricService.CalculateSuggestedDailyFeedKg(currentStock, ageDays);
             monthQuotas.TryGetValue(l.LoId, out var mq);
             var (dinhMucNgay, _, _, _) = _feedQuotaService.ComputeDailyCommand(mq, today, currentStock, fallbackDaily);
@@ -262,7 +263,7 @@ public class NhatKyNgayController : Controller
         var nhatKyDates = rawNhatKys.Select(n => n.Ngay).ToList();
         var ticketsInSelectedLo = await _context.PhieuNghiepVus
             .Include(p => p.ChiTietGhiNhans)
-            .Where(p => p.LoId == loId.Value && p.LoaiPhieu == LoaiPhieuConstants.ChamSoc && p.TrangThai != TrangThaiPhieuConstants.Huy)
+            .Where(p => p.LoId == loId.Value && (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam || c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet || c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat))) && p.TrangThai != TrangThaiPhieuConstants.Huy)
             .ToListAsync();
 
         var nhatKys = rawNhatKys.Select(n =>
@@ -351,7 +352,7 @@ public class NhatKyNgayController : Controller
                     var nextDay = nhatKy.Ngay.Date.AddDays(1);
                     bool hasApprovedCam = await _context.PhieuNghiepVus
                         .AnyAsync(p => p.LoId == nhatKy.LoId &&
-                                       p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
+                                       (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam || c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet || c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat))) &&
                                        p.TrangThai == TrangThaiPhieuConstants.ChinhThuc &&
                                        p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam &&
                                                                   (c.SoKg ?? 0) > 0 &&

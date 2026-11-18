@@ -34,7 +34,7 @@
                     <strong>PigFarm Copilot</strong>
                     <small>
                         <span class="ai-fab-dot @(configured ? "online" : "offline")"></span>
-                        @(configured ? $"Trực tuyến · {roleName}" : "Chưa cấu hình OpenAI key")
+                        @(configured ? $"Đã cấu hình · {roleName}" : "Chưa cấu hình OpenAI key")
                     </small>
                 </div>
             </div>
@@ -51,7 +51,7 @@
             </div>
         </header>
 
-        <div class="ai-chatbot-body" data-ai-root="widget" data-configured="@configured.ToString().ToLowerInvariant()">
+        <div class="ai-chatbot-body" data-ai-root="widget" data-configured="@configured.ToString().ToLowerInvariant()" data-ai-user="@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)">
             <!-- Chọn chế độ Hỏi đáp chung hoặc Dữ liệu trại -->
             <div class="d-flex align-items-center justify-content-between px-3 py-1 bg-light border-bottom small">
                 <span class="text-muted" style="font-size: 0.75rem;"><i class="bi bi-funnel me-1"></i>Chế độ:</span>

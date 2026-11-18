@@ -1,15 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/PigFarmAI.Web/Services/StockTimeline.cs" Link="StockTimeline.cs" />
-    <Compile Include="../../src/PigFarmAI.Web/Services/LivestockMetricService.cs" Link="LivestockMetricService.cs" />
-    <Compile Include="../../src/PigFarmAI.Web/Services/FeedQuotaService.cs" Link="FeedQuotaService.cs" />
-    <Compile Include="../../src/PigFarmAI.Web/Models/Constants/AppConstants.cs" Link="AppConstants.cs" />
-    <Compile Include="../../src/PigFarmAI.Web/Models/ViewModels/Module1ViewModels.cs" Link="Module1ViewModels.cs" />
-    <Compile Include="../../src/PigFarmAI.Web/Models/ViewModels/Module2ViewModels.cs" Link="Module2ViewModels.cs" />
-    <Compile Include="../../src/PigFarmAI.Web/Models/ViewModels/BaoCaoViewModels.cs" Link="BaoCaoViewModels.cs" />
-    <Compile Include="../../src/PigFarmAI.Web/Models/ViewModels/DashboardViewModel.cs" Link="DashboardViewModel.cs" />
-    <Compile Include="../../src/PigFarmAI.Web/Services/Excel/LoNuoiExcel.cs" Link="LoNuoiExcel.cs" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/PigFarmAI.Web/PigFarmAI.Web.csproj" />
   </ItemGroup>
-  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /><Compile Include="../../src/PigFarmAI.Web/Services/OpenAiChatService.cs" Link="OpenAiChatService.cs" /></ItemGroup>
 </Project>

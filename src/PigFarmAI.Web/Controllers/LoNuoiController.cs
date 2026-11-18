@@ -124,7 +124,7 @@ public class LoNuoiController : Controller
             .Where(p => p.LoId == loNuoi.LoId
                 && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc
                 && (p.LoaiPhieu == LoaiPhieuConstants.CanMau || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau))))
-            .OrderByDescending(p => p.TaoLuc)
+            .OrderByDescending(p => p.ChiTietGhiNhans.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau).Max(d => (DateTime?)d.PhatSinhLuc))
             .FirstOrDefaultAsync();
 
         var xuatBanPhieu = await _context.PhieuNghiepVus
@@ -135,7 +135,7 @@ public class LoNuoiController : Controller
         ViewBag.NguonGiong = moLoPhieu?.BenNhan;
         var moLoDetail = moLoPhieu?.ChiTietGhiNhans.FirstOrDefault();
         ViewBag.TongKgGiong = moLoDetail?.SoKg;
-        decimal? trongLuongGiongBinhQuan = (moLoDetail?.SoCon > 0 && moLoDetail.SoKg.HasValue) ? Math.Round(moLoDetail.SoKg.Value / moLoDetail.SoCon.Value, 2) : (decimal?)null;
+        decimal? trongLuongGiongBinhQuan = (moLoDetail?.SoCon > 0 && moLoDetail.SoKg.HasValue) ? Math.Round(moLoDetail.SoKg.Value / moLoDetail.SoCon.Value, 1) : (decimal?)null;
         ViewBag.TrongLuongGiongBinhQuan = trongLuongGiongBinhQuan;
 
         var cmDetail = canMauGanNhat?.ChiTietGhiNhans.FirstOrDefault();
@@ -152,12 +152,12 @@ public class LoNuoiController : Controller
         // Giai đoạn 3: Tính toán chi tiết tiến độ tăng trọng & Lịch chăn nuôi 4 giai đoạn
         var allCanMauPhieus = await _context.PhieuNghiepVus
             .Include(p => p.ChiTietGhiNhans)
-            .Where(p => p.LoId == loNuoi.LoId && p.LoaiPhieu == LoaiPhieuConstants.CanMau && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+            .Where(p => p.LoId == loNuoi.LoId && (p.LoaiPhieu == LoaiPhieuConstants.CanMau || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau))) && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
             .OrderBy(p => p.TaoLuc)
             .ToListAsync();
 
-        DateTime? startDate = moLoDetail?.PhatSinhLuc ?? (loNuoi.DangHoatDong ? loNuoi.NgayTao : null);
-        int soNgayNuoi = startDate.HasValue ? Math.Max(1, (int)(DateTime.Today - startDate.Value.Date).TotalDays) : 0;
+        DateTime? startDate = moLoDetail?.PhatSinhLuc;
+        int soNgayNuoi = startDate.HasValue ? _metricService.CalculateAgeInDays(startDate.Value, DateTime.Today) : 0;
         ViewBag.SoNgayNuoi = soNgayNuoi;
         ViewBag.TienDoVongDoiPercent = Math.Clamp((int)Math.Round((double)soNgayNuoi / 125 * 100), 0, 100);
 
@@ -172,7 +172,7 @@ public class LoNuoiController : Controller
 
             int soCon = ct.SoCon!.Value;
             decimal tongKg = ct.SoKg!.Value;
-            decimal avgKg = Math.Round(tongKg / soCon, 2);
+            decimal avgKg = Math.Round(tongKg / soCon, 1);
             int ngayTuoi = startDate.HasValue ? Math.Max(0, (int)(ct.PhatSinhLuc.Date - startDate.Value.Date).TotalDays) : 0;
 
             decimal? diffKg = previousWeight.HasValue ? avgKg - previousWeight.Value : null;
@@ -213,16 +213,10 @@ public class LoNuoiController : Controller
             ?? (trongLuongGiongBinhQuan ?? LivestockMetricService.DefaultStarterWeightKg);
         ViewBag.TrongLuongHienTaiUocTinh = currentAvgWeight;
 
-        // Tốc độ tăng trọng bình quân (ADG)
-        decimal? adgAverage = null;
-        if (canMauHistory.Any(cm => cm.AdgGramNgay.HasValue))
-        {
-            adgAverage = Math.Round(canMauHistory.Where(cm => cm.AdgGramNgay.HasValue).Average(cm => cm.AdgGramNgay!.Value), 0);
-        }
-        else if (startDate.HasValue && soNgayNuoi > 0 && trongLuongGiongBinhQuan.HasValue && previousWeight.HasValue && previousWeight.Value > trongLuongGiongBinhQuan.Value)
-        {
-            adgAverage = _metricService.CalculateAdgGramPerDay(previousWeight.Value, trongLuongGiongBinhQuan.Value, soNgayNuoi);
-        }
+        // Whole-period ADG uses the opening weight and the date of the latest measurement.
+        decimal? adgAverage = startDate.HasValue && previousDate.HasValue
+            ? _metricService.CalculateAdgGramPerDay(previousWeight, trongLuongGiongBinhQuan,
+                _metricService.CalculateAgeInDays(startDate.Value, previousDate.Value)) : null;
         ViewBag.AdgAverage = adgAverage;
 
         // Hao hụt (dùng decimal để khớp với unboxing decimal? tại Views/LoNuoi/Details.cshtml)
@@ -583,6 +577,8 @@ public class LoNuoiController : Controller
                 return RedirectToAction(nameof(Details), new { id });
             }
 
+            if (await StockReconciliation.HasUnresolvedAsync(_context, _soPhatSinhService, id))
+                throw new InvalidOperationException("Lô còn kiểm đếm chưa đối chiếu hoặc lệch số sổ.");
             var currentStock = await _soPhatSinhService.GetCurrentStockAsync(id);
             if (currentStock > 0)
             {

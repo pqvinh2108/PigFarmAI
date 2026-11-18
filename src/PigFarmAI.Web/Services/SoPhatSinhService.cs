@@ -97,7 +97,7 @@ public class SoPhatSinhService : ISoPhatSinhService
             .Include(s => s.ChiTietNguon)
             .Include(s => s.DaoButToan)
                 .ThenInclude(d => d!.ChiTietNguon)
-            .Where(s => s.PhieuCanCu!.LoId == loId && (s.ChiTietNguon != null ? s.ChiTietNguon.PhatSinhLuc : s.GhiSoLuc) <= atTime)
+            .Where(s => s.PhieuCanCu!.LoId == loId && (s.ChiTietNguon != null ? s.ChiTietNguon.PhatSinhLuc : (s.PhatSinhLuc ?? s.GhiSoLuc)) <= atTime)
             .ToListAsync();
 
         int stock = 0;
@@ -153,7 +153,7 @@ public class SoPhatSinhService : ISoPhatSinhService
             .Include(s => s.DaoButToan)
                 .ThenInclude(d => d!.ChiTietNguon)
             .Where(s => s.PhieuCanCu!.LoId == loId)
-            .OrderBy(s => s.ChiTietNguon != null ? s.ChiTietNguon.PhatSinhLuc : s.GhiSoLuc)
+            .OrderBy(s => s.ChiTietNguon != null ? s.ChiTietNguon.PhatSinhLuc : (s.PhatSinhLuc ?? s.GhiSoLuc))
             .ThenBy(s => s.ButToanId)
             .ToListAsync();
 
@@ -165,7 +165,7 @@ public class SoPhatSinhService : ISoPhatSinhService
             string loaiBienDong = "";
             int change = 0;
             string noiDung = "";
-            DateTime phatSinhLuc = s.ChiTietNguon?.PhatSinhLuc ?? s.GhiSoLuc;
+            DateTime phatSinhLuc = s.ChiTietNguon?.PhatSinhLuc ?? s.PhatSinhLuc ?? s.GhiSoLuc;
 
             if (s.ChiTietNguon != null)
             {
@@ -228,6 +228,9 @@ public class SoPhatSinhService : ISoPhatSinhService
 
     public async Task<(bool Success, string? ErrorMessage)> PostApprovedPhieuAsync(long phieuId, string userId)
     {
+        if (_context.Database.CurrentTransaction == null)
+            return (false, "Ghi sổ phải được thực hiện trong một giao dịch database.");
+
         var phieu = await _context.PhieuNghiepVus
             .Include(p => p.ChiTietGhiNhans)
             .FirstOrDefaultAsync(p => p.PhieuId == phieuId);
@@ -246,6 +249,21 @@ public class SoPhatSinhService : ISoPhatSinhService
         await _context.Database.ExecuteSqlRawAsync(
             "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
+        var postingDays = phieu.ChiTietGhiNhans.Select(d => d.PhatSinhLuc.Date).Distinct().ToList();
+        if (await _context.NhatKyNgays.AnyAsync(n => n.LoId == phieu.LoId && postingDays.Contains(n.Ngay) && n.ChotLuc != null))
+            return (false, "Ngày nghiệp vụ đã chốt. Cần mở chốt trước khi xác nhận phiếu.");
+        if (phieu.LoaiPhieu == LoaiPhieuConstants.KiemDem)
+        {
+            var countRows = phieu.ChiTietGhiNhans.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.KiemDem).ToList();
+            if (countRows.Count != 1 || phieu.ChiTietGhiNhans.Count != 1 || countRows[0].SoKg.HasValue || countRows[0].SoCon is null or < 0 or > 100000)
+                return (false, "Phiếu kiểm đếm cần một dòng số đếm hợp lệ.");
+            var count = countRows[0];
+            var openedAt = await TicketSemantics.OpeningAtAsync(_context, phieu.LoId);
+            if (!openedAt.HasValue || count.PhatSinhLuc < openedAt.Value || count.PhatSinhLuc > DateTime.Now.AddMinutes(5))
+                return (false, "Thời điểm kiểm đếm phải từ lúc mở đàn đến hiện tại.");
+            count.SoSachTaiKiemDem = await GetStockAtTimeAsync(phieu.LoId, count.PhatSinhLuc);
+            count.DoiChieuLuc = count.SoCon == count.SoSachTaiKiemDem ? DateTime.Now : null;
+        }
         var eligibleDetails = phieu.ChiTietGhiNhans
             .Where(ct => ct.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan ||
                          ct.LoaiGhiNhan == LoaiGhiNhanConstants.Chet ||
@@ -303,6 +321,9 @@ public class SoPhatSinhService : ISoPhatSinhService
 
     public async Task<(bool Success, string? ErrorMessage)> PostDieuChinhPhieuAsync(long dieuChinhPhieuId, long phieuGocId, string userId)
     {
+        if (_context.Database.CurrentTransaction == null)
+            return (false, "Điều chỉnh phải được thực hiện trong một giao dịch database.");
+
         var phieuDieuChinh = await _context.PhieuNghiepVus
             .Include(p => p.ChiTietGhiNhans)
             .FirstOrDefaultAsync(p => p.PhieuId == dieuChinhPhieuId);
@@ -327,6 +348,32 @@ public class SoPhatSinhService : ISoPhatSinhService
         await _context.Database.ExecuteSqlRawAsync(
             "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieuDieuChinh.LoId);
 
+        // The source may have been replaced while this request waited for the batch lock.
+        // Reload tracked scalars after acquiring the lock; stale RowVersion/state is not authority.
+        await _context.Entry(phieuGoc).ReloadAsync();
+        await _context.Entry(phieuDieuChinh).ReloadAsync();
+        if (phieuGoc.TrangThai != TrangThaiPhieuConstants.ChinhThuc)
+            return (false, "Phiếu gốc không còn chính thức hoặc đã được điều chỉnh bởi yêu cầu khác.");
+        if (phieuDieuChinh.LoaiPhieu != LoaiPhieuConstants.DieuChinh
+            || phieuDieuChinh.TrangThai != TrangThaiPhieuConstants.ChinhThuc
+            || phieuDieuChinh.LoId != phieuGoc.LoId
+            || phieuDieuChinh.MaNguonNgoai != $"DIEUCHINH_PHIEU:{phieuGocId}")
+            return (false, "Phiếu điều chỉnh không khớp phiếu gốc hoặc không còn hợp lệ.");
+        var batch = await _context.LoNuois.Include(l => l.Chuong).SingleAsync(l => l.LoId == phieuGoc.LoId);
+        if (!batch.DangHoatDong) return (false, "Lô đã kết thúc; cần mở lại trước khi điều chỉnh.");
+        var validationError = TicketSemantics.ValidateReplacement(phieuGoc, phieuDieuChinh,
+            phieuGoc.SucChuaTaiMo ?? batch.Chuong!.SucChua);
+        if (validationError != null) return (false, validationError);
+        var affectedDays = phieuGoc.ChiTietGhiNhans.Concat(phieuDieuChinh.ChiTietGhiNhans)
+            .Select(d => d.PhatSinhLuc.Date).Distinct().ToList();
+        if (await _context.NhatKyNgays.AnyAsync(n => n.LoId == phieuGoc.LoId && affectedDays.Contains(n.Ngay) && n.ChotLuc != null))
+            return (false, "Ngày gốc hoặc ngày thay thế đã chốt. Cần mở chốt trước khi điều chỉnh.");
+        if (TicketSemantics.EffectiveKind(phieuGoc) == LoaiPhieuConstants.KiemDem)
+        {
+            var count = phieuDieuChinh.ChiTietGhiNhans.Single();
+            count.SoSachTaiKiemDem = await GetStockAtTimeAsync(phieuGoc.LoId, count.PhatSinhLuc);
+            count.DoiChieuLuc = count.SoCon == count.SoSachTaiKiemDem ? DateTime.Now : null;
+        }
         // Tìm các bút toán của phiếu gốc chưa từng bị đảo
         var reversedIds = await _context.SoPhatSinhs
             .Where(s => s.DaoButToanId.HasValue)
@@ -373,7 +420,8 @@ public class SoPhatSinhService : ISoPhatSinhService
             {
                 DaoButToanId = orig.ButToanId,
                 PhieuCanCuId = phieuDieuChinh.PhieuId,
-                GhiSoLuc = orig.ChiTietNguon?.PhatSinhLuc ?? orig.GhiSoLuc
+                GhiSoLuc = DateTime.Now,
+                PhatSinhLuc = orig.ChiTietNguon?.PhatSinhLuc ?? orig.PhatSinhLuc ?? orig.GhiSoLuc
             });
         }
 
@@ -396,7 +444,16 @@ public class SoPhatSinhService : ISoPhatSinhService
             : (phieuGoc.GhiChu.Contains(tag) ? phieuGoc.GhiChu : $"{phieuGoc.GhiChu} {tag}");
         if (phieuGoc.GhiChu.Length > 1000) phieuGoc.GhiChu = phieuGoc.GhiChu.Substring(0, 1000);
 
-        await AddAuditLogAsync(userId, phieuGoc.PhieuId, LichSuHanhDongConstants.Huy,
+        // Flush status changes before querying effective feed evidence; transaction remains open.
+        await _context.SaveChangesAsync();
+        var journals = await _context.NhatKyNgays.Where(n => n.LoId == phieuGoc.LoId && affectedDays.Contains(n.Ngay)).ToListAsync();
+        foreach (var journal in journals)
+        {
+            var nextDay = journal.Ngay.AddDays(1);
+            journal.DaKiemTraCam = await _context.ChiTietGhiNhans.AnyAsync(d => d.PhieuNghiepVu!.LoId == phieuGoc.LoId
+                && d.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc && d.LoaiGhiNhan == LoaiGhiNhanConstants.Cam
+                && d.SoKg > 0 && d.PhatSinhLuc >= journal.Ngay && d.PhatSinhLuc < nextDay);
+        }        await AddAuditLogAsync(userId, phieuGoc.PhieuId, LichSuHanhDongConstants.Huy,
             $"Phiếu {phieuGoc.MaPhieu} được điều chỉnh thay thế bởi phiếu {phieuDieuChinh.MaPhieu} (đã đảo {originalEntries.Count} bút toán).");
         await AddAuditLogAsync(userId, phieuDieuChinh.PhieuId, LichSuHanhDongConstants.GhiSo,
             $"Áp dụng điều chỉnh từ phiếu {phieuGoc.MaPhieu}: đảo {originalEntries.Count} bút toán cũ và ghi {newEligibleDetails.Count} bút toán mới.");

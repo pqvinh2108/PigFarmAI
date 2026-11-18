@@ -80,7 +80,7 @@ builder.Services.AddTransient<
 // 4. MVC, RAZOR PAGES VÀ MEMORY CACHE
 // ==========================================
 
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options => options.Filters.Add<PeriodLockedExceptionFilter>());
 builder.Services.AddMemoryCache();
 builder.Services.AddAntiforgery(options =>
 {
@@ -158,6 +158,8 @@ builder.Services.AddSingleton<
 // ==========================================
 // 7. OPENAI CHAT SERVICE
 // ==========================================
+
+builder.Services.AddScoped<PeriodLockService>();
 
 builder.Services.Configure<OpenAiOptions>(
     builder.Configuration.GetSection("OpenAI"));

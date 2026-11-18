@@ -1,0 +1,31 @@
+@model PigFarmAI.Web.Models.ViewModels.PeriodLockViewModel
+@{ ViewData["Title"] = "Khóa kỳ theo tháng"; }
+<div class="page-container">
+    <h1 class="h3">Khóa kỳ theo tháng</h1>
+    <p>Khóa từng lô theo tháng đã kết thúc để bảo vệ số liệu. Các phiếu còn dở và nhật ký chưa chốt phải được xử lý trước.</p>
+    <div class="alert alert-info">Kỳ đã khóa không được nhập, sửa, duyệt hay điều chỉnh số liệu. Khi cần sửa sai, Chủ trại mở lại kỳ kèm lý do, xử lý hồ sơ rồi khóa lại. Mọi lần khóa/mở kỳ đều có nhật ký.</div>
+    @if (Model.IsOwner && Model.Batches.Count > 0)
+    {
+        <form asp-action="SetLock" method="post" class="surface-panel mb-4">
+            <input name="locked" value="true" type="hidden" />
+            <div class="row g-3">
+                <div class="col-md-4"><label for="lock-batch" class="form-label">Lô nuôi</label><select id="lock-batch" name="loId" class="form-select" required>@foreach (var b in Model.Batches) { <option value="@b.LoId">@b.MaLo</option> }</select></div>
+                <div class="col-md-4"><label for="lock-month" class="form-label">Tháng cần khóa</label><input id="lock-month" name="month" type="month" class="form-control" value="@DateTime.Today.AddMonths(-1).ToString("yyyy-MM")" max="@DateTime.Today.AddMonths(-1).ToString("yyyy-MM")" required /></div>
+                <div class="col-12"><label for="lock-reason" class="form-label">Lý do khóa kỳ</label><textarea id="lock-reason" name="reason" class="form-control" rows="2" maxlength="500" required></textarea></div>
+                <div class="col-12"><button class="btn btn-farm-primary" type="submit">Khóa kỳ đã đối chiếu</button></div>
+            </div>
+        </form>
+    }
+    <div class="table-responsive surface-panel"><table class="table"><caption>200 kỳ khóa gần nhất trong phạm vi được xem</caption><thead><tr><th scope="col">Lô / tháng</th><th scope="col">Người khóa</th><th scope="col">Thời điểm / lý do</th>@if (Model.IsOwner) { <th scope="col">Mở lại kỳ</th> }</tr></thead><tbody>
+    @foreach (var k in Model.Locks)
+    {
+        <tr><td>@k.LoNuoi?.MaLo<br />@k.Thang.ToString("MM/yyyy")</td><td>@(k.NguoiKhoa?.HoTen ?? k.NguoiKhoa?.UserName)</td><td>@k.KhoaLuc.ToString("dd/MM/yyyy HH:mm")<br />@k.LyDo</td>
+        @if (Model.IsOwner)
+        {
+            <td><form asp-action="SetLock" method="post"><input name="loId" value="@k.LoId" type="hidden" /><input name="month" value="@k.Thang.ToString("yyyy-MM")" type="hidden" /><input name="locked" value="false" type="hidden" /><label for="unlock-@k.KyId" class="form-label">Lý do mở lại kỳ @k.Thang.ToString("MM/yyyy") / @k.LoNuoi?.MaLo</label><input id="unlock-@k.KyId" name="reason" class="form-control mb-2" maxlength="500" required /><button class="btn btn-outline-warning" type="submit">Mở lại kỳ</button></form></td>
+        }
+        </tr>
+    }
+    @if (Model.Locks.Count == 0) { <tr><td colspan="@(Model.IsOwner ? 4 : 3)">Chưa có kỳ bị khóa trong phạm vi của bạn.</td></tr> }
+    </tbody></table></div>
+</div>

@@ -47,9 +47,22 @@ public class TroLyAIController(
     public async Task<IActionResult> Ask([FromBody] AiQuestion? question, CancellationToken cancellationToken)
     {
         if (await authService.IsAdminRestrictedAsync(User)) return Forbid();
-        if (question == null || !ModelState.IsValid || string.IsNullOrWhiteSpace(question.Message))
+        if (question == null || !ModelState.IsValid || string.IsNullOrWhiteSpace(question.Message) || question.Message.Length > 2000)
             return BadRequest(new { error = "Vui lòng nhập câu hỏi từ 1 đến 2000 ký tự." });
 
+        var scope = string.IsNullOrWhiteSpace(question.Scope) ? "CHUNG" : question.Scope.Trim().ToUpperInvariant();
+        if (scope is not ("CHUNG" or "MOT_LO" or "TOAN_TRAI"))
+            return BadRequest(new { error = "Phạm vi phân tích không hợp lệ." });
+        if (scope == "MOT_LO")
+        {
+            if (question.LoId is null or <= 0)
+                return BadRequest(new { error = "Vui lòng chọn một lô để phân tích." });
+            if (!await authService.CanAccessLoAsync(User, question.LoId.Value))
+                return StatusCode(403, new { error = "Bạn không có quyền xem dữ liệu lô này." });
+            if (!await context.LoNuois.AnyAsync(l => l.LoId == question.LoId.Value, cancellationToken))
+                return NotFound(new { error = "Không tìm thấy lô nuôi." });
+        }
+        question.Scope = scope;
         var history = question.History ?? [];
         if (history.Count > 6 || history.Any(t => t == null || (t.Role != "user" && t.Role != "assistant") ||
             string.IsNullOrWhiteSpace(t.Content) || t.Content.Length > 6000) || history.Sum(t => t.Content.Length) > 12000)
@@ -75,7 +88,7 @@ public class TroLyAIController(
         {
             if (!permitted.Contains(loId.Value))
             {
-                return $"[CẢNH BÁO PHÂN QUYỀN]: Người dùng ({role}) không có quyền truy cập dữ liệu của lô ID #{loId.Value}.";
+                throw new InvalidOperationException("Phạm vi lô đã được kiểm tra trước khi tạo ngữ cảnh.");
             }
 
             var batch = await context.LoNuois.AsNoTracking()
@@ -100,7 +113,7 @@ public class TroLyAIController(
 
             var moLoTicket = await context.PhieuNghiepVus.AsNoTracking()
                 .Include(p => p.ChiTietGhiNhans)
-                .Where(p => p.LoId == batch.LoId && p.LoaiPhieu == LoaiPhieuConstants.MoLo && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+                .Where(p => p.LoId == batch.LoId && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc && p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan))
                 .OrderBy(p => p.TaoLuc)
                 .FirstOrDefaultAsync(ct);
 
@@ -119,9 +132,14 @@ public class TroLyAIController(
             decimal? kgCanMau = (canMauGanNhat != null && canMauGanNhat.SoKg.HasValue && canMauGanNhat.SoCon > 0)
                 ? Math.Round(canMauGanNhat.SoKg.Value / canMauGanNhat.SoCon.Value, 1) : null;
 
-            int soNgayNuoi = metricService.CalculateAgeInDays(batch.NgayTao, DateTime.Today);
-            decimal? adg = (kgCanMau.HasValue && trongLuongGiongBinhQuan.HasValue && soNgayNuoi > 0)
-                ? metricService.CalculateAdgGramPerDay(kgCanMau.Value, trongLuongGiongBinhQuan.Value, soNgayNuoi)
+            var openingAt = moLoTicket?.ChiTietGhiNhans
+                .Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)
+                .Select(d => (DateTime?)d.PhatSinhLuc).Min();
+            int soNgayNuoi = openingAt.HasValue ? metricService.CalculateAgeInDays(openingAt.Value, DateTime.Today) : 0;
+            var measuredDays = openingAt.HasValue && canMauGanNhat != null
+                ? metricService.CalculateAgeInDays(openingAt.Value, canMauGanNhat.PhatSinhLuc) : 0;
+            decimal? adg = (kgCanMau.HasValue && trongLuongGiongBinhQuan.HasValue && measuredDays > 0)
+                ? metricService.CalculateAdgGramPerDay(kgCanMau.Value, trongLuongGiongBinhQuan.Value, measuredDays)
                 : null;
 
             decimal? trongLuongHienTai = metricService.EstimateCurrentWeightKg(kgCanMau, trongLuongGiongBinhQuan, soNgayNuoi, moDan);
@@ -131,13 +149,15 @@ public class TroLyAIController(
             var sb = new StringBuilder();
             sb.AppendLine($"[HỒ SƠ THỰC TẾ LÔ {batch.MaLo}] (Người hỏi: {role})");
             sb.AppendLine($"- Chuồng: {batch.Chuong?.MaChuong} - {batch.Chuong?.TenChuong} (Sức chứa: {batch.Chuong?.SucChua} con)");
-            sb.AppendLine($"- Trạng thái: {(batch.DangHoatDong ? "Đang nuôi" : "Đã kết thúc")} | Ngày tuổi: {soNgayNuoi} ngày");
+            sb.AppendLine($"- Trạng thái: {(batch.DangHoatDong ? "Đang nuôi" : "Đã kết thúc")} | Số ngày từ lúc mở đàn: {soNgayNuoi} ngày");
             sb.AppendLine($"- Mở đàn: {moDan} con (Khối lượng giống BQ: {trongLuongGiongBinhQuan?.ToString("0.0") ?? "20.0"} kg/con, Nguồn: {moLoTicket?.BenNhan ?? "Chưa rõ"})");
             sb.AppendLine($"- Tồn đàn hiện tại: {ton} con | Đã xuất bán: {xuat} con | Heo chết: {chet} con (Hao hụt: {tyLeHaoHut}%)");
             sb.AppendLine($"- Cám tiêu thụ lũy kế: {totalCamKg:N1} kg");
             sb.AppendLine($"- Cân mẫu gần nhất: {(kgCanMau.HasValue ? $"{kgCanMau:0.0} kg/con (Ngày {canMauGanNhat?.PhatSinhLuc:dd/MM/yyyy})" : "Chưa có đợt cân mẫu")}");
             sb.AppendLine($"- Tốc độ tăng trọng bình quân ngày (ADG): {(adg.HasValue ? $"+{adg:0} g/ngày" : "Đang theo dõi")}");
-            sb.AppendLine($"- Hệ số tiêu tốn thức ăn (FCR): {(fcr.HasValue ? $"{fcr:0.00}" : "Đang tích lũy")}");
+            sb.AppendLine("- Cơ sở trọng lượng: " + (kgCanMau.HasValue ? "Cân mẫu ghi nhận gần nhất; không phải phép cân toàn đàn hôm nay." : "Ước tính theo tốc độ tăng trọng mặc định; chưa có số cân mẫu thực tế."));
+            if (!trongLuongGiongBinhQuan.HasValue) sb.AppendLine("- Khối lượng giống thiếu dữ liệu; tính toán đang dùng giả định 20 kg/con.");
+            sb.AppendLine($"- Hệ số tiêu tốn thức ăn (FCR ước tính): {(fcr.HasValue ? $"{fcr:0.00}" : "Đang tích lũy")}");
             if (duKienXuat.HasValue)
             {
                 int days = (int)(duKienXuat.Value.Date - DateTime.Today).TotalDays;
@@ -169,7 +189,7 @@ public class TroLyAIController(
             var entriesByLo = entries.GroupBy(s => s.PhieuCanCu!.LoId).ToDictionary(g => g.Key, g => g.ToList());
 
             var sb = new StringBuilder();
-            sb.AppendLine($"[BÁO CÁO TỔNG QUAN TOÀN TRANG TRẠI] (Người hỏi: {role})");
+            sb.AppendLine($"[BÁO CÁO CÁC LÔ TRONG PHẠM VI ĐƯỢC PHÉP XEM] (Người hỏi: {role})");
             sb.AppendLine($"- Số lô đang nuôi trong phạm vi quản lý: {batches.Count} lô");
 
             var totalCamKg = loIds.Count == 0 ? 0m : await context.ChiTietGhiNhans.AsNoTracking()

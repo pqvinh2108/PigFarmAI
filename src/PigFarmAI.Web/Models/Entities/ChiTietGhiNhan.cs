@@ -23,6 +23,9 @@ public class ChiTietGhiNhan
     [MaxLength(1000)]
     public string? NoiDung { get; set; }
 
+    public int? SoSachTaiKiemDem { get; set; }
+    public DateTime? DoiChieuLuc { get; set; }
+
     // Navigation properties
     public PhieuNghiepVu? PhieuNghiepVu { get; set; }
     public SoPhatSinh? SoPhatSinh { get; set; }
