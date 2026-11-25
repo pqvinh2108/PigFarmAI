@@ -339,7 +339,7 @@
                                         else
                                         {
                                             <span class="badge-status draft">
-                                                Đã kết thúc
+                                                @(item.TuLuc > DateTime.Now ? "Chưa bắt đầu" : "Đã kết thúc")
                                             </span>
                                         }
                                     </td>
@@ -367,6 +367,13 @@
                                                         </button>
                                                     </form>
                                                 </div>
+                                            }
+                                            else if (isChuTrai && item.TuLuc > DateTime.Now)
+                                            {
+                                                <form asp-action="CancelScheduledAssignment" asp-route-id="@item.PhanCongId" method="post" class="d-inline">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                            data-review-message="Hủy lịch phân công chưa bắt đầu?">Hủy lịch</button>
+                                                </form>
                                             }
                                         </td>
                                     }

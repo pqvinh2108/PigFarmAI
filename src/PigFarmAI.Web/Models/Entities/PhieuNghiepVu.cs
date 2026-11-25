@@ -10,6 +10,9 @@ public class PhieuNghiepVu
     [MaxLength(50)]
     public string MaPhieu { get; set; } = string.Empty;
 
+    [MaxLength(50)]
+    public string? MaPhieuCu { get; set; }
+
     public long LoId { get; set; }
 
     [Required]

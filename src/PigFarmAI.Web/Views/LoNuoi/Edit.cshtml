@@ -30,9 +30,7 @@
                         </div>
 
                         <div class="mb-3">
-                            <label asp-for="ChuongId" class="form-label fw-semibold text-secondary small"></label>
-                            <select asp-for="ChuongId" asp-items="ViewBag.ChuongList" class="form-select"></select>
-                            <span asp-validation-for="ChuongId" class="text-danger small"></span>
+                            <partial name="_BarnSelection" model="Model" />
                         </div>
 
                         <div class="mb-3">

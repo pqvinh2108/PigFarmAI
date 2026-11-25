@@ -53,22 +53,9 @@ public class ChuongController : Controller
             .OrderBy(c => c.MaChuong)
             .ToListAsync();
 
-        // Tối ưu N+1: Lấy trước toàn bộ số đàn của các lô đang hoạt động trong 1 truy vấn duy nhất
-        var activeLoIds = chuongList
-            .Select(c => c.LoNuois.FirstOrDefault(l => l.DangHoatDong)?.LoId)
-            .Where(id => id.HasValue)
-            .Select(id => id!.Value)
-            .Distinct()
-            .ToList();
-
-        var stockDict = await _soPhatSinhService.GetCurrentStocksAsync(activeLoIds);
-
         var viewModels = new List<ChuongViewModel>();
         foreach (var c in chuongList)
         {
-            var activeLo = c.LoNuois.FirstOrDefault(l => l.DangHoatDong);
-            int currentStock = activeLo != null ? stockDict.GetValueOrDefault(activeLo.LoId, 0) : 0;
-
             viewModels.Add(new ChuongViewModel
             {
                 ChuongId = c.ChuongId,
@@ -76,8 +63,7 @@ public class ChuongController : Controller
                 TenChuong = c.TenChuong,
                 SucChua = c.SucChua,
                 DangHoatDong = c.DangHoatDong,
-                SoLoDangNuoi = c.LoNuois.Count(l => l.DangHoatDong),
-                SoHeoHienTai = currentStock
+                SoLoDangNuoi = c.LoNuois.Count(l => l.DangHoatDong)
             });
         }
 
@@ -204,19 +190,51 @@ public class ChuongController : Controller
                 return View(model);
             }
 
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            var activeBatches = _context.LoNuois
+                .Where(l => l.DangHoatDong && l.Chuongs.Any(c => c.ChuongId == id));
+            var lockedBatchIds = await activeBatches.OrderBy(l => l.LoId).Select(l => l.LoId).ToListAsync();
+            foreach (var batchId in lockedBatchIds)
+            {
+                await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {batchId}");
+            }
+
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {id}");
+            if (await activeBatches.AnyAsync(l => !lockedBatchIds.Contains(l.LoId)))
+            {
+                ModelState.AddModelError("", "Lô đang sử dụng chuồng vừa thay đổi. Vui lòng lưu lại.");
+                return View(model);
+            }
+
             var chuong = await _context.Chuongs.FindAsync(id);
             if (chuong == null) return NotFound();
 
-            if (!model.DangHoatDong && await _context.LoNuois.AnyAsync(l => l.ChuongId == id && l.DangHoatDong))
+            if (!model.DangHoatDong && await activeBatches.AnyAsync())
             {
                 ModelState.AddModelError("DangHoatDong", "Không thể ngừng chuồng đang có lô hoạt động.");
                 return View(model);
-            }            chuong.MaChuong = model.MaChuong.Trim().ToUpper();
+            }
+            if (model.SucChua < chuong.SucChua)
+            {
+                var activeBatchCapacities = await activeBatches
+                    .Select(l => new { l.LoId, OtherCapacity = l.Chuongs.Where(c => c.ChuongId != id).Sum(c => (long)c.SucChua) })
+                    .ToListAsync();
+                var stocks = await _soPhatSinhService.GetCurrentStocksAsync(activeBatchCapacities.Select(l => l.LoId));
+                if (activeBatchCapacities.Any(l => stocks.GetValueOrDefault(l.LoId) > (long)model.SucChua + l.OtherCapacity))
+                {
+                    ModelState.AddModelError(nameof(model.SucChua), "Tổng sức chứa của các chuồng thuộc lô phải đủ cho tồn đàn hiện tại.");
+                    return View(model);
+                }
+            }
+            chuong.MaChuong = model.MaChuong.Trim().ToUpper();
             chuong.TenChuong = model.TenChuong.Trim();
             chuong.SucChua = model.SucChua;
             chuong.DangHoatDong = model.DangHoatDong;
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             TempData["SuccessMessage"] = $"Đã cập nhật thông tin chuồng {chuong.MaChuong}.";
             return RedirectToAction(nameof(Index));
         }
@@ -232,6 +250,9 @@ public class ChuongController : Controller
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
 
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {id}");
         var chuong = await _context.Chuongs.Include(c => c.LoNuois).FirstOrDefaultAsync(c => c.ChuongId == id);
         if (chuong == null) return NotFound();
 
@@ -245,6 +266,7 @@ public class ChuongController : Controller
         chuong.DangHoatDong = !chuong.DangHoatDong;
         await _context.SaveChangesAsync();
 
+        await transaction.CommitAsync();
         TempData["SuccessMessage"] = chuong.DangHoatDong 
             ? $"Đã kích hoạt lại chuồng {chuong.MaChuong}." 
             : $"Đã chuyển chuồng {chuong.MaChuong} sang trạng thái ngưng hoạt động.";

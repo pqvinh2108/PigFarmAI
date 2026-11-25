@@ -4,42 +4,53 @@
     ViewData["Title"] = "Báo cáo tổng hợp trang trại";
 }
 
-<div class="page-container">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-        <div>
-            <div class="eyebrow">TỔNG HỢP HIỆU SUẤT VẬN HÀNH & KỸ THUẬT CHĂN NUÔI</div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-bar-chart-line text-success me-2"></i>@ViewData["Title"]
-            </h3>
-            <p class="text-muted small mb-0">Theo dõi tồn đàn, tốc độ tăng trọng (ADG), hệ số tiêu tốn thức ăn (FCR) và kết quả xuất bán.</p>
-        </div>
-        <div class="d-flex gap-2">
+@{
+    async Task RenderExport()
+    {
+        <div id="report-export" data-filter-region class="d-flex gap-2">
             <a asp-action="ExportCsv" asp-route-trangThai="@Model.TrangThaiFilter" class="btn btn-farm-primary shadow-sm">
                 <i class="bi bi-file-earmark-spreadsheet me-1"></i> Xuất Excel (.csv)
             </a>
         </div>
-    </div>
+    }
 
-    <!-- KPI Grid Chuyên Sâu (Giai đoạn 4) -->
-    <div class="metric-grid mb-4">
+    void RenderMetrics()
+    {
+    <div id="report-metrics" data-filter-region class="metric-grid mb-4">
         <article class="metric-card metric-featured">
             <div class="metric-label">Tồn đàn hiện tại <i class="bi bi-collection"></i></div>
             <div class="metric-value">@Model.TongTonHienTai.ToString("N0")<span>con</span></div>
             <div class="metric-caption">Trong @Model.TongSoLo lô | Tỉ lệ sống: <strong>@Model.TyLeSongChung.ToString("0.0")%</strong></div>
         </article>
         <article class="metric-card">
-            <div class="metric-label">Tốc độ tăng trọng TB (ADG) <i class="bi bi-speedometer2 text-info"></i></div>
-            <div class="metric-value">
-                @(Model.AdgBinhQuanToanTrai.HasValue ? $"+{Model.AdgBinhQuanToanTrai.Value:N0}" : "—")<span>g/ngày</span>
+            <div class="metric-label">Tăng trọng mỗi ngày (ADG) <i class="bi bi-speedometer2 text-info"></i></div>
+            <div class="metric-value @(Model.AdgBinhQuanToanTrai < 0 ? "text-danger-emphasis" : "")">
+                @(Model.AdgBinhQuanToanTrai?.ToString("N0") ?? "—")<span>g/con/ngày</span>
             </div>
-            <div class="metric-caption">Đánh giá qua các đợt cân mẫu định kỳ</div>
+            <div class="metric-caption">
+                @(Model.SoLoTinhAdg > 0 ? $"Trung bình của {Model.SoLoTinhAdg}/{Model.TongSoLo} lô" : "Chưa đủ hai mốc khối lượng")
+                @if (Model.AdgBinhQuanToanTrai < 0)
+                {
+                    <span class="d-block text-danger-emphasis">Giảm cân · Kiểm tra mốc cân</span>
+                }
+            </div>
         </article>
         <article class="metric-card">
-            <div class="metric-label">Hệ số tiêu tốn thức ăn (FCR) <i class="bi bi-graph-up-arrow text-primary"></i></div>
+            <div class="metric-label">Hiệu quả sử dụng cám (FCR) <i class="bi bi-graph-up-arrow text-primary"></i></div>
             <div class="metric-value">
-                @(Model.FcrBinhQuanToanTrai.HasValue ? Model.FcrBinhQuanToanTrai.Value.ToString("N2") : "—")<span>kg/kg</span>
+                @(Model.FcrBinhQuanToanTrai.HasValue ? Model.FcrBinhQuanToanTrai.Value.ToString("N2") : "—")<span>kg cám/kg tăng</span>
             </div>
-            <div class="metric-caption">Tổng cám / Tổng kg tăng trọng lũy kế</div>
+            <div class="metric-caption">
+                @if (Model.FcrBinhQuanToanTrai.HasValue)
+                {
+                    <span>@Model.TongCamTinhFcrKg.ToString("N1") kg cám / @Model.TongKgTangTrong?.ToString("N1") kg tăng</span>
+                    <span class="d-block">Tổng hợp từ @Model.SoLoTinhFcr/@Model.TongSoLo lô</span>
+                }
+                else
+                {
+                    <span>Chưa có lô đủ dữ liệu để tính FCR</span>
+                }
+            </div>
         </article>
         <article class="metric-card">
             <div class="metric-label">Tổng cám đã cấp <i class="bi bi-bag-check"></i></div>
@@ -47,10 +58,12 @@
             <div class="metric-caption">Đã xuất bán: @Model.TongXuatBan.ToString("N0") con (@Model.TongKgXuatBan.ToString("N1") kg)</div>
         </article>
     </div>
+    }
 
-    <!-- Bộ lọc & Tìm kiếm -->
+    async Task RenderFilters()
+    {
     <div class="filter-toolbar mb-4">
-        <form asp-action="Index" method="get" class="d-flex flex-wrap align-items-center gap-3 w-100">
+        <form asp-action="Index" method="get" data-async-filter class="d-flex flex-wrap align-items-center gap-3 w-100">
             <div class="search-input-wrapper flex-grow-1" style="max-width: 320px;">
                 <i class="bi bi-search"></i>
                 <input type="text" class="form-control" placeholder="Tìm mã lô, tên chuồng..." data-table-search="tableBaoCaoLo">
@@ -58,19 +71,24 @@
 
             <div class="d-flex align-items-center gap-2">
                 <label class="small fw-semibold text-secondary mb-0">Trạng thái lô:</label>
-                <select name="trangThai" class="form-select form-select-sm" onchange="this.form.submit()" style="width: 190px;">
+                <select name="trangThai" class="form-select form-select-sm" style="width: 190px;">
                     <option value="all" selected="@(Model.TrangThaiFilter == "all")">Tất cả lô nuôi</option>
                     <option value="active" selected="@(Model.TrangThaiFilter == "active")">Đang nuôi</option>
                     <option value="closed" selected="@(Model.TrangThaiFilter == "closed")">Đã kết thúc</option>
                 </select>
             </div>
 
-            <div class="ms-auto text-muted small">
+            <div id="report-count" data-filter-region class="ms-auto text-muted small">
                 Hiển thị <strong>@Model.Items.Count</strong> lô nuôi
             </div>
+            <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Áp dụng</button></noscript>
         </form>
     </div>
+    }
 
+    async Task RenderResults()
+    {
+    <div id="report-results" data-filter-region>
     <!-- Bảng Báo Cáo Kỹ Thuật Tổng Hợp -->
     <div class="card-modern">
         <div class="table-responsive-modern">
@@ -80,13 +98,13 @@
                         <th>LÔ NUÔI / CHUỒNG</th>
                         <th class="text-center">TRẠNG THÁI</th>
                         <th class="text-center">NGÀY NUÔI</th>
-                        <th class="text-end">MỞ ĐÀN (BQ)</th>
-                        <th class="text-end">CÂN MẪU GẦN NHẤT</th>
+                        <th class="text-end">MỞ ĐÀN</th>
+                        <th class="text-end">CÂN MẪU GẦN NHẤT (BQ)</th>
                         <th class="text-end">TỒN ĐÀN</th>
                         <th class="text-end">CHẾT (SỐNG)</th>
-                        <th class="text-end">ADG (G/NGÀY)</th>
-                        <th class="text-end">FCR</th>
-                        <th class="text-end">XUẤT BÁN (BQ)</th>
+                        <th class="text-end">ADG (G/CON/NGÀY)</th>
+                        <th class="text-end">FCR (KG/KG)</th>
+                        <th class="text-end">XUẤT BÁN</th>
                         <th class="text-end">CÁM (KG)</th>
                     </tr>
                 </thead>
@@ -123,14 +141,14 @@
                                 <span class="fw-semibold text-dark">@item.SoMoDan.ToString("N0") con</span>
                                 @if (item.TrongLuongGiongBinhQuan.HasValue)
                                 {
-                                    <small class="d-block text-muted">~@item.TrongLuongGiongBinhQuan.Value.ToString("N1") kg</small>
+                                    <small class="d-block text-muted">BQ @item.TrongLuongGiongBinhQuan.Value.ToString("N1") kg/con</small>
                                 }
                             </td>
                             <td class="text-end">
                                 @if (item.KhoiLuongCanMauGanNhatKg.HasValue)
                                 {
                                     <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                        @item.KhoiLuongCanMauGanNhatKg.Value.ToString("N1") kg
+                                        @item.KhoiLuongCanMauGanNhatKg.Value.ToString("N1") kg/con
                                     </span>
                                     @if (item.NgayCanMauGanNhat.HasValue)
                                     {
@@ -152,9 +170,13 @@
                             <td class="text-end">
                                 @if (item.AdgGramNgay.HasValue)
                                 {
-                                    <span class="badge bg-info-subtle text-info-emphasis border">
-                                        +@item.AdgGramNgay.Value.ToString("N0")
+                                    <span class="badge @(item.AdgGramNgay < 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-info-subtle text-info-emphasis") border">
+                                        @item.AdgGramNgay.Value.ToString("N0")
                                     </span>
+                                    @if (item.AdgGramNgay < 0)
+                                    {
+                                        <small class="d-block text-danger-emphasis">Kiểm tra mốc cân</small>
+                                    }
                                 }
                                 else
                                 {
@@ -164,9 +186,12 @@
                             <td class="text-end">
                                 @if (item.Fcr.HasValue)
                                 {
-                                    <strong class="@(item.Fcr.Value <= 2.8m ? "text-success" : "text-warning-emphasis")">
+                                    <strong class="text-dark">
                                         @item.Fcr.Value.ToString("N2")
                                     </strong>
+                                    <small class="d-block text-muted text-nowrap">
+                                        @(item.FcrIsFinal ? "Cuối lứa" : "Đến mốc cân") @item.FcrThrough?.ToString("dd/MM HH:mm")
+                                    </small>
                                 }
                                 else
                                 {
@@ -177,7 +202,7 @@
                                 @if (item.SoXuatBan > 0)
                                 {
                                     <strong class="text-primary">@item.SoXuatBan.ToString("N0") con</strong>
-                                    <small class="d-block text-muted">~@item.TrongLuongBinhQuanXuat.ToString("0.0") kg</small>
+                                    <small class="d-block text-muted">BQ @item.TrongLuongBinhQuanXuat.ToString("0.0") kg/con</small>
                                 }
                                 else
                                 {
@@ -195,7 +220,7 @@
         <div class="card-footer-modern bg-light p-3 small text-muted d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <i class="bi bi-info-circle me-1"></i>
-                <strong>Giải thích chỉ số:</strong> <strong>ADG</strong> = Tăng trọng bình quân mỗi con mỗi ngày (gam/ngày). <strong>FCR</strong> = Tỷ lệ cám tiêu thụ / kg tăng trọng (càng thấp hiệu quả càng cao, chuẩn 2.4 - 2.8).
+                ADG tính theo g/con/ngày. FCR tính theo kg cám cho mỗi kg tăng trọng.
             </div>
             <div>
                 Dữ liệu được đối soát tự động từ <strong>Sổ phát sinh</strong> & <strong>Phiếu chính thức</strong>.
@@ -294,12 +319,13 @@
                             </td>
                             <td class="text-end">
                                 <div class="d-inline-flex flex-column align-items-end gap-1">
+                                    @{ decimal totalW = item.Week1Kg + item.Week2Kg + item.Week3Kg + item.Week4Kg; }
                                     @if (User.IsInRole("CHUTRAI") && item.DangHoatDong)
                                     {
                                         <form asp-action="SetMonthlyFeedQuota" method="post" class="d-inline-flex align-items-center justify-content-end gap-1">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="loId" value="@item.LoId" />
-                                            <input type="number" step="10" min="0" name="quotaKg" value="@item.HanMucCamThangKg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm text-end" style="width: 95px;" />
+                                            <input type="number" step="0.1" min="@totalW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)" max="1000000" required name="quotaKg" aria-label="Hạn mức cám tháng (kg)" value="@item.HanMucCamThangKg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm text-end" style="width: 95px;" />
                                             <button type="submit" class="btn btn-sm btn-outline-primary" title="Lưu hạn mức cám tháng">Lưu</button>
                                         </form>
                                     }
@@ -309,7 +335,6 @@
                                     }
                                     @if (item.DangHoatDong)
                                     {
-                                        decimal totalW = item.Week1Kg + item.Week2Kg + item.Week3Kg + item.Week4Kg;
                                         <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 btn-chia-tuan"
                                                 style="font-size: 0.75rem;"
                                                 data-bs-toggle="modal" data-bs-target="#modalChiaTuan"
@@ -319,7 +344,7 @@
                                                 data-w2="@item.Week2Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
                                                 data-w3="@item.Week3Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
                                                 data-w4="@item.Week4Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)">
-                                            <i class="bi bi-calendar-week me-1"></i>@(totalW > 0 ? $"Đã chia 4 tuần ({totalW:N0}kg)" : "Chia 4 tuần")
+                                            <i class="bi bi-calendar-week me-1"></i>@(totalW > 0 ? $"Đã phân bổ {totalW:N1} kg" : "Chia 4 tuần")
                                         </button>
                                     }
                                 </div>
@@ -336,8 +361,56 @@
         </div>
     </div>
 </div>
+    }
+
+    Context.Response.Headers.Vary = "X-PigFarm-Fragment";
+    if (Context.Request.Headers["X-PigFarm-Fragment"] == "filters")
+    {
+        Layout = null;
+        Context.Response.Headers.CacheControl = "no-store";
+        Context.Response.Headers["X-PigFarm-Fragment"] = "filters";
+        await RenderExport();
+        RenderMetrics();
+        await RenderFilters();
+        await RenderResults();
+        return;
+    }
+}
+
+<div class="page-container">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <div class="eyebrow">TỔNG HỢP HIỆU SUẤT VẬN HÀNH & KỸ THUẬT CHĂN NUÔI</div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-bar-chart-line text-success me-2"></i>@ViewData["Title"]
+            </h3>
+            <p class="text-muted small mb-0">Theo dõi tồn đàn, tốc độ tăng trọng (ADG), hệ số tiêu tốn thức ăn (FCR) và kết quả xuất bán.</p>
+        </div>
+        @{ await RenderExport(); }
+    </div>
+
+    <!-- KPI Grid Chuyên Sâu (Giai đoạn 4) -->
+    @{ RenderMetrics(); }
+
+    <details class="border rounded-3 bg-white px-3 py-2 mb-4">
+        <summary class="fw-semibold small">Cách đọc ADG và FCR</summary>
+        <dl class="small text-muted mt-2 mb-1">
+            <dt class="text-dark">ADG · gam mỗi con mỗi ngày</dt>
+            <dd>So khối lượng bình quân khi mở đàn với lần cân gần nhất, rồi chia theo số ngày giữa hai mốc. Lô đã kết thúc có thể dùng khối lượng xuất bán bình quân nếu thiếu cân mẫu. ADG âm nghĩa là mốc cân sau thấp hơn mốc ban đầu.</dd>
+            <dt class="text-dark">FCR · kg cám cho 1 kg tăng trọng</dt>
+            <dd>Lô đang nuôi dùng cám, tồn đàn và khối lượng xuất bán từ lúc mở đàn đến cùng thời điểm cân gần nhất. Khi hết đàn, dùng lượng cám trong kỳ nuôi và khối lượng xuất bán thực tế. FCR tổng hợp cộng cám và tăng trọng của cùng các lô có đủ dữ liệu.</dd>
+        </dl>
+        <p class="small text-muted mb-1">Dấu — nghĩa là chưa đủ dữ liệu hoặc điều kiện để tính.</p>
+    </details>
+
+    <!-- Bộ lọc & Tìm kiếm -->
+    @{ await RenderFilters(); }
+
+    @{ await RenderResults(); }
 
 <!-- Modal Quản lý Chia Quỹ Cám Tháng ra 4 Tuần -->
+</div>
+
 <div class="modal fade" id="modalChiaTuan" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
@@ -401,8 +474,9 @@
                 }
             }
 
-            document.querySelectorAll('.btn-chia-tuan').forEach(btn => {
-                btn.addEventListener('click', function () {
+            document.getElementById('report-results').addEventListener('click', event => {
+                    const btn = event.target.closest('.btn-chia-tuan');
+                    if (!btn) return;
                     document.getElementById('chiaTuanLoId').value = btn.dataset.loid;
                     document.getElementById('chiaTuanMaLo').textContent = btn.dataset.malo;
                     currentQuota = parseFloat(btn.dataset.quota || '0');
@@ -412,7 +486,6 @@
                     wInputs[2].value = btn.dataset.w3 || '0';
                     wInputs[3].value = btn.dataset.w4 || '0';
                     updateWeekSum();
-                });
             });
 
             document.getElementById('btnAutoSplitWeeks')?.addEventListener('click', function () {

@@ -20,78 +20,57 @@
     var pendingApprovals = new List<PendingShiftTicketViewModel>();
     var staffReturnTickets = new List<PendingShiftTicketViewModel>();
     var staffPendingTickets = new List<PendingShiftTicketViewModel>();
+    var pendingApprovalCount = 0;
+    var staffReturnCount = 0;
 
-    if (account != null && !admin && (owner || manager || staff))
+    Task<List<PendingShiftTicketViewModel>> LatestTicketsAsync(
+        IQueryable<PigFarmAI.Web.Models.Entities.PhieuNghiepVu> query, int limit)
+        => query.OrderByDescending(p => p.TaoLuc)
+            .ThenByDescending(p => p.PhieuId)
+            .Take(limit)
+            .Select(p => new PendingShiftTicketViewModel
+            {
+                PhieuId = p.PhieuId,
+                MaPhieu = p.MaPhieu,
+                LoaiPhieu = p.LoaiPhieu,
+                MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
+                NguoiLap = p.NguoiLap != null
+                    ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Người lập phiếu"))
+                    : "Nhân viên",
+                NgayNghiepVu = p.TaoLuc,
+                GhiChu = p.GhiChu,
+                TrangThai = p.TrangThai
+            })
+            .ToListAsync();
+
+    if (account != null && !admin)
     {
-        if (owner)
+        var tickets = DbContext.PhieuNghiepVus.AsNoTracking();
+        if (owner || manager)
         {
-            pendingApprovals = await DbContext.PhieuNghiepVus.AsNoTracking()
-                .Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)
-                .OrderByDescending(p => p.TaoLuc)
-                .ThenByDescending(p => p.PhieuId)
-                .Select(p => new PendingShiftTicketViewModel
-                {
-                    PhieuId = p.PhieuId,
-                    MaPhieu = p.MaPhieu,
-                    LoaiPhieu = p.LoaiPhieu,
-                    MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
-                    NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
-                    NgayNghiepVu = p.TaoLuc,
-                    GhiChu = p.GhiChu,
-                    TrangThai = p.TrangThai
-                })
-                .ToListAsync();
-        }
-        else if (manager)
-        {
-            var permittedLoIds = await AuthService.GetPermittedLoIdsAsync(User);
-            pendingApprovals = await DbContext.PhieuNghiepVus.AsNoTracking()
-                .Where(p => permittedLoIds.Contains(p.LoId)
-                         && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan
-                         && p.NguoiLapId != account.Id
-                         && (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau || p.LoaiPhieu == LoaiPhieuConstants.KiemDem))
-                .OrderByDescending(p => p.TaoLuc)
-                .ThenByDescending(p => p.PhieuId)
-                .Select(p => new PendingShiftTicketViewModel
-                {
-                    PhieuId = p.PhieuId,
-                    MaPhieu = p.MaPhieu,
-                    LoaiPhieu = p.LoaiPhieu,
-                    MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
-                    NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
-                    NgayNghiepVu = p.TaoLuc,
-                    GhiChu = p.GhiChu,
-                    TrangThai = p.TrangThai
-                })
-                .ToListAsync();
+            var pending = tickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan);
+            if (!owner)
+            {
+                var permittedLoIds = await AuthService.GetPermittedLoIdsAsync(User);
+                pending = pending.Where(p => permittedLoIds.Contains(p.LoId) && p.NguoiLapId != account.Id &&
+                    (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau ||
+                     p.LoaiPhieu == LoaiPhieuConstants.KiemDem));
+            }
+            pendingApprovals = await LatestTicketsAsync(pending, 6);
+            pendingApprovalCount = pendingApprovals.Count == 6 ? await pending.CountAsync() : pendingApprovals.Count;
         }
         else if (staff)
         {
-            var myTickets = await DbContext.PhieuNghiepVus.AsNoTracking()
-                .Where(p => p.NguoiLapId == account.Id
-                         && (p.TrangThai == TrangThaiPhieuConstants.TraLai || p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan))
-                .OrderByDescending(p => p.TaoLuc)
-                .ThenByDescending(p => p.PhieuId)
-                .Select(p => new PendingShiftTicketViewModel
-                {
-                    PhieuId = p.PhieuId,
-                    MaPhieu = p.MaPhieu,
-                    LoaiPhieu = p.LoaiPhieu,
-                    MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
-                    NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
-                    NgayNghiepVu = p.TaoLuc,
-                    GhiChu = p.GhiChu,
-                    TrangThai = p.TrangThai
-                })
-                .ToListAsync();
-            staffReturnTickets = myTickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.TraLai).ToList();
-            staffPendingTickets = myTickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan).ToList();
+            var mine = tickets.Where(p => p.NguoiLapId == account.Id);
+            var returned = mine.Where(p => p.TrangThai == TrangThaiPhieuConstants.TraLai);
+            staffReturnTickets = await LatestTicketsAsync(returned, 3);
+            staffReturnCount = staffReturnTickets.Count == 3 ? await returned.CountAsync() : staffReturnTickets.Count;
+            staffPendingTickets = await LatestTicketsAsync(mine.Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan), 3);
         }
     }
 
-    var pendingApprovalCount = pendingApprovals.Count;
     var latestPendingApproval = pendingApprovals.FirstOrDefault();
-    var notificationCount = (owner || manager) ? pendingApprovalCount : staffReturnTickets.Count;
+    var notificationCount = (owner || manager) ? pendingApprovalCount : staffReturnCount;
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -279,7 +258,7 @@
                                 }
                                 else
                                 {
-                                    @foreach (var p in pendingApprovals.Take(6))
+                                    @foreach (var p in pendingApprovals)
                                     {
                                         var typeLabel = p.LoaiPhieu switch
                                         {
@@ -306,12 +285,15 @@
                                                     }
                                                 </div>
                                                 <div class="d-flex flex-column gap-1 flex-shrink-0">
-                                                    <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@p.PhieuId" method="post" class="d-inline">
-                                                        @Html.AntiForgeryToken()
-                                                        <button type="submit" class="btn btn-sm btn-success py-0 px-2 w-100">
-                                                            <i class="bi bi-check2-circle me-1"></i>Duyệt ngay
-                                                        </button>
-                                                    </form>
+                                                    @if (!LoaiPhieuConstants.RequiresIndividualReview(p.LoaiPhieu))
+                                                    {
+                                                        <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@p.PhieuId" method="post" class="d-inline">
+                                                            @Html.AntiForgeryToken()
+                                                            <button type="submit" class="btn btn-sm btn-success py-0 px-2 w-100">
+                                                                <i class="bi bi-check2-circle me-1"></i>Duyệt ngay
+                                                            </button>
+                                                        </form>
+                                                    }
                                                     <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId" class="btn btn-sm btn-outline-secondary py-0 px-2 w-100">
                                                         Xem
                                                     </a>
@@ -331,7 +313,7 @@
                                 }
                                 else
                                 {
-                                    @foreach (var p in staffReturnTickets.Take(3))
+                                    @foreach (var p in staffReturnTickets)
                                     {
                                         <li class="px-3 py-2 border-bottom bg-danger-subtle bg-opacity-10">
                                             <div class="d-flex justify-content-between align-items-center gap-2">
@@ -344,7 +326,7 @@
                                             </div>
                                         </li>
                                     }
-                                    @foreach (var p in staffPendingTickets.Take(3))
+                                    @foreach (var p in staffPendingTickets)
                                     {
                                         <li class="px-3 py-2 border-bottom">
                                             <div class="d-flex justify-content-between align-items-center gap-2">
@@ -364,7 +346,7 @@
                 }
                 <div class="dropdown">
                     <button class="profile-trigger" data-bs-toggle="dropdown" aria-expanded="false">
-                        <span class="profile-monogram">@(name.Length > 0 ? name[..1].ToUpper() : "P")</span>
+                        <partial name="_AccountAvatar" model='((string?)account?.Id, name, "profile-monogram")' />
                         <div class="profile-details d-none d-md-block text-start">
                             <strong class="profile-name">@name</strong>
                             <small class="profile-role">@role</small>
@@ -398,7 +380,7 @@
                         </span>
                         <div>
                             <div class="fw-bold text-dark">
-                                Thông báo phê duyệt: Có @pendingApprovalCount phiếu nghiệp vụ từ nhân viên đang chờ bạn xét duyệt
+                                Thông báo phê duyệt: Có @pendingApprovalCount phiếu nghiệp vụ đang chờ bạn xét duyệt
                             </div>
                             <div class="small text-muted">
                                 Mới nhất: <strong class="text-dark">@latestPendingApproval.MaPhieu</strong> · Lô <strong class="text-dark">@latestPendingApproval.MaLo</strong> do <strong class="text-dark">@latestPendingApproval.NguoiLap</strong> gửi lúc @latestPendingApproval.NgayNghiepVu.ToString("dd/MM/yyyy HH:mm")
@@ -406,12 +388,19 @@
                         </div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
-                        <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@latestPendingApproval.PhieuId" method="post" class="d-inline">
-                            @Html.AntiForgeryToken()
-                            <button type="submit" class="btn btn-sm btn-success fw-semibold">
-                                <i class="bi bi-check2-circle me-1"></i>Duyệt phiếu mới nhất
-                            </button>
-                        </form>
+                        @if (!LoaiPhieuConstants.RequiresIndividualReview(latestPendingApproval.LoaiPhieu))
+                        {
+                            <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@latestPendingApproval.PhieuId" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-success fw-semibold">
+                                    <i class="bi bi-check2-circle me-1"></i>Duyệt phiếu mới nhất
+                                </button>
+                            </form>
+                        }
+                        else
+                        {
+                            <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@latestPendingApproval.PhieuId" class="btn btn-sm btn-outline-primary fw-semibold">Đối chiếu phiếu mới nhất</a>
+                        }
                         <a asp-controller="PhieuNghiepVu" asp-action="PendingApproval" class="btn btn-sm btn-outline-dark fw-semibold">
                             <i class="bi bi-list-check me-1"></i>Mở danh sách chờ duyệt
                         </a>

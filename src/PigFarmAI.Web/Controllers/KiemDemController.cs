@@ -43,7 +43,7 @@ public sealed class KiemDemController(ApplicationDbContext db, ILivestockAuthori
     {
         if (loId.HasValue && !await auth.CanManageLoAsync(User, loId.Value)) return Forbid();
         await LoadBatches(ct);
-        return View(new KiemDemCreateViewModel { LoId = loId ?? 0 });
+        return View(new KiemDemCreateViewModel { LoId = loId ?? 0, MaPhieu = $"KD-{DateTime.Now:yyyyMMddHHmmss}" });
     }
 
     [HttpGet]

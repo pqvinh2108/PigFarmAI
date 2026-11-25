@@ -1,36 +1,38 @@
 @page
-@model PigFarmAI.Web.Areas.Identity.Pages.Account.VerifyOtpModel
+@model PigFarmAI.Web.Areas.Identity.Pages.Account.Manage.VerifyOtpModel
 @{
-    ViewData["Title"] = "Xác thực OTP";
+    ViewData["Title"] = "Xác thực email";
 }
+
 <h2>@ViewData["Title"]</h2>
 
-<p>Một mã OTP đã được gửi tới <strong>@TempData["PendingEmail"]</strong>. Vui lòng nhập mã 6 chữ số dưới đây.</p>
-
-<form method="post">
-    <div class="form-group">
-        <label asp-for="Otp">Mã OTP</label>
-        <input asp-for="Otp" maxlength="6" class="form-control otp-input" autocomplete="off" />
-        <span asp-validation-for="Otp" class="text-danger"></span>
-    </div>
-
-    <button type="submit" class="btn btn-primary mt-2">Xác thực</button>
-
-    <!-- Nút Gửi lại OTP -->
-    <button type="submit"
-            asp-page-handler="Resend"
-            class="btn btn-link mt-2">Gửi lại OTP</button>
-</form>
-
-@section Scripts{
-    <partial name="_ValidationScriptsPartial" />
-    <script>
-        // Tự động chuyển focus khi nhập 6 ký tự (đơn giản)
-        const otpInput = document.querySelector('.otp-input');
-        otpInput.addEventListener('input', e => {
-            if (e.target.value.length >= 6) {
-                // Không làm gì, người dùng sẽ submit
-            }
-        });
-    </script>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <p role="status">@Model.StatusMessage</p>
 }
+
+@if (Model.EmailConfirmed)
+{
+    <p>Email <strong>@Model.Email</strong> đã được xác thực.</p>
+}
+else if (string.IsNullOrWhiteSpace(Model.Email))
+{
+    <p>Tài khoản chưa có địa chỉ email. Vui lòng liên hệ quản trị viên.</p>
+}
+else
+{
+    <p>Yêu cầu mã OTP gửi đến <strong>@Model.Email</strong>, rồi nhập mã 6 chữ số.</p>
+    <form method="post">
+        <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+        <div class="mb-3">
+            <label asp-for="Otp" class="form-label">Mã OTP</label>
+            <input asp-for="Otp" class="form-control" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
+            <span asp-validation-for="Otp" class="text-danger"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Xác thực</button>
+        <button type="submit" asp-page-handler="Resend" formnovalidate class="btn btn-link">Gửi mã OTP</button>
+    </form>
+}
+
+<a asp-page="./Index" class="btn btn-link">Quay lại hồ sơ</a>

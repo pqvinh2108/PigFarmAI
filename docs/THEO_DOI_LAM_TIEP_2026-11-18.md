@@ -12,7 +12,7 @@ Bàn giao hiện tại: xem `docs/BAN_GIAO_LAM_TIEP.md`. Những ghi chú "chưa
 | 2 | Tiêm phòng/điều trị và chứng từ có phân quyền | Chưa triển khai trong đợt này |
 | 3 | OpenAI thật và lịch sử chat theo tài khoản/phạm vi | Chưa gọi API thật |
 | 4 | Excel vào kỳ khóa, dữ liệu lỗi/trùng/đồng thời | Chưa thêm kiểm thử HTTP Excel trong đợt này |
-| 5 | Độ bền và đồng thời dữ liệu kế hoạch cám JSON | Chưa thay đổi |
+| 5 | Độ bền và đồng thời dữ liệu kế hoạch cám JSON | Đã chuyển sang bảng SQL KeHoachCams (Migration 8), có RowVersion chống ghi đè đồng thời, kiểm tra kỳ khóa tại PeriodWriteGuard, tự động migrate dữ liệu JSON cũ và bổ sung kiểm thử SQL concurrency |
 | 6 | Hiệu năng, truy vấn N+1, benchmark/index | Chưa đo dữ liệu lớn |
 | 7 | Nhập muộn, chốt ngày, màn hình phụ và tài liệu | SQL regression đã chạy lại; chưa coi là bao phủ toàn bộ chính sách |
 
@@ -118,3 +118,23 @@ dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --browser
 ```
 
 Cần Microsoft Edge trên Windows. Bộ kiểm tra dùng Playwright `Channel=msedge`, không cần tải thêm Chromium riêng. Tham khảo [Playwright .NET library](https://playwright.dev/dotnet/docs/library).
+
+## Đợt 3 — Làm bền kế hoạch cám (Chuyển sang SQL Server, chống ghi đè và khóa kỳ)
+
+### Đã triển khai
+
+- **Thực thể `KeHoachCam`**:
+  - Lưu trữ kế hoạch cám theo từng lô và tháng (`LoId`, `Thang` dạng `date`, `QuotaKg`, thông tin người cấp/phân chia và 4 tuần `Week1Kg`..`Week4Kg`).
+  - Thêm cột `RowVersion` (`[Timestamp]`) làm concurrency token để chống hai người cùng cập nhật đồng thời gây mất dữ liệu.
+  - Check constraint: `DAY([Thang]) = 1`, `[QuotaKg] >= 0`, Unique Index trên `(LoId, Thang)`.
+- **Migration 8**: `20261118093920_AddMonthlyFeedQuotaTable` tạo bảng `KeHoachCams` với foreign key liên kết `LoNuois`.
+- **Tích hợp Khóa kỳ (`PeriodWriteGuard`)**:
+  - Đưa `KeHoachCam` vào `PeriodWriteGuard.CollectAsync`: Khi tháng đã bị Chủ trại khóa kỳ (`KyKhoas`), mọi thao tác thêm/sửa/xóa hạn mức hoặc phân bổ tuần đều bị chặn và ném `PeriodLockedException`.
+- **Nâng cấp `FeedQuotaService`**:
+  - Chuyển từ đọc/ghi JSON sang truy vấn SQL qua `ApplicationDbContext` (đăng ký Scoped).
+  - Giữ nguyên giao diện DTO `MonthlyFeedQuotaEntry` và logic chia ngày 3 tầng (`ComputeDailyCommand`), không gây ảnh hưởng đến các màn hình Controller/View/AI hiện hành.
+  - Tự động di chuyển dữ liệu cũ từ `App_Data/feed_quotas.json` sang SQL nếu file tồn tại khi khởi động service, sau đó đổi tên file thành `.migrated`.
+  - Bắt lỗi `DbUpdateConcurrencyException` và trả về thông báo lỗi thân thiện khi xảy ra xung đột đồng thời.
+- **Kiểm thử**:
+  - Bổ sung ca kiểm thử trong `PrioritySqlChecks`: lưu SQL, validate tuần vượt quỹ tháng, chặn ghi vào tháng đã khóa, và kiểm tra phát hiện xung đột `RowVersion` khi hai tiến trình cùng sửa dữ liệu.
+

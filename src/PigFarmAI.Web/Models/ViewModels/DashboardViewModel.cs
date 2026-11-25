@@ -21,7 +21,6 @@ public class DashboardViewModel
     public int SoLoHoanThanhChecklistHomNay { get; set; }
     public int TongLoChecklistHomNay { get; set; }
     public int SoLoCanhBaoChetCao { get; set; }
-    public int SoLoDenLichCanMau { get; set; }
     public int SoLoSapXuatBan { get; set; }
 
     // Phân quyền Dashboard
@@ -81,7 +80,6 @@ public class ActiveBatchItemViewModel
     public decimal? TrongLuongBinhQuanKg { get; set; }
     public DateTime? DuKienXuatBan { get; set; }
     public int? SoNgayConLaiDenHanXuat => DuKienXuatBan.HasValue ? (int)(DuKienXuatBan.Value.Date - DateTime.Today).TotalDays : null;
-    public bool CoLichCanMauSapToi { get; set; }
 
     // Lệnh cám hôm nay (chia từ Quỹ Tuần & số heo chốt hôm qua)
     public decimal LenhCamHomNayKg { get; set; }

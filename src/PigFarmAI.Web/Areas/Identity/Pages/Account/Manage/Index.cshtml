@@ -39,11 +39,44 @@
                 <div class="card-body-modern small text-muted">
                     <p class="mb-2">Vai trò và phạm vi truy cập chuồng/lô được quản lý bởi Quản trị viên và Chủ trang trại.</p>
                     <p class="mb-0">Nếu bạn cần đổi email đăng nhập hoặc cấp lại quyền, vui lòng liên hệ Quản trị viên hệ thống.</p>
+                    <a asp-page="./VerifyOtp" class="btn btn-link px-0">Xác thực email</a>
                 </div>
             </div>
         </div>
 
         <div class="col-lg-8">
+            <section class="card-modern profile-avatar-card mb-4" aria-labelledby="profile-avatar-heading">
+                <div class="card-header-modern">
+                    <h2 class="card-title-modern" id="profile-avatar-heading">Ảnh đại diện</h2>
+                </div>
+                <div class="card-body-modern">
+                    @if (!string.IsNullOrWhiteSpace(Model.AvatarError))
+                    {
+                        <p class="alert alert-danger py-2 small" role="alert">@Model.AvatarError</p>
+                    }
+                    <div class="profile-avatar-row">
+                        <partial name="_AccountAvatar" model='((string?)Model.AccountId, Model.AccountName, "profile-avatar-preview")' />
+                        <div class="profile-avatar-controls">
+                            <form asp-page-handler="UploadAvatar" method="post" enctype="multipart/form-data">
+                                <label for="avatarFile" class="form-label fw-semibold">Chọn ảnh từ thiết bị</label>
+                                <input id="avatarFile" name="avatarFile" type="file" accept="image/jpeg,image/png"
+                                       class="form-control" aria-describedby="avatar-help" required />
+                                <div id="avatar-help" class="form-text">Ảnh JPG hoặc PNG, tối đa 2 MB.</div>
+                                <button type="submit" class="btn btn-farm-primary btn-sm mt-3">
+                                    <i class="bi bi-upload me-1" aria-hidden="true"></i>Lưu ảnh đại diện
+                                </button>
+                            </form>
+                            @if (Model.HasAvatar)
+                            {
+                                <form asp-page-handler="RemoveAvatar" method="post" class="mt-2">
+                                    <button type="submit" class="btn btn-link text-danger px-0 btn-sm">Gỡ ảnh</button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <div class="card-modern">
                 <div class="card-header-modern">
                     <h5 class="card-title-modern">

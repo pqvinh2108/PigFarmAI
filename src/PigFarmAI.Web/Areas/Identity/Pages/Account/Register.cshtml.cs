@@ -17,14 +17,12 @@ public class RegisterModel(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
     IMemoryCache cache,
-    IWebHostEnvironment env,
     ILogger<RegisterModel> logger,
     IAppEmailSender emailSender) : PageModel
 {
     private readonly UserManager<ApplicationUser> _userManager = userManager;
     private readonly SignInManager<ApplicationUser> _signInManager = signInManager;
     private readonly IMemoryCache _cache = cache;
-    private readonly IWebHostEnvironment _env = env;
     private readonly ILogger<RegisterModel> _logger = logger;
     private readonly IAppEmailSender _emailSender = emailSender;
 
@@ -83,36 +81,11 @@ public class RegisterModel(
         ReturnUrl = returnUrl;
     }
 
-    // Fallback khi trình duyệt không dùng JS: vẫn giữ luồng đăng ký chuẩn
-    public async Task<IActionResult> OnPostAsync(string? returnUrl = null)
+    public IActionResult OnPost(string? returnUrl = null)
     {
-        returnUrl ??= Url.Content("~/");
         ReturnUrl = returnUrl;
-
-        if (!ModelState.IsValid) return Page();
-
-        var email = Input.Email.Trim();
-        var user = new ApplicationUser
-        {
-            UserName = email,
-            Email = email,
-            HoTen = Input.HoTen.Trim(),
-            EmailConfirmed = true,
-            DangHoatDong = true
-        };
-
-        var result = await _userManager.CreateAsync(user, Input.Password);
-        if (result.Succeeded)
-        {
-            _logger.LogInformation("Người dùng {Email} đã đăng ký tài khoản mới.", email);
-            await _signInManager.SignInAsync(user, isPersistent: false);
-            return Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl) : RedirectToAction("Index", "Home");
-        }
-
-        foreach (var error in result.Errors)
-        {
-            ModelState.AddModelError(string.Empty, TranslateError(error));
-        }
+        ModelState.AddModelError(string.Empty,
+            "Để đăng ký, hãy bật JavaScript và hoàn tất xác thực bằng mã OTP gửi đến email.");
         return Page();
     }
 

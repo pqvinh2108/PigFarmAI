@@ -17,7 +17,7 @@ static class PrioritySqlChecks
         var ledger = sp.GetRequiredService<ISoPhatSinhService>();
         var periods = new PeriodLockService(db, auth, ledger);
         var month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-1);
-        var lo = new LoNuoi { MaLo = "PERIOD-CHECK", Chuong = new() { MaChuong = "PERIOD-BARN", TenChuong = "Period test", SucChua = 200 } };
+        var lo = new LoNuoi { MaLo = "PERIOD-CHECK", Chuongs = [new() { MaChuong = "PERIOD-BARN", TenChuong = "Period test", SucChua = 200 }] };
         db.LoNuois.Add(lo);
         await db.SaveChangesAsync();
         PhieuNghiepVu Ticket(string code, string kind, string state, params ChiTietGhiNhan[] rows) => new()
@@ -112,6 +112,7 @@ static class PrioritySqlChecks
             await RejectAsync(async () => { await mutate(child); await child.SaveChangesAsync(); }, message);
         }
         await Blocked(child => { child.PhieuNghiepVus.Add(Ticket("PERIOD-LOCKED-CAM", "CHAM_SOC", "CHINH_THUC", new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CAM", SoKg = 1, PhatSinhLuc = month.AddDays(5) })); return Task.CompletedTask; }, "locked month blocks feed-only ticket");
+        await Blocked(child => { child.KeHoachCams.Add(new KeHoachCam { LoId = lo.LoId, Thang = month, QuotaKg = 5000, NguoiCapNhatTen = "owner" }); return Task.CompletedTask; }, "locked month blocks feed quota entry");
         await Blocked(async child => { var p = await child.PhieuNghiepVus.FindAsync(opening.PhieuId); p!.GhiChu = "Edit"; }, "locked month blocks header edit");
         await Blocked(async child => { var d = await child.ChiTietGhiNhans.SingleAsync(d => d.PhieuId == opening.PhieuId); d.PhatSinhLuc = DateTime.Now; }, "moving a row out of locked month is blocked");
         await Blocked(async child => { var d = await child.ChiTietGhiNhans.SingleAsync(d => d.PhieuId == opening.PhieuId); child.Remove(d); }, "locked month blocks detail deletion");
@@ -124,6 +125,61 @@ static class PrioritySqlChecks
             await child.SaveChangesAsync();
         }
         Check(await db.LichSuXuLys.CountAsync(a => a.HanhDong == "KHOA_KY" || a.HanhDong == "MO_KY") == 2, "lock and unlock both audited");
+
+        // FeedQuotaService in SQL: Persistence, validation, and optimistic concurrency
+        await using (var feedScope = provider.CreateAsyncScope())
+        {
+            var fDb = feedScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var quotaSvc = new FeedQuotaService(fDb);
+            var targetYear = month.Year;
+            var targetMonthNum = month.Month;
+            await quotaSvc.SetMonthlyQuotaAsync(lo.LoId, targetYear, targetMonthNum, 5000m, "owner");
+            var savedQuota = await quotaSvc.GetMonthlyQuotaAsync(lo.LoId, targetYear, targetMonthNum);
+            Check(savedQuota != null && savedQuota.QuotaKg == 5000m, "Feed quota persisted in SQL");
+
+            var exceedResult = await quotaSvc.SetWeeklyAllocationsAsync(lo.LoId, targetYear, targetMonthNum,
+                1500m, 1500m, 1500m, 1500m, 100, "manager");
+            Check(!exceedResult.Success && exceedResult.ErrorMessage!.Contains("vượt quá Quỹ tháng"), "Exceeding monthly quota rejected");
+
+            var validResult = await quotaSvc.SetWeeklyAllocationsAsync(lo.LoId, targetYear, targetMonthNum,
+                1200m, 1200m, 1200m, 1400m, 100, "manager");
+            Check(validResult.Success, "Valid weekly allocation accepted");
+            var allocatedQuota = await quotaSvc.GetMonthlyQuotaAsync(lo.LoId, targetYear, targetMonthNum);
+            Check(allocatedQuota!.TotalWeeklyAllocated == 5000m, "Total weekly allocated matches 5000m");
+            bool reductionBlocked = false;
+            try
+            {
+                await quotaSvc.SetMonthlyQuotaAsync(lo.LoId, targetYear, targetMonthNum, 4999m, "owner");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("Đã phân bổ"))
+            {
+                reductionBlocked = true;
+            }
+            Check(reductionBlocked, "Monthly quota cannot be reduced below weekly allocations");
+
+            await using (var concurrentScope = provider.CreateAsyncScope())
+            {
+                var cDb = concurrentScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var cSvc = new FeedQuotaService(cDb);
+                var userAEntity = await fDb.KeHoachCams.SingleAsync(k => k.LoId == lo.LoId && k.Thang == month);
+                var userBResult = await cSvc.SetWeeklyAllocationsAsync(lo.LoId, targetYear, targetMonthNum,
+                    1000m, 1000m, 1000m, 2000m, 100, "manager2");
+                Check(userBResult.Success, "User B update succeeds");
+
+                userAEntity.Week1Kg = 800m;
+                bool concurrencyBlocked = false;
+                try
+                {
+                    await fDb.SaveChangesAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    concurrencyBlocked = true;
+                }
+                Check(concurrencyBlocked, "Optimistic concurrency blocks stale overwrite via RowVersion");
+            }
+        }
+
         await CountAndMetricSqlChecks.RunAsync(provider, owner, manager, staff, lo.LoId, month.AddDays(4), metricLoId);
         Console.WriteLine("PASS: SQL correction rollback/chaining/closed day/effective time and monthly locks across headers, rows, feed and journals");
     }

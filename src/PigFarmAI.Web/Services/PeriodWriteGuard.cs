@@ -19,6 +19,11 @@ public static class PeriodWriteGuard
             Add(e.Entity.LoId, e.Entity.Ngay);
             if (e.State != EntityState.Added) Add(e.OriginalValues.GetValue<long>(nameof(NhatKyNgay.LoId)), e.OriginalValues.GetValue<DateTime>(nameof(NhatKyNgay.Ngay)));
         }
+        foreach (var e in db.ChangeTracker.Entries<KeHoachCam>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            Add(e.Entity.LoId, e.Entity.Thang);
+            if (e.State != EntityState.Added) Add(e.OriginalValues.GetValue<long>(nameof(KeHoachCam.LoId)), e.OriginalValues.GetValue<DateTime>(nameof(KeHoachCam.Thang)));
+        }
         foreach (var e in db.ChangeTracker.Entries<PhieuNghiepVu>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
             var p = e.Entity;

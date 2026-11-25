@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using PigFarmAI.Web.Controllers;
 using PigFarmAI.Web.Data;
@@ -20,7 +22,7 @@ static class SqlRegressionChecks
         var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
         {
             DataSource = @".\SQLEXPRESS", InitialCatalog = dbName, IntegratedSecurity = true,
-            TrustServerCertificate = true, ConnectTimeout = 10, Pooling = false
+            TrustServerCertificate = true, ConnectTimeout = 10, Pooling = true
         }.ConnectionString;
         var services = new ServiceCollection().AddLogging();
         services.AddDbContext<ApplicationDbContext>(o => o.UseSqlServer(connection));
@@ -35,7 +37,16 @@ static class SqlRegressionChecks
             await using var scope = provider.CreateAsyncScope();
             var sp = scope.ServiceProvider;
             var db = sp.GetRequiredService<ApplicationDbContext>();
+            await db.GetService<IMigrator>().MigrateAsync("20261118093920_AddMonthlyFeedQuotaTable");
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO Chuongs (MaChuong, TenChuong, SucChua, DangHoatDong)
+                VALUES ('LEGACY-BARN', 'Legacy barn', 100, 1);
+                INSERT INTO LoNuois (MaLo, ChuongId, NgayTao, DangHoatDong)
+                SELECT 'LEGACY-BATCH', ChuongId, GETDATE(), 0 FROM Chuongs WHERE MaChuong = 'LEGACY-BARN';
+                """);
             await db.Database.MigrateAsync();
+            var migrated = await db.LoNuois.AsNoTracking().Include(l => l.Chuongs).SingleAsync(l => l.MaLo == "LEGACY-BATCH");
+            Require(migrated.Chuongs.Single().MaChuong == "LEGACY-BARN", "migration preserves the existing barn assignment");
             var users = sp.GetRequiredService<UserManager<ApplicationUser>>();
             var roles = sp.GetRequiredService<RoleManager<IdentityRole>>();
             foreach (var role in AppRoles.AllRoles) Require((await roles.CreateAsync(new IdentityRole(role))).Succeeded, "seed role");
@@ -53,11 +64,39 @@ static class SqlRegressionChecks
             var staff = await AddUser("staff", AppRoles.NhanVien);
             var unassigned = await AddUser("unassigned", AppRoles.NhanVien);
             var admin = await AddUser("admin", AppRoles.Admin);
+            var codeTime = new DateTime(2026, 11, 24, 10, 30, 0);
+            var legacyCountCodes = new[]
+            {
+                "KD-17EC327AE9D0408FA1597E7CEA8DB951",
+                "KD-0C195AA4B7CC4320A2AE2DAFEC4CEAEA"
+            };
+            var existingCountCode = "KD-20261124103000";
+            foreach (var code in legacyCountCodes.Append(existingCountCode))
+            {
+                db.PhieuNghiepVus.Add(new PhieuNghiepVu
+                {
+                    LoId = migrated.LoId, NguoiLapId = "owner", MaPhieu = code,
+                    LoaiPhieu = LoaiPhieuConstants.KiemDem, TaoLuc = codeTime
+                });
+            }
+            await db.SaveChangesAsync();
+
+            await db.GetService<IMigrator>().MigrateAsync("20261125054913_AllowMultipleBarnsPerBatch");
+            await db.Database.MigrateAsync();
+            var normalizedCountCodes = await db.PhieuNghiepVus.AsNoTracking()
+                .Where(p => p.LoId == migrated.LoId).OrderBy(p => p.PhieuId)
+                .Select(p => new { p.MaPhieu, p.MaPhieuCu }).ToListAsync();
+            Require(normalizedCountCodes.Select(p => p.MaPhieu).SequenceEqual(
+                ["KD-20261124103001", "KD-20261124103002", existingCountCode]),
+                "legacy stock count codes become short and skip occupied timestamps");
+            Require(normalizedCountCodes.Take(2).Select(p => p.MaPhieuCu).SequenceEqual(legacyCountCodes),
+                "legacy stock count codes are preserved for reference");
+
             var now = DateTime.Now;
             var batches = Enumerable.Range(1, 4).Select(i => new LoNuoi
             {
                 MaLo = "CHECK-" + i, NgayTao = DateTime.Today.AddDays(-40),
-                Chuong = new Chuong { MaChuong = "C-" + i, TenChuong = "Test barn", SucChua = 200 }
+                Chuongs = [new Chuong { MaChuong = "C-" + i, TenChuong = "Test barn", SucChua = 200 }]
             }).ToList();
             db.LoNuois.AddRange(batches);
             await db.SaveChangesAsync();
@@ -118,7 +157,7 @@ static class SqlRegressionChecks
             await Controller(owner).Ask(new() { Message = "Analyze", Scope = "MOT_LO", LoId = loId }, default);
             Require(capture.Context?.Contains("1000 g/ngày") == true, "AI ADG uses 10 measured days, not 40 dossier days or 20 current days");
             Require(capture.Context?.Contains("mở đàn: 20 ngày") == true, "AI age starts at opening");
-            Require(capture.Context?.Contains("FCR ước tính") == true, "AI identifies estimates");
+            Require(capture.Context?.Contains("FCR đến mốc cân") == true && capture.Context.Contains(1.43m.ToString("0.00") + " kg cám/kg tăng trọng"), "AI FCR excludes the later sale and uses stock at the weighing time");
             var correction = Ticket("FIX-CARE", "DIEU_CHINH",
                 new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CHET", SoCon = 2, PhatSinhLuc = openingAt.AddDays(5) },
                 new ChiTietGhiNhan { STT = 2, LoaiGhiNhan = "CAM", SoKg = 100, PhatSinhLuc = openingAt.AddDays(5) });

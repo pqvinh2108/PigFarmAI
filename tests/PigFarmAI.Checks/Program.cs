@@ -94,36 +94,16 @@ static class Phase3Checks
 {
     public static void Run()
     {
-        // 1. Kiểm tra mô hình 4 giai đoạn vòng đời lô heo thịt
-        int soNgayNuoi = 45;
-        var gd2DangDienRa = soNgayNuoi >= 21 && soNgayNuoi <= 60;
-        var gd1DaQua = soNgayNuoi > 20;
-        var gd3SapToi = soNgayNuoi < 61;
-        if (!gd2DangDienRa || !gd1DaQua || !gd3SapToi)
-            throw new Exception("FAIL: Finisher lifecycle stage resolution for Day 45");
-        Console.WriteLine("PASS: Finisher lifecycle 4 stages timeline resolution");
-
         // 2. Kiểm tra tiến độ Checklist hằng ngày (Mục 14)
         var itemChecklist3Viec = new PigFarmAI.Web.Models.ViewModels.CongViecHangNgayItemViewModel
         {
             DaCapCam = true,
             DaKiemTraChet = true,
-            DaQuanSat = true,
-            CoLichCanMauHomNay = false
+            DaQuanSat = true
         };
         if (itemChecklist3Viec.TongSoViec != 3 || itemChecklist3Viec.SoViecHoanThanh != 3 || itemChecklist3Viec.TyLeHoanThanh != 100)
             throw new Exception($"FAIL: 3-tasks checklist expected 100%, got {itemChecklist3Viec.TyLeHoanThanh}%");
 
-        var itemChecklist4Viec = new PigFarmAI.Web.Models.ViewModels.CongViecHangNgayItemViewModel
-        {
-            DaCapCam = true,
-            DaKiemTraChet = true,
-            DaQuanSat = false,
-            CoLichCanMauHomNay = true,
-            DaCanMauHomNay = true
-        };
-        if (itemChecklist4Viec.TongSoViec != 4 || itemChecklist4Viec.SoViecHoanThanh != 3 || itemChecklist4Viec.TyLeHoanThanh != 75)
-            throw new Exception($"FAIL: 4-tasks checklist expected 75%, got {itemChecklist4Viec.TyLeHoanThanh}%");
         Console.WriteLine("PASS: Daily checklist items & completion rate calculation");
 
         // 3. Kiểm tra tính toán tăng trọng & ADG qua các đợt cân mẫu (Mục 3 & Mục 12)
@@ -513,7 +493,8 @@ static class ExcelImportChecks
         {
             ["CH-A1"] = new PigFarmAI.Web.Services.Excel.ChuongLookup(1, "CH-A1", "Chuồng A1", 100, true, null),
             ["CH-B1"] = new PigFarmAI.Web.Services.Excel.ChuongLookup(2, "CH-B1", "Chuồng B1", 120, true, "LO-DANG-NUOI-B1"),
-            ["CH-C1"] = new PigFarmAI.Web.Services.Excel.ChuongLookup(3, "CH-C1", "Chuồng C1", 80, false, null) // Ngưng hoạt động
+            ["CH-C1"] = new PigFarmAI.Web.Services.Excel.ChuongLookup(3, "CH-C1", "Chuồng C1", 80, false, null),
+            ["CH-D1"] = new PigFarmAI.Web.Services.Excel.ChuongLookup(4, "CH-D1", "Chuồng D1", 80, true, null)
         };
 
         var existingMaLo = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "LO-CU-01" };
@@ -525,10 +506,10 @@ static class ExcelImportChecks
         {
             RowNumber = 2,
             MaLo = "LO-MOI-A1",
-            MaChuong = "CH-A1",
+            MaChuong = "CH-A1, CH-D1",
             NgayNhapDan = now.AddDays(-2),
-            SoLuongHeo = 80,
-            TongKgGiong = 1760.0m,
+            SoLuongHeo = 120,
+            TongKgGiong = 2640.0m,
             NguonGiong = "CP Group",
             GhiChu = "Nhập đàn mới an toàn"
         };
@@ -615,7 +596,9 @@ static class ExcelImportChecks
             throw new Exception("FAIL: Expected valid row but got errors: " + string.Join("; ", validRow.Errors));
         if (validRow.TrongLuongBinhQuan != 22.0m)
             throw new Exception($"FAIL: Expected avg 22.0kg, got {validRow.TrongLuongBinhQuan}");
-        Console.WriteLine("PASS: Validator accepts valid row and computes average weight");
+        if (!validRow.ChuongIds.SequenceEqual(new long[] { 1, 4 }) || validRow.SucChua != 180)
+            throw new Exception("FAIL: Excel import must retain both barn IDs and combine their capacities.");
+        Console.WriteLine("PASS: Excel validator combines barn capacity and computes average weight");
 
         if (duplicateDbRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.DaTonTai)
             throw new Exception("FAIL: Duplicate MaLo in DB was not marked as DaTonTai");
@@ -762,9 +745,7 @@ static class ExcelImportChecks
         // Gain = (40*110) + 6600 - (100*20) = 4400 + 6600 - 2000 = 9000kg -> FCR = 18000 / 9000 = 2.00
         if (step1Fcr != 2.00m)
             throw new Exception($"FAIL TC-STEP1-METRIC: Expected FCR 2.00, got {step1Fcr}");
-        if (metricSvc.GetGrowthStage(30) != 1 || metricSvc.GetGrowthStage(31) != 2 || metricSvc.GetGrowthStage(70) != 2 || metricSvc.GetGrowthStage(71) != 3 || metricSvc.GetGrowthStage(110) != 3 || metricSvc.GetGrowthStage(111) != 4)
-            throw new Exception("FAIL TC-STEP1-METRIC: Growth stage boundaries mismatch");
-        Console.WriteLine("PASS: TC-STEP1-METRIC LivestockMetricService survival rate, FCR (+kgXuat), and unified 4-stage boundaries");
+        Console.WriteLine("PASS: TC-STEP1-METRIC LivestockMetricService survival rate and FCR (+kgXuat)");
 
         // TC-STEP2-DIEUCHINH: Kiểm tra bút toán đảo (DaoButToan) & thay thế số liệu trên StockTimeline
         var t0 = new DateTime(2026, 11, 1, 8, 0, 0);
@@ -805,10 +786,12 @@ static class ExcelImportChecks
         Console.WriteLine("PASS: TC-STEP2-SPIKE 24h Spike Mortality threshold & <10% sample size check");
 
         // TC-STEP3-FEED: Định mức cám theo giai đoạn, tự động cắt giảm theo heo chết & Hạn mức tháng
-        if (metricSvc.GetDailyFeedRatePerPigKg(20) != 1.1m ||
-            metricSvc.GetDailyFeedRatePerPigKg(50) != 1.8m ||
-            metricSvc.GetDailyFeedRatePerPigKg(90) != 2.5m ||
-            metricSvc.GetDailyFeedRatePerPigKg(120) != 2.8m)
+        if (metricSvc.GetDailyFeedRatePerPigKg(30) != 1.1m ||
+            metricSvc.GetDailyFeedRatePerPigKg(31) != 1.8m ||
+            metricSvc.GetDailyFeedRatePerPigKg(70) != 1.8m ||
+            metricSvc.GetDailyFeedRatePerPigKg(71) != 2.5m ||
+            metricSvc.GetDailyFeedRatePerPigKg(110) != 2.5m ||
+            metricSvc.GetDailyFeedRatePerPigKg(111) != 2.8m)
             throw new Exception("FAIL TC-STEP3-FEED: Daily feed rate curve mismatch");
 
         decimal dailyBeforeDead = metricSvc.CalculateSuggestedDailyFeedKg(100, 50, 0);

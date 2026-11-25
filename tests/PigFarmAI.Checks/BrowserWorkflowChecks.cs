@@ -189,6 +189,32 @@ static class BrowserWorkflowChecks
                 var overflow = await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > window.innerWidth + 1");
                 if (overflow) throw new Exception(role + " page overflows mobile viewport; see screenshots.");
                 Pass(role + " desktop/mobile page fits viewport");
+                if (role == "owner" && layoutOnly)
+                {
+                    await page.GotoAsync("/");
+                    await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Tổng quan toàn trại" })).ToBeVisibleAsync();
+                    await Expect(page.Locator(".owner-metrics .owner-metric")).ToHaveCountAsync(4);
+                    await Expect(page.Locator("#dashboardCapacityFallback")).ToBeVisibleAsync();
+                    var dashboardOverflow = await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > window.innerWidth + 1");
+                    if (dashboardOverflow) throw new Exception("Owner dashboard overflows mobile viewport.");
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-dashboard-mobile.png"), Animations = ScreenshotAnimations.Disabled });
+                    await page.SetViewportSizeAsync(1440, 960);
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-dashboard-desktop.png"), Animations = ScreenshotAnimations.Disabled });
+                    Pass("owner dashboard renders metrics and chart fallback on desktop and mobile");
+                }
+                else if (role == "manager" && layoutOnly)
+                {
+                    await page.GotoAsync("/");
+                    await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bàn Làm Việc Quản Lý Vận Hành Ca Trực." })).ToBeVisibleAsync();
+                    await Expect(page.Locator("table a.fw-bold[href^='/LoNuoi/Details/']")).ToHaveTextAsync("HTTP-FLOW");
+                    await Expect(page.Locator(".owner-overview")).ToHaveCountAsync(0);
+                    var dashboardOverflow = await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > window.innerWidth + 1");
+                    if (dashboardOverflow) throw new Exception("Manager dashboard overflows mobile viewport.");
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(output, "manager-dashboard-mobile.png"), Animations = ScreenshotAnimations.Disabled });
+                    await page.SetViewportSizeAsync(1440, 960);
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(output, "manager-dashboard-desktop.png"), Animations = ScreenshotAnimations.Disabled });
+                    Pass("manager dashboard fits desktop and mobile and shows current assignments");
+                }
             }
             if (errors.Count > 0) throw new Exception("Browser JavaScript errors: " + string.Join("; ", errors));
             Pass("browser workflow has no unhandled JavaScript errors");

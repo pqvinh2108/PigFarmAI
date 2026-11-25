@@ -86,7 +86,8 @@ static class CountAndMetricSqlChecks
 
         var report = Attach(new BaoCaoController(db, auth, metrics, quotas, ledger), owner);
         var reportView = (ViewResult)await report.Index("all");
-        var item = ((BaoCaoTongHopViewModel)reportView.Model!).Items.Single(i => i.LoId == metricLoId);
+        var baselineReport = (BaoCaoTongHopViewModel)reportView.Model!;
+        var item = baselineReport.Items.Single(i => i.LoId == metricLoId);
         var details = Attach(new LoNuoiController(db, users, auth, ledger, null!, metrics), owner);
         Check(await details.Details(metricLoId) is ViewResult, "batch detail loads");
         var home = Attach(new HomeController(db, auth, metrics, quotas, users, NullLogger<HomeController>.Instance), owner);
@@ -97,6 +98,38 @@ static class CountAndMetricSqlChecks
         Check(item.SoNgayNuoi == 20 && (int)details.ViewBag.SoNgayNuoi == 20 && homeItem.SoNgayNuoi == 20, "report/detail/dashboard share actual opening date");
         Check(item.AdgGramNgay == 1000 && (decimal?)details.ViewBag.AdgAverage == 1000, "report/detail share full-period measured ADG");
         Check(item.Fcr == (decimal?)details.ViewBag.FcrEstimated, $"report/detail share FCR after corrections (report={item.Fcr}, detail={details.ViewBag.FcrEstimated})");
+        Check(item.Fcr == 0.11m && item.FcrThrough == item.NgayCanMauGanNhat && !item.FcrIsFinal,
+            "report FCR uses corrected stock at the sample and excludes sales made after it");
+        db.PhieuNghiepVus.Add(new PhieuNghiepVu
+        {
+            MaPhieu = "FCR-FEED-AFTER-SAMPLE", LoId = metricLoId, NguoiLapId = "owner",
+            LoaiPhieu = "CHAM_SOC", TrangThai = "CHINH_THUC",
+            ChiTietGhiNhans = [new ChiTietGhiNhan
+            {
+                STT = 1, LoaiGhiNhan = "CAM", SoKg = 45m,
+                PhatSinhLuc = item.FcrThrough!.Value.AddMinutes(30)
+            }]
+        });
+
+        var noOpening = new LoNuoi { MaLo = "LEGACY-FEED-NO-OPENING", DangHoatDong = false };
+        noOpening.Chuongs.Add(await db.Chuongs.FirstAsync());
+        db.LoNuois.Add(noOpening);
+        await db.SaveChangesAsync();
+        db.PhieuNghiepVus.Add(new PhieuNghiepVu
+        {
+            MaPhieu = "FCR-LEGACY-FEED", LoId = noOpening.LoId, NguoiLapId = "owner",
+            LoaiPhieu = "CHAM_SOC", TrangThai = "CHINH_THUC",
+            ChiTietGhiNhans = [new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CAM", SoKg = 123m }]
+        });
+        await db.SaveChangesAsync();
+        var updatedReport = (BaoCaoTongHopViewModel)((ViewResult)await report.Index("all")).Model!;
+        Check(updatedReport.TongCamKg == baselineReport.TongCamKg + 168m, "total feed still includes late feed and lô without gain");
+        Check(baselineReport.FcrBinhQuanToanTrai.HasValue &&
+            updatedReport.FcrBinhQuanToanTrai == baselineReport.FcrBinhQuanToanTrai &&
+            updatedReport.TongCamTinhFcrKg == baselineReport.TongCamTinhFcrKg &&
+            updatedReport.SoLoTinhFcr == baselineReport.SoLoTinhFcr,
+            "farm FCR excludes late feed and feed from lô without a valid FCR");
+
         Console.WriteLine("PASS: SQL count submission/approval/no balance overwrite/reconciliation and dashboard-report-detail metric consistency");
     }
     private static void Check(bool ok, string message) { if (!ok) throw new Exception("FAIL count/metrics SQL: " + message); }

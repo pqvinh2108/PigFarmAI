@@ -1,0 +1,157 @@
+@using PigFarmAI.Web.Models.Constants
+@model PigFarmAI.Web.Models.ViewModels.LichSuPhieuViewModel
+
+@{
+    var ticketTypes = new Dictionary<string, string>
+    {
+        [LoaiPhieuConstants.MoLo] = "Mở đàn",
+        [LoaiPhieuConstants.ChamSoc] = "Chăm sóc",
+        [LoaiPhieuConstants.CanMau] = "Cân mẫu",
+        [LoaiPhieuConstants.KiemDem] = "Kiểm đếm",
+        [LoaiPhieuConstants.XuatBan] = "Xuất bán",
+        [LoaiPhieuConstants.DieuChinh] = "Điều chỉnh"
+    };
+    var statuses = new Dictionary<string, string>
+    {
+        [TrangThaiPhieuConstants.Nhap] = "Nháp",
+        [TrangThaiPhieuConstants.ChoXacNhan] = "Chờ duyệt",
+        [TrangThaiPhieuConstants.ChinhThuc] = "Chính thức",
+        [TrangThaiPhieuConstants.TraLai] = "Trả lại",
+        [TrangThaiPhieuConstants.Huy] = "Đã hủy"
+    };
+    var hasFilters = Model.LoId.HasValue || !string.IsNullOrEmpty(Model.Filter.TicketType)
+        || Model.Filter.FromDate.HasValue || Model.Filter.ToDate.HasValue;
+    var route = new Dictionary<string, string> { ["tab"] = "approvals" };
+    if (Model.LoId is { } loId) route["loId"] = loId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    if (Model.Filter.TicketType is { Length: > 0 } type) route["approval.TicketType"] = type;
+    if (Model.Filter.FromDate is { } from) route["approval.FromDate"] = from.ToString("yyyy-MM-dd");
+    if (Model.Filter.ToDate is { } to) route["approval.ToDate"] = to.ToString("yyyy-MM-dd");
+}
+
+<section class="card-modern approval-history" aria-labelledby="approval-history-heading">
+    <div class="card-header-modern flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-journal-check text-success fs-5" aria-hidden="true"></i>
+            <h5 id="approval-history-heading" class="card-title-modern mb-0">Lịch sử duyệt phiếu</h5>
+        </div>
+        <div class="text-muted small">
+            <strong class="text-dark">@Model.Total.ToString("N0")</strong>
+            @(hasFilters ? "lượt duyệt phù hợp" : "lượt duyệt")
+        </div>
+    </div>
+
+    <div class="card-body-modern">
+        <form asp-action="Index" method="get" class="approval-history-filter mb-3" aria-label="Lọc lịch sử duyệt">
+            <input type="hidden" name="tab" value="approvals" />
+            <div class="approval-history-fields">
+                <div>
+                    <label for="approval-batch" class="form-label small">Lô nuôi</label>
+                    <select id="approval-batch" name="loId" class="form-select form-select-sm">
+                        <option value="">Tất cả lô</option>
+                        @foreach (var batch in Model.Batches)
+                        {
+                            <option value="@batch.LoId" selected="@(batch.LoId == Model.LoId)">@batch.MaLo</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label for="approval-type" class="form-label small">Loại phiếu</label>
+                    <select id="approval-type" name="approval.TicketType" class="form-select form-select-sm">
+                        <option value="">Tất cả loại</option>
+                        @foreach (var typeOption in ticketTypes)
+                        {
+                            <option value="@typeOption.Key" selected="@(typeOption.Key == Model.Filter.TicketType)">@typeOption.Value</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label for="approval-from" class="form-label small">Duyệt từ ngày</label>
+                    <input id="approval-from" type="date" name="approval.FromDate" value="@Model.Filter.FromDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label for="approval-to" class="form-label small">Đến ngày</label>
+                    <input id="approval-to" type="date" name="approval.ToDate" value="@Model.Filter.ToDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+                </div>
+            </div>
+            <div class="approval-history-filter-actions">
+                <div class="d-flex gap-2 ms-md-auto">
+                    @if (hasFilters)
+                    {
+                        <a asp-action="Index" asp-route-tab="approvals" class="btn btn-sm btn-outline-secondary">Xóa bộ lọc</a>
+                    }
+                    <button type="submit" class="btn btn-sm btn-farm-primary">
+                        <i class="bi bi-funnel me-1" aria-hidden="true"></i>Áp dụng
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <div class="border rounded-3">
+            <div class="table-responsive-modern approval-history-scroll" tabindex="0" role="region" aria-label="Bảng lịch sử duyệt phiếu">
+                <table class="table-farm approval-history-table" data-server-pagination>
+                    <caption class="visually-hidden">Các lượt duyệt phiếu, mới nhất trước</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Mã phiếu</th>
+                            <th scope="col">Lô nuôi</th>
+                            <th scope="col">Loại phiếu</th>
+                            <th scope="col">Người duyệt</th>
+                            <th scope="col">Thời điểm duyệt</th>
+                            <th scope="col">Trạng thái hiện tại</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Items.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="6">
+                                    <div class="approval-history-empty">
+                                        <i class="bi bi-inbox" aria-hidden="true"></i>
+                                        <strong>@(hasFilters ? "Không có kết quả phù hợp" : "Chưa có phiếu được duyệt")</strong>
+                                        @if (hasFilters)
+                                        {
+                                            <a asp-action="Index" asp-route-tab="approvals">Xóa bộ lọc để xem tất cả</a>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                        @foreach (var item in Model.Items)
+                        {
+                            var statusClass = item.TrangThai switch
+                            {
+                                TrangThaiPhieuConstants.ChinhThuc => "is-approved",
+                                TrangThaiPhieuConstants.Huy => "is-canceled",
+                                TrangThaiPhieuConstants.ChoXacNhan or TrangThaiPhieuConstants.TraLai => "is-pending",
+                                _ => "is-neutral"
+                            };
+                            <tr>
+                                <td><a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@item.PhieuId" class="approval-history-ticket">@item.MaPhieu</a></td>
+                                <td>@item.MaLo</td>
+                                <td><span class="approval-history-type">@ticketTypes.GetValueOrDefault(item.LoaiPhieu, item.LoaiPhieu)</span></td>
+                                <td>@item.NguoiDuyet</td>
+                                <td class="text-nowrap">@item.DuyetLuc.ToString("dd/MM/yyyy") <span class="approval-history-time">@item.DuyetLuc.ToString("HH:mm")</span></td>
+                                <td><span class="approval-history-status @statusClass">@statuses.GetValueOrDefault(item.TrangThai, item.TrangThai)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @if (Model.PageCount > 1)
+        {
+            <nav class="d-flex flex-wrap justify-content-end align-items-center gap-2 mt-3" aria-label="Phân trang lịch sử duyệt">
+                @if (Model.Page > 1)
+                {
+                    <a asp-action="Index" asp-all-route-data="route" asp-route-approval.PageNumber="@(Model.Page - 1)" class="btn btn-sm btn-outline-secondary">Trang trước</a>
+                }
+                <span class="text-muted small" aria-current="page">Trang @Model.Page / @Model.PageCount</span>
+                @if (Model.Page < Model.PageCount)
+                {
+                    <a asp-action="Index" asp-all-route-data="route" asp-route-approval.PageNumber="@(Model.Page + 1)" class="btn btn-sm btn-outline-secondary">Trang sau</a>
+                }
+            </nav>
+        }
+    </div>
+</section>

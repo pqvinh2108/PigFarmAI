@@ -4,7 +4,7 @@ public class KiemDemCreateViewModel
 {
     public long? PhieuId { get; set; }
     public long LoId { get; set; }
-    [Required, StringLength(50)] public string MaPhieu { get; set; } = "KD-" + Guid.NewGuid().ToString("N");
+    [Required, StringLength(50)] public string MaPhieu { get; set; } = string.Empty;
     public Guid RequestKey { get; set; } = Guid.NewGuid();
     public DateTime PhatSinhLuc { get; set; } = DateTime.Now;
     [Range(0, 100000)] public int SoThucTe { get; set; }

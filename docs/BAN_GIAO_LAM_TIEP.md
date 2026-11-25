@@ -20,7 +20,7 @@ git pull --ff-only origin feature/frontend
 
 ## Trạng thái đã kiểm tra
 
-- Có 7 migrations. Database phát triển trên máy bàn giao đã backup/verify và cập nhật đủ; database trên máy khác cần tự kiểm tra/cập nhật.
+- Có 8 migrations (migration 8 chuyển kế hoạch cám sang SQL có concurrency token RowVersion). Database phát triển trên máy bàn giao đã backup/verify và cập nhật đủ; database trên máy khác cần tự kiểm tra/cập nhật.
 - Sửa đăng nhập email khác username, kiểm tra quyền trên form nhận mã lô, ngày nuôi trong chi tiết phiếu và loại bỏ xác thực cookie/SQL cho asset công khai.
 - HTTP và Edge đã đạt luồng mẫu với 4 vai trò: mở đàn, chăm sóc, trả lại/sửa/gửi duyệt, cân mẫu, điều chỉnh, kiểm đếm, xuất hết đàn và kết thúc lô.
 - Đã kiểm tra dashboard 3 vai trò chăn nuôi, cookie bị thu hồi khi khóa tài khoản, startup từ chối thiếu migrations, và responsive/menu 4 vai trò.
@@ -55,7 +55,7 @@ SQL/HTTP/browser checks tạo và dọn database GUID riêng trên `.\SQLEXPRESS
 
 ## Thứ tự làm tiếp
 
-1. Làm bền kế hoạch cám đang lưu tại `App_Data/feed_quotas.json`: lưu an toàn/đồng thời, kiểm tra tổng tháng → tuần → ngày; cân nhắc chuyển sang SQL với migration và chuyển dữ liệu cũ.
+1. [ĐÃ XONG] Làm bền kế hoạch cám: Đã chuyển sang bảng SQL `KeHoachCams` (Migration 8), có `RowVersion` chống ghi đè đồng thời, kiểm tra kỳ khóa tại `PeriodWriteGuard`, tự động chuyển dữ liệu cũ từ JSON và bổ sung kiểm thử SQL.
 2. Kiểm thử Excel vào kỳ khóa, dữ liệu lỗi/trùng, đồng thời và file lớn.
 3. Tiêm phòng/điều trị và chứng từ có quyền truy cập. Lưu file riêng tư ngoài `wwwroot`, đọc qua controller kiểm tra quyền.
 4. Nghiệp vụ nhập muộn/chốt ngày/mở lại lô và hiệu năng với dữ liệu lớn.

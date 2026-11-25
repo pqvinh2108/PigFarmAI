@@ -39,42 +39,69 @@ public class LoNuoiController : Controller
     }
 
     // GET: LoNuoi
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(string? q = null, string? status = null, int pageNumber = 1)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
         var isChuTrai = await _authService.CanManageBarnsAndBatchesAsync(User);
-        IQueryable<LoNuoi> query = _context.LoNuois
-            .AsNoTracking()
-            .Include(l => l.Chuong)
-            .Include(l => l.PhanCongs);
-
+        var query = _context.LoNuois.AsNoTracking();
         if (!isChuTrai)
         {
-            // Quản lý hoặc Nhân viên: Chỉ xem các lô mình được phân công
             var permittedLoIds = await _authService.GetPermittedLoIdsAsync(User);
             query = query.Where(l => permittedLoIds.Contains(l.LoId));
         }
 
-        var loNuois = await query
+        q = q?.Trim();
+        if (!string.IsNullOrEmpty(q))
+        {
+            const string searchCollation = "Latin1_General_100_CI_AI";
+            var term = q.Replace('đ', 'd').Replace('Đ', 'D');
+            query = query.Where(l =>
+                EF.Functions.Collate(l.MaLo.Replace("đ", "d").Replace("Đ", "D"), searchCollation).Contains(term) ||
+                (l.GhiChu != null && EF.Functions.Collate(l.GhiChu.Replace("đ", "d").Replace("Đ", "D"), searchCollation).Contains(term)) ||
+                l.Chuongs.Any(c =>
+                    EF.Functions.Collate(c.MaChuong.Replace("đ", "d").Replace("Đ", "D"), searchCollation).Contains(term) ||
+                    EF.Functions.Collate(c.TenChuong.Replace("đ", "d").Replace("Đ", "D"), searchCollation).Contains(term)));
+        }
+        if (status == "active") query = query.Where(l => l.DangHoatDong);
+        if (status == "closed") query = query.Where(l => !l.DangHoatDong);
+
+        const int pageSize = 10;
+        var total = await query.CountAsync();
+        var pageCount = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var page = Math.Clamp(pageNumber, 1, pageCount);
+        var now = DateTime.Now;
+        var rows = await query
             .OrderByDescending(l => l.NgayTao)
-            .Select(l => new LoNuoiViewModel
+            .ThenByDescending(l => l.LoId)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(l => new
             {
-                LoId = l.LoId,
-                ChuongId = l.ChuongId,
-                TenChuong = l.Chuong != null ? l.Chuong.TenChuong : "Chưa gắn chuồng",
-                MaChuong = l.Chuong != null ? l.Chuong.MaChuong : "",
-                SucChuaChuong = l.Chuong != null ? l.Chuong.SucChua : 0,
-                MaLo = l.MaLo,
-                GhiChu = l.GhiChu,
-                NgayTao = l.NgayTao,
-                DangHoatDong = l.DangHoatDong,
-                SoNhanSuPhanCong = l.PhanCongs.Count(p => p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now))
+                l.LoId,
+                l.MaLo,
+                l.GhiChu,
+                l.NgayTao,
+                l.DangHoatDong,
+                Barns = l.Chuongs.OrderBy(c => c.MaChuong).Select(c => new { c.MaChuong, c.TenChuong }).ToList(),
+                StaffCount = l.PhanCongs.Count(p => p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
             })
             .ToListAsync();
 
         ViewBag.IsChuTrai = isChuTrai;
-        return View(loNuois);
+        return View(new LoNuoiIndexViewModel(
+            rows.Select(l => new LoNuoiViewModel
+            {
+                LoId = l.LoId,
+                MaLo = l.MaLo,
+                GhiChu = l.GhiChu,
+                NgayTao = l.NgayTao,
+                DangHoatDong = l.DangHoatDong,
+                TenChuong = string.Join(", ", l.Barns.Select(c => c.TenChuong)),
+                MaChuong = string.Join(", ", l.Barns.Select(c => c.MaChuong)),
+                SoNhanSuPhanCong = l.StaffCount
+            }).ToList(),
+            q, status, page, pageCount, total));
     }
 
     // GET: LoNuoi/Details/5 (Kiểm tra truy cập trực tiếp bằng URL)
@@ -91,7 +118,7 @@ public class LoNuoiController : Controller
         }
 
         var loNuoi = await _context.LoNuois
-            .Include(l => l.Chuong)
+            .Include(l => l.Chuongs)
             .Include(l => l.PhanCongs)
                 .ThenInclude(p => p.NguoiDung)
             .FirstOrDefaultAsync(m => m.LoId == id);
@@ -149,7 +176,7 @@ public class LoNuoiController : Controller
         }
         ViewBag.DuKienXuatBan = duKienXuat;
 
-        // Giai đoạn 3: Tính toán chi tiết tiến độ tăng trọng & Lịch chăn nuôi 4 giai đoạn
+        // Lịch sử cân mẫu và chỉ số tăng trọng
         var allCanMauPhieus = await _context.PhieuNghiepVus
             .Include(p => p.ChiTietGhiNhans)
             .Where(p => p.LoId == loNuoi.LoId && (p.LoaiPhieu == LoaiPhieuConstants.CanMau || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau))) && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
@@ -159,7 +186,6 @@ public class LoNuoiController : Controller
         DateTime? startDate = moLoDetail?.PhatSinhLuc;
         int soNgayNuoi = startDate.HasValue ? _metricService.CalculateAgeInDays(startDate.Value, DateTime.Today) : 0;
         ViewBag.SoNgayNuoi = soNgayNuoi;
-        ViewBag.TienDoVongDoiPercent = Math.Clamp((int)Math.Round((double)soNgayNuoi / 125 * 100), 0, 100);
 
         var canMauHistory = new List<DotCanMauHistoryItem>();
         decimal? previousWeight = trongLuongGiongBinhQuan;
@@ -206,7 +232,6 @@ public class LoNuoiController : Controller
 
         int tongMoDan = ViewBag.TongMoDan is int md ? md : 0;
         int tongChet = ViewBag.TongChet is int c ? c : 0;
-        decimal tongKgXuat = chiTiets.Where(ct => ct.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(ct => ct.SoKg ?? 0m);
 
         // Trọng lượng bình quân hiện tại ước tính (thống nhất qua ILivestockMetricService)
         decimal currentAvgWeight = _metricService.EstimateCurrentWeightKg(previousWeight, trongLuongGiongBinhQuan, soNgayNuoi, tongMoDan)
@@ -223,78 +248,16 @@ public class LoNuoiController : Controller
         decimal tyLeHaoHut = (decimal)_metricService.CalculateMortalityRatePercent(tongMoDan, tongChet);
         ViewBag.TyLeHaoHut = tyLeHaoHut;
 
-        // FCR ước tính (thống nhất qua ILivestockMetricService, sử dụng tổng kg xuất thực tế)
-        decimal tongCamKg = ViewBag.TongCamKg is decimal cam ? cam : 0m;
-        int soDanHienTai = ViewBag.SoDanHienTai is int sd ? sd : 0;
-        decimal? fcr = _metricService.CalculateFcr(tongCamKg, soDanHienTai, currentAvgWeight, trongLuongGiongBinhQuan, tongKgXuat, tongMoDan);
-        ViewBag.FcrEstimated = fcr;
-
-        // Lịch chăn nuôi 4 giai đoạn chuẩn hóa toàn hệ thống (1-30, 31-70, 71-110, >110)
-        var giaiDoans = new List<LichChanNuoiGiaiDoanViewModel>
-        {
-            new()
-            {
-                GiaiDoanSo = 1,
-                TenGiaiDoan = "Giai đoạn 1: Úm & Tập Ăn",
-                MoTa = "Heo con mới nhập chuồng, làm quen môi trường, tiêm vaccine bổ sung và tập ăn thức ăn đậm đặc.",
-                KhoangNgay = "Ngày 1 - 30",
-                LoaiThucAn = "Cám tập ăn / Tiền tăng trưởng (Độ đạm cao 19-21%)",
-                MucTieuTrongLuong = "20kg ➔ 40kg",
-                DaQua = soNgayNuoi > 30,
-                DangDienRa = soNgayNuoi >= 1 && soNgayNuoi <= 30,
-                SapToi = soNgayNuoi < 1,
-                NhacNhoHanhDong = (soNgayNuoi >= 27 && soNgayNuoi <= 33) ? "Đến lịch Cân mẫu đợt 1 (Mốc 30 ngày) & Chuẩn bị chuyển cám GĐ2" : null
-            },
-            new()
-            {
-                GiaiDoanSo = 2,
-                TenGiaiDoan = "Giai đoạn 2: Tăng Trưởng (Choai)",
-                MoTa = "Phát triển khung xương và cơ bắp, tốc độ tăng trưởng nhanh nhất trong chu kỳ.",
-                KhoangNgay = "Ngày 31 - 70",
-                LoaiThucAn = "Cám tăng trưởng (Độ đạm 16-18%)",
-                MucTieuTrongLuong = "40kg ➔ 75kg",
-                DaQua = soNgayNuoi > 70,
-                DangDienRa = soNgayNuoi >= 31 && soNgayNuoi <= 70,
-                SapToi = soNgayNuoi < 31,
-                NhacNhoHanhDong = (soNgayNuoi >= 57 && soNgayNuoi <= 63) ? "Đến lịch Cân mẫu đợt 2 (Mốc 60 ngày)" : null
-            },
-            new()
-            {
-                GiaiDoanSo = 3,
-                TenGiaiDoan = "Giai đoạn 3: Vỗ Béo Hoàn Thiện",
-                MoTa = "Tích lũy khối lượng nạc và mỡ thăn, chuẩn bị đạt trọng lượng xuất chuồng tối ưu.",
-                KhoangNgay = "Ngày 71 - 110",
-                LoaiThucAn = "Cám vỗ béo / Xuất chuồng (Độ đạm 14-16%)",
-                MucTieuTrongLuong = "75kg ➔ 105-110kg",
-                DaQua = soNgayNuoi > 110,
-                DangDienRa = soNgayNuoi >= 71 && soNgayNuoi <= 110,
-                SapToi = soNgayNuoi < 71,
-                NhacNhoHanhDong = (soNgayNuoi >= 87 && soNgayNuoi <= 93) ? "Đến lịch Cân mẫu đợt 3 (Mốc 90 ngày)" :
-                                 (soNgayNuoi >= 107 && soNgayNuoi <= 110) ? "Đến lịch Cân mẫu đợt 4 (Mốc 110 ngày - Chốt trọng lượng xuất)" : null
-            },
-            new()
-            {
-                GiaiDoanSo = 4,
-                TenGiaiDoan = "Giai đoạn 4: Sẵn Sàng Xuất Bán",
-                MoTa = "Liên hệ thương lái, chốt giá cân xe, chuẩn bị thủ tục kiểm dịch và xuất bán toàn bộ hoặc theo đợt.",
-                KhoangNgay = "Ngày > 110",
-                LoaiThucAn = "Duy trì khẩu phần ổn định trước khi xuất",
-                MucTieuTrongLuong = "105kg - 115kg+ (Đạt tiêu chuẩn xuất bán)",
-                DaQua = !loNuoi.DangHoatDong,
-                DangDienRa = soNgayNuoi > 110 && loNuoi.DangHoatDong,
-                SapToi = soNgayNuoi <= 110,
-                NhacNhoHanhDong = loNuoi.DangHoatDong && soNgayNuoi > 110 ? "Lô đã đủ điều kiện xuất bán. Hãy lập phiếu Xuất bán!" : null
-            }
-        };
-
-        ViewBag.LichChanNuoiGiaiDoans = giaiDoans;
-        ViewBag.GiaiDoanHienTai = giaiDoans.FirstOrDefault(g => g.DangDienRa)?.TenGiaiDoan ?? (soNgayNuoi > 110 ? "Đến kỳ xuất bán" : "Chưa nhập đàn");
+        var fcr = await LoadFcrAsync(loNuoi, chiTiets);
+        ViewBag.FcrEstimated = fcr?.Value;
+        ViewBag.FcrReading = fcr;
 
         ViewBag.PhieuChuaHoanTatCount = await _context.PhieuNghiepVus.CountAsync(p =>
             p.LoId == loNuoi.LoId &&
             (p.TrangThai == TrangThaiPhieuConstants.Nhap || p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan || p.TrangThai == TrangThaiPhieuConstants.TraLai));
-        ViewBag.HasOtherActiveBatchInBarn = await _context.LoNuois.AnyAsync(l =>
-            l.LoId != loNuoi.LoId && l.ChuongId == loNuoi.ChuongId && l.DangHoatDong);
+        var barnIds = loNuoi.Chuongs.Select(c => c.ChuongId).ToList();
+        ViewBag.HasOtherActiveBatchInBarn = await _context.Chuongs.AnyAsync(c => barnIds.Contains(c.ChuongId) &&
+            c.LoNuois.Any(l => l.LoId != id && l.DangHoatDong));
 
         return View(loNuoi);
     }
@@ -307,7 +270,7 @@ public class LoNuoiController : Controller
         if (!await _authService.CanAccessLoAsync(User, id.Value)) return Forbid();
 
         var loNuoi = await _context.LoNuois
-            .Include(l => l.Chuong)
+            .Include(l => l.Chuongs)
             .FirstOrDefaultAsync(l => l.LoId == id.Value);
         if (loNuoi == null) return NotFound();
 
@@ -336,7 +299,7 @@ public class LoNuoiController : Controller
             ? Math.Round(tongKgXuat / tongXuatBan, 1)
             : _metricService.EstimateCurrentWeightKg(tlCanMau, tlGiongBq, soNgayNuoi, tongMoDan);
 
-        decimal? fcr = _metricService.CalculateFcr(tongCamKg, soDanHienTai, tlHienTai, tlGiongBq, tongKgXuat, tongMoDan);
+        var fcr = await LoadFcrAsync(loNuoi, chiTiets);
         double tyLeSong = _metricService.CalculateSurvivalRatePercent(tongMoDan, tongChet);
         double tyLeChet = _metricService.CalculateMortalityRatePercent(tongMoDan, tongChet);
 
@@ -352,194 +315,159 @@ public class LoNuoiController : Controller
         ViewBag.StartDate = startDate;
         ViewBag.EndDate = endDate;
         ViewBag.TrongLuongBinhQuan = tlHienTai;
-        ViewBag.Fcr = fcr;
+        ViewBag.Fcr = fcr?.Value;
+        ViewBag.FcrReading = fcr;
         ViewBag.TyLeSong = tyLeSong;
         ViewBag.TyLeChet = tyLeChet;
 
         return View(loNuoi);
     }
 
-    // GET: LoNuoi/Create
+    private async Task<FcrReading?> LoadFcrAsync(LoNuoi batch, List<ChiTietGhiNhan> details)
+    {
+        var entries = await FcrPeriod.LoadLedgerAsync(_context, batch.LoId, HttpContext.RequestAborted);
+        var lastSample = details.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau && d.SoCon > 0 && d.SoKg > 0)
+            .OrderByDescending(d => d.PhatSinhLuc).ThenByDescending(d => d.ChiTietId).FirstOrDefault();
+        var feed = details.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Cam)
+            .Select(d => (d.PhatSinhLuc, d.SoKg ?? 0m));
+
+        return FcrPeriod.Calculate(batch.DangHoatDong, entries, feed, lastSample);
+    }
+
     public async Task<IActionResult> Create()
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
 
-        var chuongs = await _context.Chuongs
-            .Where(c => c.DangHoatDong)
-            .Select(c => new
-            {
-                c.ChuongId,
-                TenHienThi = $"{c.MaChuong} - {c.TenChuong} (Sức chứa: {c.SucChua})"
-            })
-            .ToListAsync();
-
-        ViewBag.ChuongList = new SelectList(chuongs, "ChuongId", "TenHienThi");
-        return View(new LoNuoiViewModel { DangHoatDong = true });
+        await LoadBarnOptionsAsync();
+        return View(new LoNuoiViewModel());
     }
 
-    // POST: LoNuoi/Create
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(LoNuoiViewModel model)
-    {
-        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
-        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
+    public Task<IActionResult> Create(LoNuoiViewModel model) => SaveBatchAsync(null, model);
 
-        using var batchTransaction = await _context.Database.BeginTransactionAsync();
-        if (ModelState.IsValid)
-        {
-            await _context.Database.ExecuteSqlRawAsync("SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {0}", model.ChuongId);
-            if (!await _context.Chuongs.AnyAsync(c => c.ChuongId == model.ChuongId && c.DangHoatDong))
-                ModelState.AddModelError("ChuongId", "Vui lòng chọn chuồng đang hoạt động.");
-
-            // Kiểm tra trùng mã lô
-            var exists = await _context.LoNuois.AnyAsync(l => l.MaLo.ToUpper() == model.MaLo.Trim().ToUpper());
-            if (exists)
-            {
-                ModelState.AddModelError("MaLo", $"Mã lô '{model.MaLo}' đã tồn tại trong hệ thống.");
-            }
-
-            // Quy tắc BR-01: Một chuồng tại một thời điểm chỉ có tối đa một lô đang hoạt động
-            var chuongActive = await _context.LoNuois
-                .AnyAsync(l => l.ChuongId == model.ChuongId && l.DangHoatDong);
-            if (chuongActive)
-            {
-                ModelState.AddModelError("ChuongId", "Chuồng này hiện đang có một lô nuôi hoạt động. Mỗi chuồng tại một thời điểm chỉ được có tối đa 1 lô đang hoạt động.");
-            }
-
-            if (ModelState.IsValid)
-            {
-                var loNuoi = new LoNuoi
-                {
-                    ChuongId = model.ChuongId,
-                    MaLo = model.MaLo.Trim().ToUpper(),
-                    GhiChu = model.GhiChu?.Trim(),
-                    NgayTao = DateTime.Now,
-                    DangHoatDong = model.DangHoatDong
-                };
-
-                _context.LoNuois.Add(loNuoi);
-                await _context.SaveChangesAsync();
-                await batchTransaction.CommitAsync();
-                TempData["SuccessMessage"] = $"Đã tạo thành công hồ sơ lô nuôi {loNuoi.MaLo}. (Lưu ý: Chưa tăng số đàn; số đàn chỉ phát sinh khi mở đàn chính thức).";
-                return RedirectToAction(nameof(Index));
-            }
-        }
-
-        var chuongs = await _context.Chuongs
-            .Where(c => c.DangHoatDong)
-            .Select(c => new
-            {
-                c.ChuongId,
-                TenHienThi = $"{c.MaChuong} - {c.TenChuong} (Sức chứa: {c.SucChua})"
-            })
-            .ToListAsync();
-
-        ViewBag.ChuongList = new SelectList(chuongs, "ChuongId", "TenHienThi", model.ChuongId);
-        return View(model);
-    }
-
-    // GET: LoNuoi/Edit/5
     public async Task<IActionResult> Edit(long? id)
     {
         if (id == null) return NotFound();
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
 
-        var loNuoi = await _context.LoNuois.Include(l => l.Chuong).FirstOrDefaultAsync(l => l.LoId == id);
-        if (loNuoi == null) return NotFound();
+        var batch = await _context.LoNuois.Include(l => l.Chuongs).FirstOrDefaultAsync(l => l.LoId == id);
+        if (batch == null) return NotFound();
 
         var model = new LoNuoiViewModel
         {
-            LoId = loNuoi.LoId,
-            ChuongId = loNuoi.ChuongId,
-            TenChuong = loNuoi.Chuong?.TenChuong,
-            MaChuong = loNuoi.Chuong?.MaChuong,
-            MaLo = loNuoi.MaLo,
-            GhiChu = loNuoi.GhiChu,
-            DangHoatDong = loNuoi.DangHoatDong
+            LoId = batch.LoId,
+            ChuongIds = batch.Chuongs.Select(c => c.ChuongId).ToList(),
+            MaLo = batch.MaLo,
+            GhiChu = batch.GhiChu,
+            DangHoatDong = batch.DangHoatDong
         };
-
-        var chuongs = await _context.Chuongs
-            .Where(c => c.DangHoatDong || c.ChuongId == loNuoi.ChuongId)
-            .Select(c => new
-            {
-                c.ChuongId,
-                TenHienThi = $"{c.MaChuong} - {c.TenChuong} (Sức chứa: {c.SucChua})"
-            })
-            .ToListAsync();
-
-        ViewBag.ChuongList = new SelectList(chuongs, "ChuongId", "TenHienThi", model.ChuongId);
+        await LoadBarnOptionsAsync(id, model.ChuongIds);
         return View(model);
     }
 
-    // POST: LoNuoi/Edit/5
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(long id, LoNuoiViewModel model)
+    public Task<IActionResult> Edit(long id, LoNuoiViewModel model)
+        => id != model.LoId ? Task.FromResult<IActionResult>(NotFound()) : SaveBatchAsync(id, model);
+
+    private async Task<IActionResult> SaveBatchAsync(long? id, LoNuoiViewModel model)
     {
-        if (id != model.LoId) return NotFound();
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
 
-        using var batchTransaction = await _context.Database.BeginTransactionAsync();
         if (ModelState.IsValid)
         {
-            await _context.Database.ExecuteSqlRawAsync("SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {0}", model.ChuongId);
-            if (!await _context.Chuongs.AnyAsync(c => c.ChuongId == model.ChuongId && c.DangHoatDong))
-                ModelState.AddModelError("ChuongId", "Vui lòng chọn chuồng đang hoạt động.");
-
-            var exists = await _context.LoNuois.AnyAsync(l => l.LoId != id && l.MaLo.ToUpper() == model.MaLo.Trim().ToUpper());
-            if (exists)
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            var batch = new LoNuoi();
+            if (id.HasValue)
             {
-                ModelState.AddModelError("MaLo", $"Mã lô '{model.MaLo}' đã được sử dụng cho lô khác.");
+                await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id.Value}");
+
+                var existing = await _context.LoNuois.Include(l => l.Chuongs).FirstOrDefaultAsync(l => l.LoId == id.Value);
+                if (existing == null) return NotFound();
+                batch = existing;
             }
 
-            var loNuoi = await _context.LoNuois.FindAsync(id);
-            if (loNuoi == null) return NotFound();
+            var barns = await ValidateBarnsAsync(model.ChuongIds, id, model.DangHoatDong);
+            var code = model.MaLo.Trim().ToUpperInvariant();
+            if (await _context.LoNuois.AnyAsync(l => l.LoId != id && l.MaLo == code))
+                ModelState.AddModelError(nameof(model.MaLo), $"Mã lô '{code}' đã được sử dụng.");
 
-            if (model.DangHoatDong)
+            if (id.HasValue && await _context.PhieuNghiepVus.AnyAsync(p => p.LoId == id.Value && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc))
             {
-                var chuongActive = await _context.LoNuois
-                    .AnyAsync(l => l.LoId != id && l.ChuongId == model.ChuongId && l.DangHoatDong);
-                if (chuongActive)
+                var selected = model.ChuongIds.ToHashSet();
+                if (batch.Chuongs.Any(c => !selected.Contains(c.ChuongId)) ||
+                    batch.DangHoatDong != model.DangHoatDong ||
+                    (!batch.DangHoatDong && selected.Count != batch.Chuongs.Count))
                 {
-                    ModelState.AddModelError("ChuongId", "Chuồng đích hiện đang có một lô khác đang hoạt động.");
+                    ModelState.AddModelError("", "Lô đã có nghiệp vụ chính thức. Chỉ có thể bổ sung chuồng cho lô đang hoạt động. Hãy dùng chức năng kết thúc hoặc mở lại lô để đổi trạng thái.");
                 }
             }
 
             if (ModelState.IsValid)
             {
-                var hasPosted = await _context.PhieuNghiepVus.AnyAsync(p => p.LoId == id && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc);
-                if (hasPosted && (loNuoi.ChuongId != model.ChuongId || loNuoi.DangHoatDong != model.DangHoatDong))
-                {
-                    ModelState.AddModelError("", "Lô đã có nghiệp vụ chính thức. Không được đổi chuồng hoặc trạng thái trực tiếp.");
-                    ViewBag.ChuongList = new SelectList(await _context.Chuongs.ToListAsync(), "ChuongId", "TenChuong", model.ChuongId);
-                    return View(model);
-                }
-                loNuoi.ChuongId = model.ChuongId;
-                loNuoi.MaLo = model.MaLo.Trim().ToUpper();
-                loNuoi.GhiChu = model.GhiChu?.Trim();
-                loNuoi.DangHoatDong = model.DangHoatDong;
+                batch.Chuongs = barns;
+                batch.MaLo = code;
+                batch.GhiChu = model.GhiChu?.Trim();
+                batch.DangHoatDong = model.DangHoatDong;
+                if (!id.HasValue) _context.LoNuois.Add(batch);
 
                 await _context.SaveChangesAsync();
-                await batchTransaction.CommitAsync();
-                TempData["SuccessMessage"] = $"Đã cập nhật thông tin hồ sơ lô nuôi {loNuoi.MaLo}.";
+                await transaction.CommitAsync();
+                TempData["SuccessMessage"] = $"Đã lưu hồ sơ lô nuôi {batch.MaLo}.";
                 return RedirectToAction(nameof(Index));
             }
         }
 
-        var chuongs = await _context.Chuongs
+        await LoadBarnOptionsAsync(id, model.ChuongIds);
+        return View(id.HasValue ? nameof(Edit) : nameof(Create), model);
+    }
+
+    private async Task LoadBarnOptionsAsync(long? batchId = null, List<long>? selectedIds = null)
+    {
+        selectedIds ??= [];
+        var barns = await _context.Chuongs.AsNoTracking()
+            .Where(c => (c.DangHoatDong && !c.LoNuois.Any(l => l.LoId != batchId && l.DangHoatDong)) ||
+                c.LoNuois.Any(l => l.LoId == batchId) || selectedIds.Contains(c.ChuongId))
+            .OrderBy(c => c.MaChuong)
             .Select(c => new
             {
                 c.ChuongId,
                 TenHienThi = $"{c.MaChuong} - {c.TenChuong} (Sức chứa: {c.SucChua})"
             })
             .ToListAsync();
+        ViewBag.ChuongList = new MultiSelectList(barns, "ChuongId", "TenHienThi", selectedIds);
+    }
 
-        ViewBag.ChuongList = new SelectList(chuongs, "ChuongId", "TenHienThi", model.ChuongId);
-        return View(model);
+    // Call inside the transaction so concurrent assignments and barn status changes use the same locks.
+    private async Task<List<Chuong>> ValidateBarnsAsync(IEnumerable<long> selectedIds, long? batchId, bool active)
+    {
+        var ids = selectedIds.Distinct().Order().ToList();
+        foreach (var barnId in ids)
+        {
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {barnId}");
+        }
+
+        var barns = await _context.Chuongs.Where(c => ids.Contains(c.ChuongId)).ToListAsync();
+        if (ids.Count == 0 || barns.Count != ids.Count ||
+            await _context.Chuongs.AnyAsync(c => ids.Contains(c.ChuongId) && !c.DangHoatDong &&
+                (active || !c.LoNuois.Any(l => l.LoId == batchId))))
+        {
+            ModelState.AddModelError(nameof(LoNuoiViewModel.ChuongIds), "Vui lòng chọn ít nhất một chuồng hợp lệ.");
+        }
+
+        if (active && await _context.Chuongs.AnyAsync(c => ids.Contains(c.ChuongId) &&
+            c.LoNuois.Any(l => l.LoId != batchId && l.DangHoatDong)))
+        {
+            ModelState.AddModelError(nameof(LoNuoiViewModel.ChuongIds), "Có chuồng đã được gán cho lô khác đang hoạt động.");
+        }
+
+        return barns;
     }
 
     // POST: LoNuoi/CloseBatch/5 (Kết thúc lô nuôi có kiểm soát)
@@ -595,13 +523,14 @@ public class LoNuoiController : Controller
                     : $"{loNuoi.GhiChu} | [Kết thúc {now:dd/MM/yyyy}: {lyDo.Trim()}]";
             }
 
-            foreach (var pc in loNuoi.PhanCongs.Where(p => p.DenLuc == null || p.DenLuc > now))
-            {
-                pc.DenLuc = now;
-            }
+            var assignments = loNuoi.PhanCongs.Where(p => p.DenLuc == null || p.DenLuc > now).ToList();
+            var scheduled = assignments.Where(p => p.TuLuc >= now).ToList();
+            _context.PhanCongs.RemoveRange(scheduled);
+            foreach (var assignment in assignments.Where(p => p.TuLuc < now))
+                assignment.DenLuc = now;
 
             await _soPhatSinhService.AddAuditLogAsync(user.Id, null, LichSuHanhDongConstants.CapNhat,
-                $"Kết thúc lô nuôi {loNuoi.MaLo} và đóng phân công đang hiệu lực. Lý do: {(string.IsNullOrWhiteSpace(lyDo) ? "Hoàn tất lứa nuôi" : lyDo.Trim())}");
+                $"Kết thúc lô nuôi {loNuoi.MaLo} và đóng phân công đang hiệu lực, hủy {scheduled.Count} lịch chưa bắt đầu. Lý do: {(string.IsNullOrWhiteSpace(lyDo) ? "Hoàn tất lứa nuôi" : lyDo.Trim())}");
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -628,16 +557,14 @@ public class LoNuoiController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return Challenge();
 
-        var loCheck = await _context.LoNuois.AsNoTracking().FirstOrDefaultAsync(l => l.LoId == id);
-        if (loCheck == null) return NotFound();
 
         using var transaction = await _context.Database.BeginTransactionAsync();
         try
         {
             await _context.Database.ExecuteSqlRawAsync(
-                "SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {0}", loCheck.ChuongId);
+                "SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {0}", id);
 
-            var loNuoi = await _context.LoNuois.Include(l => l.Chuong).FirstOrDefaultAsync(l => l.LoId == id);
+            var loNuoi = await _context.LoNuois.Include(l => l.Chuongs).FirstOrDefaultAsync(l => l.LoId == id);
             if (loNuoi == null) return NotFound();
 
             if (loNuoi.DangHoatDong)
@@ -646,15 +573,10 @@ public class LoNuoiController : Controller
                 return RedirectToAction(nameof(Details), new { id });
             }
 
-            if (loNuoi.Chuong == null || !loNuoi.Chuong.DangHoatDong)
+            await ValidateBarnsAsync(loNuoi.Chuongs.Select(c => c.ChuongId), id, active: true);
+            if (!ModelState.IsValid)
             {
-                TempData["ErrorMessage"] = "Không thể mở lại lô vì chuồng đang ngưng hoạt động.";
-                return RedirectToAction(nameof(Details), new { id });
-            }
-
-            if (await _context.LoNuois.AnyAsync(l => l.LoId != id && l.ChuongId == loNuoi.ChuongId && l.DangHoatDong))
-            {
-                TempData["ErrorMessage"] = "Không thể mở lại lô vì chuồng này đang có một lô khác hoạt động.";
+                TempData["ErrorMessage"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
                 return RedirectToAction(nameof(Details), new { id });
             }
 
@@ -748,7 +670,7 @@ public class LoNuoiController : Controller
     // POST: LoNuoi/ConfirmImportExcel
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ConfirmImportExcel(Guid token, bool xacNhanNgay = true)
+    public async Task<IActionResult> ConfirmImportExcel(Guid token, bool xacNhanNgay = false)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();

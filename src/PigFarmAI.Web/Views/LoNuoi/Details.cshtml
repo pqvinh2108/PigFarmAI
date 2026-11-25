@@ -14,18 +14,16 @@
     int phieuChuaHoanTat = ViewBag.PhieuChuaHoanTatCount is int p ? p : 0;
     bool hasOtherActiveBatchInBarn = ViewBag.HasOtherActiveBatchInBarn == true;
     bool canClose = isChuTrai && Model.DangHoatDong && soDanHienTai == 0 && phieuChuaHoanTat == 0;
-    bool canReopen = isChuTrai && !Model.DangHoatDong && !hasOtherActiveBatchInBarn && (Model.Chuong?.DangHoatDong == true);
+    bool canReopen = isChuTrai && !Model.DangHoatDong && !hasOtherActiveBatchInBarn && Model.Chuongs.Count > 0 && Model.Chuongs.All(c => c.DangHoatDong);
 
     int soNgayNuoi = ViewBag.SoNgayNuoi is int snn ? snn : 0;
-    int tienDoVongDoiPercent = ViewBag.TienDoVongDoiPercent is int td ? td : 0;
     decimal? trongLuongHienTai = ViewBag.TrongLuongHienTaiUocTinh as decimal?;
     decimal? adgAverage = ViewBag.AdgAverage as decimal?;
     decimal? tyLeHaoHut = ViewBag.TyLeHaoHut is decimal tlh
         ? tlh
         : (ViewBag.TyLeHaoHut is double tlhd ? Convert.ToDecimal(tlhd) : null);
-    decimal? fcrEstimated = ViewBag.FcrEstimated as decimal?;
+    var fcrReading = ViewBag.FcrReading as PigFarmAI.Web.Services.FcrReading;
     var canMauHistory = ViewBag.CanMauHistory as List<DotCanMauHistoryItem> ?? new List<DotCanMauHistoryItem>();
-    var lichGiaiDoans = ViewBag.LichChanNuoiGiaiDoans as List<LichChanNuoiGiaiDoanViewModel> ?? new List<LichChanNuoiGiaiDoanViewModel>();
 }
 
 <div class="page-container">
@@ -50,7 +48,7 @@
                 }
             </h3>
             <p class="text-muted small mb-0">
-                Chuồng nuôi: <strong>@Model.Chuong?.MaChuong - @Model.Chuong?.TenChuong</strong> | Sức chứa: <strong>@Model.Chuong?.SucChua con</strong>
+                Chuồng nuôi: <strong>@Model.MaCacChuong — @Model.TenCacChuong</strong> | Tổng sức chứa: <strong>@Model.TongSucChua con</strong>
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
@@ -110,7 +108,7 @@
             <div class="metric-label">Tổng cám đã tiêu thụ <i class="bi bi-bag-check"></i></div>
             <div class="metric-value">@tongCamKg.ToString("N1")<span>kg</span></div>
             <div class="metric-caption">
-                @(fcrEstimated.HasValue ? $"FCR ước tính: {fcrEstimated.Value:N2}" : "Theo dõi tăng trọng")
+                @(fcrReading == null ? "FCR: Chưa đủ dữ liệu" : $"FCR {(fcrReading.IsFinal ? "cuối lứa" : "đến mốc cân")}: {fcrReading.Value:N2} ({fcrReading.Through:dd/MM HH:mm})")
             </div>
         </article>
         <article class="metric-card">
@@ -124,101 +122,7 @@
         </article>
     </div>
 
-    <!-- Hàng 2: Tiến Trình Vòng Đời & Lịch Chăn Nuôi 4 Giai Đoạn (Mục 13) -->
-    <div class="card-modern mb-4">
-        <div class="card-header-modern">
-            <div class="d-flex align-items-center justify-content-between w-100 flex-wrap gap-2">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="bi bi-calendar3-range text-success fs-5"></i>
-                    <div>
-                        <h6 class="card-title-modern mb-0">Lịch Chăn Nuôi & Vòng Đời Lô Heo Thịt (Mô hình 120 ngày)</h6>
-                        <small class="text-muted">Lộ trình 4 giai đoạn tiêu chuẩn kèm mốc cân mẫu định kỳ (Ngày 45, 60, 90, 110)</small>
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-3">
-                    <div class="small text-muted">
-                        Tiến độ lứa nuôi: <strong>@tienDoVongDoiPercent%</strong> (Ngày @soNgayNuoi / 120)
-                    </div>
-                    @if (Model.DangHoatDong && soDanHienTai > 0)
-                    {
-                        <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" asp-route-loId="@Model.LoId" class="btn btn-sm btn-farm-primary">
-                            <i class="bi bi-speedometer2"></i> Ghi nhận cân mẫu
-                        </a>
-                    }
-                </div>
-            </div>
-        </div>
-        <div class="card-body-modern">
-            <!-- Progress bar -->
-            <div class="progress mb-4" style="height: 10px; border-radius: 999px; background-color: #e2e8f0;">
-                <div class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" 
-                     style="width: @Math.Min(100, Math.Max(4, tienDoVongDoiPercent))%;" 
-                     aria-valuenow="@tienDoVongDoiPercent" aria-valuemin="0" aria-valuemax="100"></div>
-            </div>
-
-            <!-- 4 Giai đoạn Timeline Cards -->
-            <div class="row g-3">
-                @foreach (var gd in lichGiaiDoans)
-                {
-                    string cardClass = gd.DangDienRa 
-                        ? "border-success bg-success-subtle bg-opacity-25 shadow-sm ring-1" 
-                        : (gd.DaQua ? "border-light-subtle bg-light text-muted opacity-80" : "border-light-subtle bg-white");
-                    
-                    <div class="col-12 col-md-6 col-xl-3">
-                        <div class="card h-100 p-3 @cardClass" style="border-radius: 12px; transition: transform 0.2s;">
-                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                <span class="badge @(gd.DangDienRa ? "bg-success text-white" : (gd.DaQua ? "bg-secondary text-white" : "bg-light text-dark border"))">
-                                    Giai đoạn @gd.GiaiDoanSo
-                                </span>
-                                @if (gd.DangDienRa)
-                                {
-                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle animate-pulse">
-                                        <i class="bi bi-dot"></i> Đang diễn ra
-                                    </span>
-                                }
-                                else if (gd.DaQua)
-                                {
-                                    <span class="badge bg-light text-success border">
-                                        <i class="bi bi-check-lg"></i> Đã hoàn thành
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-light text-muted border">
-                                        Sắp tới
-                                    </span>
-                                }
-                            </div>
-                            <h6 class="fw-bold mb-1 @(gd.DangDienRa ? "text-success" : "text-dark")">@gd.TenGiaiDoan</h6>
-                            <div class="text-secondary small fw-medium mb-2">
-                                <i class="bi bi-clock-history me-1"></i>@gd.KhoangNgay
-                            </div>
-                            <p class="small text-muted mb-2" style="min-height: 38px;">@gd.MoTa</p>
-                            
-                            <div class="mt-auto pt-2 border-top small">
-                                <div class="d-flex justify-content-between text-muted mb-1">
-                                    <span>Khẩu phần:</span>
-                                    <strong class="text-dark">@gd.LoaiThucAn</strong>
-                                </div>
-                                <div class="d-flex justify-content-between text-muted mb-2">
-                                    <span>Mục tiêu TL:</span>
-                                    <strong class="text-success">@gd.MucTieuTrongLuong</strong>
-                                </div>
-                                @if (!string.IsNullOrEmpty(gd.NhacNhoHanhDong))
-                                {
-                                    <div class="p-2 rounded bg-white border border-info-subtle text-info-emphasis small">
-                                        <i class="bi bi-bell me-1"></i>@gd.NhacNhoHanhDong
-                                    </div>
-                                }
-                            </div>
-                        </div>
-                    </div>
-                }
-            </div>
-        </div>
-    </div>
-
-    <!-- Hàng 3: Chi tiết cân mẫu & Thông tin nguồn giống (Mục 12 & Mục 3) -->
+    <!-- Hàng 2: Chi tiết cân mẫu & Thông tin nguồn giống (Mục 12 & Mục 3) -->
     <div class="row g-4 mb-4">
         <!-- Cột trái: Nguồn giống, Xuất bán & Quản lý vòng đời -->
         <div class="col-lg-4">
@@ -319,7 +223,7 @@
                         {
                             if (canReopen)
                             {
-                                <p class="text-muted mb-3">Chuồng hiện đang trống. Có thể mở lại lô nếu cần bổ sung hoặc hiệu chỉnh nghiệp vụ.</p>
+                                <p class="text-muted mb-3">Các chuồng của lô hiện đang trống. Có thể mở lại lô nếu cần bổ sung hoặc hiệu chỉnh nghiệp vụ.</p>
                                 <form asp-action="ReopenBatch" asp-route-id="@Model.LoId" method="post">
                                     @Html.AntiForgeryToken()
                                     <button type="submit" class="btn btn-farm-outline w-100" onclick="return confirm('Xác nhận mở lại trạng thái hoạt động cho lô @Model.MaLo?');">
@@ -519,7 +423,7 @@
                     </div>
                     <div class="modal-body p-4">
                         <div class="alert alert-info small mb-3">
-                            Sau khi kết thúc, tất cả phân công đang mở trên lô này sẽ được đóng lại và chuồng <strong>@Model.Chuong?.MaChuong</strong> sẽ sẵn sàng cho lứa nuôi mới.
+                            Sau khi kết thúc, tất cả phân công đang mở trên lô này sẽ được đóng lại và các chuồng <strong>@Model.MaCacChuong</strong> sẽ sẵn sàng cho lứa nuôi mới.
                         </div>
                         <label class="form-label small fw-semibold">Ghi chú tổng kết lứa nuôi (không bắt buộc):</label>
                         <textarea name="lyDo" rows="2" class="form-control" placeholder="VD: Đã xuất bán hết đàn, vệ sinh khử trùng chuồng..."></textarea>

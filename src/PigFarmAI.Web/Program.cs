@@ -150,7 +150,7 @@ builder.Services.AddSingleton<
     ILivestockMetricService,
     LivestockMetricService>();
 
-builder.Services.AddSingleton<
+builder.Services.AddScoped<
     IFeedQuotaService,
     FeedQuotaService>();
 
@@ -160,6 +160,7 @@ builder.Services.AddSingleton<
 // ==========================================
 
 builder.Services.AddScoped<PeriodLockService>();
+builder.Services.AddSingleton<AccountAvatarStore>();
 
 builder.Services.Configure<OpenAiOptions>(
     builder.Configuration.GetSection("OpenAI"));

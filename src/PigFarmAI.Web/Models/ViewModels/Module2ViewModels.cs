@@ -14,6 +14,8 @@ public class SoPhatSinhHistoryItemViewModel
     public string NoiDung { get; set; } = string.Empty;
 }
 
+public record MoLoBatchOption(long LoId, string MaLo, string TenChuong, int SucChua);
+
 public class MoLoCreateViewModel
 {
     public long? PhieuId { get; set; }
@@ -329,20 +331,6 @@ public class DotCanMauHistoryItem
     public string? GhiChu { get; set; }
 }
 
-public class LichChanNuoiGiaiDoanViewModel
-{
-    public int GiaiDoanSo { get; set; }
-    public string TenGiaiDoan { get; set; } = string.Empty;
-    public string MoTa { get; set; } = string.Empty;
-    public string KhoangNgay { get; set; } = string.Empty;
-    public string LoaiThucAn { get; set; } = string.Empty;
-    public string MucTieuTrongLuong { get; set; } = string.Empty;
-    public bool DaQua { get; set; }
-    public bool DangDienRa { get; set; }
-    public bool SapToi { get; set; }
-    public string? NhacNhoHanhDong { get; set; }
-}
-
 public class CongViecHangNgayItemViewModel
 {
     public long LoId { get; set; }
@@ -374,7 +362,6 @@ public class CongViecHangNgayItemViewModel
     public string TrangThaiQuanSat { get; set; } = string.Empty;
 
     // 4. Cân mẫu định kỳ (nếu trong lịch)
-    public bool CoLichCanMauHomNay { get; set; }
     public bool DaCanMauHomNay { get; set; }
     public decimal? TrongLuongMauHomNay { get; set; }
 
@@ -384,7 +371,7 @@ public class CongViecHangNgayItemViewModel
     public DateTime? ChotLuc { get; set; }
 
     // Đếm số việc
-    public int TongSoViec => CoLichCanMauHomNay ? 4 : 3;
+    public int TongSoViec => 3;
     public int SoViecHoanThanh
     {
         get
@@ -393,7 +380,6 @@ public class CongViecHangNgayItemViewModel
             if (DaCapCam) c++;
             if (DaKiemTraChet) c++;
             if (DaQuanSat) c++;
-            if (CoLichCanMauHomNay && DaCanMauHomNay) c++;
             return c;
         }
     }

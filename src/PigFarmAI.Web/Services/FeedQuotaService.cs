@@ -1,5 +1,8 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models.Entities;
 
 namespace PigFarmAI.Web.Services;
 
@@ -20,6 +23,8 @@ public class MonthlyFeedQuotaEntry
     public string? DividedBy { get; set; }
     public DateTime? DividedAt { get; set; }
 
+    public byte[]? RowVersion { get; set; }
+
     public decimal TotalWeeklyAllocated => (Week1Kg ?? 0m) + (Week2Kg ?? 0m) + (Week3Kg ?? 0m) + (Week4Kg ?? 0m);
 }
 
@@ -34,65 +39,122 @@ public interface IFeedQuotaService
 
 public class FeedQuotaService : IFeedQuotaService
 {
-    private readonly string _filePath;
-    private static readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly ApplicationDbContext _db;
+    private readonly string _legacyJsonPath;
+    private static bool _migratedLegacyJson;
+    private static readonly object _migrationLock = new();
 
-    public FeedQuotaService(IWebHostEnvironment env)
+    public FeedQuotaService(ApplicationDbContext db, IWebHostEnvironment? env = null)
     {
-        var appDataDir = Path.Combine(env.ContentRootPath, "App_Data");
-        Directory.CreateDirectory(appDataDir);
-        _filePath = Path.Combine(appDataDir, "feed_quotas.json");
+        _db = db;
+        _legacyJsonPath = env != null
+            ? Path.Combine(env.ContentRootPath, "App_Data", "feed_quotas.json")
+            : Path.Combine(AppContext.BaseDirectory, "App_Data", "feed_quotas.json");
+        EnsureLegacyJsonMigrated();
+    }
+
+    private void EnsureLegacyJsonMigrated()
+    {
+        if (_migratedLegacyJson || !File.Exists(_legacyJsonPath)) return;
+        lock (_migrationLock)
+        {
+            if (_migratedLegacyJson || !File.Exists(_legacyJsonPath)) return;
+            try
+            {
+                var json = File.ReadAllText(_legacyJsonPath);
+                if (!string.IsNullOrWhiteSpace(json))
+                {
+                    var entries = JsonSerializer.Deserialize<List<MonthlyFeedQuotaEntry>>(json);
+                    if (entries != null && entries.Count > 0)
+                    {
+                        foreach (var item in entries)
+                        {
+                            if (!DateTime.TryParse($"{item.YearMonth}-01", out var monthDate)) continue;
+                            var exists = _db.KeHoachCams.Any(k => k.LoId == item.LoId && k.Thang == monthDate);
+                            if (!exists)
+                            {
+                                _db.KeHoachCams.Add(new KeHoachCam
+                                {
+                                    LoId = item.LoId,
+                                    Thang = monthDate,
+                                    QuotaKg = item.QuotaKg,
+                                    NguoiCapNhatTen = item.UpdatedBy,
+                                    CapNhatLuc = item.UpdatedAt == default ? DateTime.Now : item.UpdatedAt,
+                                    Week1Kg = item.Week1Kg,
+                                    Week2Kg = item.Week2Kg,
+                                    Week3Kg = item.Week3Kg,
+                                    Week4Kg = item.Week4Kg,
+                                    WeekBaselineStock = item.WeekBaselineStock,
+                                    NguoiPhanChiaTen = item.DividedBy,
+                                    PhanChiaLuc = item.DividedAt
+                                });
+                            }
+                        }
+                        _db.SaveChanges();
+                    }
+                }
+                var backupPath = _legacyJsonPath + ".migrated";
+                if (File.Exists(backupPath)) File.Delete(backupPath);
+                File.Move(_legacyJsonPath, backupPath);
+            }
+            catch
+            {
+                // Nếu bảng chưa sẵn sàng hoặc lỗi đọc file thì không chặn khởi tạo service
+            }
+            finally
+            {
+                _migratedLegacyJson = true;
+            }
+        }
     }
 
     public async Task<MonthlyFeedQuotaEntry?> GetMonthlyQuotaAsync(long loId, int year, int month)
     {
-        var all = await LoadAllAsync();
-        string ym = $"{year:D4}-{month:D2}";
-        return all.FirstOrDefault(x => x.LoId == loId && x.YearMonth == ym);
+        var targetMonth = new DateTime(year, month, 1);
+        var entity = await _db.KeHoachCams.AsNoTracking()
+            .FirstOrDefaultAsync(k => k.LoId == loId && k.Thang == targetMonth);
+
+        return entity == null ? null : MapToEntry(entity);
     }
 
     public async Task<Dictionary<long, MonthlyFeedQuotaEntry>> GetAllQuotasForMonthAsync(int year, int month)
     {
-        var all = await LoadAllAsync();
-        string ym = $"{year:D4}-{month:D2}";
-        return all.Where(x => x.YearMonth == ym)
-            .GroupBy(x => x.LoId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.UpdatedAt).First());
+        var targetMonth = new DateTime(year, month, 1);
+        var list = await _db.KeHoachCams.AsNoTracking()
+            .Where(k => k.Thang == targetMonth)
+            .ToListAsync();
+
+        return list.ToDictionary(k => k.LoId, MapToEntry);
     }
 
     public async Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string updatedBy)
     {
-        await _lock.WaitAsync();
-        try
+        var targetMonth = new DateTime(year, month, 1);
+        var existing = await _db.KeHoachCams.FirstOrDefaultAsync(x => x.LoId == loId && x.Thang == targetMonth);
+        if (existing != null)
         {
-            var all = await LoadAllInternalAsync();
-            string ym = $"{year:D4}-{month:D2}";
-            var existing = all.FirstOrDefault(x => x.LoId == loId && x.YearMonth == ym);
-            if (existing != null)
+            decimal quota = Math.Max(0m, Math.Round(quotaKg, 1));
+            decimal allocated = (existing.Week1Kg ?? 0m) + (existing.Week2Kg ?? 0m)
+                + (existing.Week3Kg ?? 0m) + (existing.Week4Kg ?? 0m);
+            if (quota < allocated)
+                throw new InvalidOperationException($"Đã phân bổ {allocated:N1} kg cho các tuần. Hãy giảm phân bổ trước khi hạ hạn mức tháng.");
+            existing.QuotaKg = quota;
+            existing.NguoiCapNhatTen = updatedBy;
+            existing.CapNhatLuc = DateTime.Now;
+        }
+        else
+        {
+            _db.KeHoachCams.Add(new KeHoachCam
             {
-                existing.QuotaKg = Math.Max(0m, Math.Round(quotaKg, 1));
-                existing.UpdatedBy = updatedBy;
-                existing.UpdatedAt = DateTime.Now;
-            }
-            else
-            {
-                all.Add(new MonthlyFeedQuotaEntry
-                {
-                    LoId = loId,
-                    YearMonth = ym,
-                    QuotaKg = Math.Max(0m, Math.Round(quotaKg, 1)),
-                    UpdatedBy = updatedBy,
-                    UpdatedAt = DateTime.Now
-                });
-            }
+                LoId = loId,
+                Thang = targetMonth,
+                QuotaKg = Math.Max(0m, Math.Round(quotaKg, 1)),
+                NguoiCapNhatTen = updatedBy,
+                CapNhatLuc = DateTime.Now
+            });
+        }
 
-            var json = JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(_filePath, json);
-        }
-        finally
-        {
-            _lock.Release();
-        }
+        await _db.SaveChangesAsync();
     }
 
     public async Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(
@@ -101,38 +163,43 @@ public class FeedQuotaService : IFeedQuotaService
         if (w1 < 0 || w2 < 0 || w3 < 0 || w4 < 0)
             return (false, "Số kg phân bổ các tuần không được âm.");
 
-        await _lock.WaitAsync();
+        var targetMonth = new DateTime(year, month, 1);
+        var existing = await _db.KeHoachCams.FirstOrDefaultAsync(x => x.LoId == loId && x.Thang == targetMonth);
+        if (existing == null || existing.QuotaKg <= 0)
+        {
+            return (false, "Chủ trang trại chưa cấp Quỹ cám tháng cho lô này. Vui lòng chờ Chủ trại cấp hạn mức tháng trước.");
+        }
+
+        w1 = Math.Round(w1, 1);
+        w2 = Math.Round(w2, 1);
+        w3 = Math.Round(w3, 1);
+        w4 = Math.Round(w4, 1);
+        decimal totalWeeks = w1 + w2 + w3 + w4;
+        if (totalWeeks > existing.QuotaKg)
+        {
+            return (false, $"Tổng 4 tuần ({totalWeeks:N1} kg) vượt quá Quỹ tháng Chủ trại đã cấp ({existing.QuotaKg:N1} kg).");
+        }
+
+        existing.Week1Kg = w1;
+        existing.Week2Kg = w2;
+        existing.Week3Kg = w3;
+        existing.Week4Kg = w4;
+        existing.WeekBaselineStock = baselineStock;
+        existing.NguoiPhanChiaTen = dividedBy;
+        existing.PhanChiaLuc = DateTime.Now;
+
         try
         {
-            var all = await LoadAllInternalAsync();
-            string ym = $"{year:D4}-{month:D2}";
-            var existing = all.FirstOrDefault(x => x.LoId == loId && x.YearMonth == ym);
-            if (existing == null || existing.QuotaKg <= 0)
-            {
-                return (false, "Chủ trang trại chưa cấp Quỹ cám tháng cho lô này. Vui lòng chờ Chủ trại cấp hạn mức tháng trước.");
-            }
-
-            decimal totalWeeks = Math.Round(w1 + w2 + w3 + w4, 1);
-            if (totalWeeks > existing.QuotaKg)
-            {
-                return (false, $"Tổng 4 tuần ({totalWeeks:N1} kg) vượt quá Quỹ tháng Chủ trại đã cấp ({existing.QuotaKg:N1} kg).");
-            }
-
-            existing.Week1Kg = Math.Round(w1, 1);
-            existing.Week2Kg = Math.Round(w2, 1);
-            existing.Week3Kg = Math.Round(w3, 1);
-            existing.Week4Kg = Math.Round(w4, 1);
-            existing.WeekBaselineStock = baselineStock;
-            existing.DividedBy = dividedBy;
-            existing.DividedAt = DateTime.Now;
-
-            var json = JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(_filePath, json);
+            await _db.SaveChangesAsync();
             return (true, null);
         }
-        finally
+        catch (DbUpdateConcurrencyException)
         {
-            _lock.Release();
+            return (false, "Dữ liệu kế hoạch cám đã bị thay đổi bởi người dùng khác. Vui lòng tải lại trang và thử lại.");
+        }
+        catch (PeriodLockedException ex)
+        {
+            return (false, ex.Message);
         }
     }
 
@@ -165,31 +232,20 @@ public class FeedQuotaService : IFeedQuotaService
         return (Math.Round(adjustedDaily, 1), true, weekNum, weekBudget);
     }
 
-    private async Task<List<MonthlyFeedQuotaEntry>> LoadAllAsync()
+    private static MonthlyFeedQuotaEntry MapToEntry(KeHoachCam entity) => new()
     {
-        await _lock.WaitAsync();
-        try
-        {
-            return await LoadAllInternalAsync();
-        }
-        finally
-        {
-            _lock.Release();
-        }
-    }
-
-    private async Task<List<MonthlyFeedQuotaEntry>> LoadAllInternalAsync()
-    {
-        if (!File.Exists(_filePath)) return new List<MonthlyFeedQuotaEntry>();
-        try
-        {
-            var json = await File.ReadAllTextAsync(_filePath);
-            if (string.IsNullOrWhiteSpace(json)) return new List<MonthlyFeedQuotaEntry>();
-            return JsonSerializer.Deserialize<List<MonthlyFeedQuotaEntry>>(json) ?? new List<MonthlyFeedQuotaEntry>();
-        }
-        catch
-        {
-            return new List<MonthlyFeedQuotaEntry>();
-        }
-    }
+        LoId = entity.LoId,
+        YearMonth = entity.Thang.ToString("yyyy-MM"),
+        QuotaKg = entity.QuotaKg,
+        UpdatedBy = entity.NguoiCapNhatTen,
+        UpdatedAt = entity.CapNhatLuc,
+        Week1Kg = entity.Week1Kg,
+        Week2Kg = entity.Week2Kg,
+        Week3Kg = entity.Week3Kg,
+        Week4Kg = entity.Week4Kg,
+        WeekBaselineStock = entity.WeekBaselineStock,
+        DividedBy = entity.NguoiPhanChiaTen,
+        DividedAt = entity.PhanChiaLuc,
+        RowVersion = entity.RowVersion
+    };
 }

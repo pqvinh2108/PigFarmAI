@@ -293,6 +293,22 @@ public class SoPhatSinhService : ISoPhatSinhService
             return (true, null);
         }
 
+        if (phieu.LoaiPhieu == LoaiPhieuConstants.MoLo)
+        {
+            var capacity = await _context.LoNuois
+                .Where(l => l.LoId == phieu.LoId && l.DangHoatDong && l.Chuongs.Any() && l.Chuongs.All(c => c.DangHoatDong))
+                .Select(l => (long?)l.Chuongs.Sum(c => (long)c.SucChua))
+                .SingleOrDefaultAsync();
+            if (!capacity.HasValue)
+                return (false, "Lô và chuồng phải đang hoạt động khi xác nhận mở đàn.");
+
+            var openingCount = eligibleDetails.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)
+                .Sum(d => d.SoCon ?? 0);
+            if (openingCount <= 0 || openingCount > capacity.Value)
+                return (false, $"Số heo mở đàn phải từ 1 đến {capacity.Value} con theo sức chứa hiện tại của chuồng.");
+            phieu.SucChuaTaiMo = (int)Math.Min(capacity.Value, int.MaxValue);
+        }
+
         var history = await GetLedgerHistoryAsync(phieu.LoId);
         var movements = history.Select(h => new StockMovement(h.PhatSinhLuc, h.BienDong))
             .Concat(unpostedDetails.Select(ct => new StockMovement(ct.PhatSinhLuc,
@@ -359,10 +375,10 @@ public class SoPhatSinhService : ISoPhatSinhService
             || phieuDieuChinh.LoId != phieuGoc.LoId
             || phieuDieuChinh.MaNguonNgoai != $"DIEUCHINH_PHIEU:{phieuGocId}")
             return (false, "Phiếu điều chỉnh không khớp phiếu gốc hoặc không còn hợp lệ.");
-        var batch = await _context.LoNuois.Include(l => l.Chuong).SingleAsync(l => l.LoId == phieuGoc.LoId);
+        var batch = await _context.LoNuois.Include(l => l.Chuongs).SingleAsync(l => l.LoId == phieuGoc.LoId);
         if (!batch.DangHoatDong) return (false, "Lô đã kết thúc; cần mở lại trước khi điều chỉnh.");
         var validationError = TicketSemantics.ValidateReplacement(phieuGoc, phieuDieuChinh,
-            phieuGoc.SucChuaTaiMo ?? batch.Chuong!.SucChua);
+            phieuGoc.SucChuaTaiMo ?? batch.TongSucChua);
         if (validationError != null) return (false, validationError);
         var affectedDays = phieuGoc.ChiTietGhiNhans.Concat(phieuDieuChinh.ChiTietGhiNhans)
             .Select(d => d.PhatSinhLuc.Date).Distinct().ToList();

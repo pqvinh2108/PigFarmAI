@@ -1,0 +1,66 @@
+@model PigFarmAI.Web.Models.ViewModels.DashboardViewModel
+
+<div class="owner-overview mb-4">
+    <header class="owner-overview-hero">
+        <img src="~/images/auth/farm-hero.jpg" asp-append-version="true" alt="" fetchpriority="high" />
+        <div class="owner-overview-hero-content">
+            <time datetime="@DateTime.Today.ToString("yyyy-MM-dd")">@DateTime.Today.ToString("dd/MM/yyyy")</time>
+            <h1>Tổng quan toàn trại</h1>
+            <div class="owner-overview-actions">
+                <a asp-controller="NhatKyNgay" asp-action="Index" class="btn btn-light">
+                    <i class="bi bi-calendar2-check" aria-hidden="true"></i> Theo dõi nhật ký
+                </a>
+                <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" class="btn owner-overview-outline">
+                    <i class="bi bi-truck" aria-hidden="true"></i> Lập phiếu xuất bán
+                </a>
+            </div>
+        </div>
+    </header>
+    @if (Model.HasRealData)
+    {
+        <section class="owner-panel owner-work" aria-labelledby="owner-work-heading">
+            <h2 id="owner-work-heading">Việc cần theo dõi</h2>
+            <a asp-controller="PhieuNghiepVu" asp-action="PendingApproval" class="owner-work-item">
+                <span class="owner-work-icon is-amber"><i class="bi bi-inbox" aria-hidden="true"></i></span>
+                <span><strong>Phiếu chờ duyệt</strong><small>@Model.DonXuatBanChoDuyet phiếu xuất bán</small></span>
+                <strong class="owner-work-value">@Model.PhieuChoDuyet.ToString("N0")</strong>
+            </a>
+            <a asp-controller="NhatKyNgay" asp-action="Index" class="owner-work-item">
+                <span class="owner-work-icon is-sage"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
+                <span><strong>Tiến độ công việc hôm nay</strong><small>@Model.LoChuaChotHomNay lô chưa chốt nhật ký</small></span>
+                <strong class="owner-work-value">@Model.SoLoHoanThanhChecklistHomNay/@Model.TongLoChecklistHomNay</strong>
+            </a>
+            <a asp-controller="KiemDem" asp-action="Index" class="owner-work-item">
+                <span class="owner-work-icon is-slate"><i class="bi bi-list-check" aria-hidden="true"></i></span>
+                <span><strong>Kiểm đếm thực tế</strong><small>Xem kết quả và đối chiếu tồn đàn</small></span>
+                <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+            </a>
+        </section>
+    }
+</div>
+
+@if (Model.HasRealData)
+{
+    <section class="owner-metrics mb-4" aria-label="Chỉ số toàn trại">
+        <article class="owner-panel owner-metric">
+            <div class="owner-metric-heading"><h2>Tồn đàn</h2><i class="bi bi-collection" aria-hidden="true"></i></div>
+            <div class="owner-metric-value">@Model.TongSoHeoHienTai.ToString("N0") <small>con</small></div>
+            <a asp-controller="LoNuoi" asp-action="Index" asp-route-status="active">@Model.SoLoDangNuoi lô đang nuôi</a>
+        </article>
+        <article class="owner-panel owner-metric">
+            <div class="owner-metric-heading"><h2>Chuồng đang dùng</h2><i class="bi bi-house-door" aria-hidden="true"></i></div>
+            <div class="owner-metric-value">@Model.ChuongDangDung<small> / @Model.TongSoChuong chuồng</small></div>
+            <span>Sức chứa @Model.TongSucChua.ToString("N0") con</span>
+        </article>
+        <article class="owner-panel owner-metric">
+            <div class="owner-metric-heading"><h2>Tỷ lệ sống</h2><i class="bi bi-heart-pulse" aria-hidden="true"></i></div>
+            <div class="owner-metric-value">@(Model.ActiveBatches.Any(b => b.SoConBanDau > 0) ? $"{Model.TyLeSongTrungBinh:0.0}%" : "—")</div>
+            <span>@Model.SoLoCanhBaoChetCao lô cảnh báo hao hụt</span>
+        </article>
+        <article class="owner-panel owner-metric">
+            <div class="owner-metric-heading"><h2>Hiệu suất tăng trưởng</h2><i class="bi bi-graph-up-arrow" aria-hidden="true"></i></div>
+            <div class="owner-metric-value">@(Model.AdgBinhQuan?.ToString("N0") ?? "—") <small>g/ngày</small></div>
+            <a asp-controller="BaoCao" asp-action="Index">FCR @(Model.FcrUocTinh?.ToString("N2") ?? "—") · Xem báo cáo</a>
+        </article>
+    </section>
+}

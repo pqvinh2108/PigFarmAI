@@ -20,6 +20,8 @@ public static class LoaiPhieuConstants
     public const string DieuChinh = "DIEU_CHINH";
     public const string KetThucLo = "KET_THUC_LO";
     public const string MoLaiLo = "MO_LAI_LO";
+
+    public static bool RequiresIndividualReview(string type) => type is MoLo or XuatBan or DieuChinh;
 }
 
 public static class TrangThaiPhieuConstants

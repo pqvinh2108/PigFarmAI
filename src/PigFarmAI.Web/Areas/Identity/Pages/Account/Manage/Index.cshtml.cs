@@ -5,18 +5,25 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Constants;
+using PigFarmAI.Web.Services;
 
 namespace PigFarmAI.Web.Areas.Identity.Pages.Account.Manage;
 
 [Authorize]
+[RequestSizeLimit(AccountAvatarStore.MaxBytes + 64 * 1024)]
 public class IndexModel(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
-    ILogger<IndexModel> logger) : PageModel
+    ILogger<IndexModel> logger,
+    AccountAvatarStore avatars) : PageModel
 {
     private readonly UserManager<ApplicationUser> _userManager = userManager;
     private readonly SignInManager<ApplicationUser> _signInManager = signInManager;
     private readonly ILogger<IndexModel> _logger = logger;
+
+    public string AccountId { get; private set; } = string.Empty;
+    public bool HasAvatar { get; private set; }
+    [TempData] public string? AvatarError { get; set; }
 
     public string Username { get; private set; } = string.Empty;
     public string AccountName { get; private set; } = "Người dùng";
@@ -102,6 +109,56 @@ public class IndexModel(
         return RedirectToPage();
     }
 
+    public async Task<IActionResult> OnGetAvatarAsync(CancellationToken cancellationToken)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is not { DangHoatDong: true }) return NotFound();
+
+        var image = await avatars.ReadAsync(user.Id, cancellationToken);
+        if (image == null) return NotFound();
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(image.Value.Bytes, image.Value.ContentType);
+    }
+
+    public async Task<IActionResult> OnPostUploadAvatarAsync(IFormFile? avatarFile, CancellationToken cancellationToken)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is not { DangHoatDong: true }) return Forbid();
+
+        try
+        {
+            if (avatarFile == null || !await avatars.SaveAsync(user.Id, avatarFile, cancellationToken))
+                AvatarError = "Hãy chọn ảnh JPG hoặc PNG tối đa 2 MB.";
+            else
+                StatusMessage = "Đã cập nhật ảnh đại diện.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "Không thể lưu ảnh đại diện của tài khoản {AccountId}.", user.Id);
+            AvatarError = "Không thể lưu ảnh đại diện. Vui lòng thử lại.";
+        }
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostRemoveAvatarAsync()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is not { DangHoatDong: true }) return Forbid();
+
+        try
+        {
+            avatars.Remove(user.Id);
+            StatusMessage = "Đã gỡ ảnh đại diện.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "Không thể gỡ ảnh đại diện của tài khoản {AccountId}.", user.Id);
+            AvatarError = "Không thể gỡ ảnh đại diện. Vui lòng thử lại.";
+        }
+        return RedirectToPage();
+    }
+
     private async Task LoadAsync(ApplicationUser user)
     {
         await LoadSummaryOnlyAsync(user);
@@ -114,6 +171,8 @@ public class IndexModel(
 
     private async Task LoadSummaryOnlyAsync(ApplicationUser user)
     {
+        AccountId = user.Id;
+        HasAvatar = avatars.Exists(user.Id);
         Username = user.UserName ?? "";
         AccountName = string.IsNullOrWhiteSpace(user.HoTen) ? user.UserName ?? "Người dùng" : user.HoTen;
         AccountEmail = user.Email ?? user.UserName ?? "";

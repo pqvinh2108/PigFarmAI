@@ -9,16 +9,10 @@
     bool isQuanLy = ViewBag.IsQuanLy == true;
 }
 
-<div class="page-container">
-    <!-- Header Page Toolbar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-        <div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-journal-bookmark-fill text-success me-2"></i>Sổ Phát Sinh Biến Động Số Đàn
-            </h3>
-            <p class="text-muted small mb-0">Sổ cái kế toán đàn chỉ thêm (Append-only Ledger). Kiểm soát số dư lũy kế chính xác không nhập đè.</p>
-        </div>
-        <div class="d-flex gap-2">
+@{
+    async Task RenderActions()
+    {
+        <div id="ledger-actions" data-filter-region class="d-flex gap-2">
             @if (selectedLo != null)
             {
                 <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@selectedLo.LoId" class="btn btn-farm-primary shadow-sm">
@@ -26,20 +20,21 @@
                 </a>
             }
         </div>
-    </div>
+    }
 
-    <!-- Chọn Lô Nuôi Toolbar -->
+    async Task RenderFilters()
+    {
     <div class="filter-toolbar">
-        <form method="get" class="d-flex flex-wrap align-items-center gap-3 w-100">
+        <form method="get" data-async-filter class="d-flex flex-wrap align-items-center gap-3 w-100">
             <div class="d-flex align-items-center gap-2">
                 <label class="small fw-semibold text-secondary mb-0">
                     <i class="bi bi-filter me-1"></i>Chọn lô nuôi:
                 </label>
-                <select name="loId" class="form-select form-select-sm" onchange="this.form.submit()" style="min-width: 280px;">
+                <select name="loId" class="form-select form-select-sm" style="min-width: 280px;">
                     @foreach (var l in loList)
                     {
                         <option value="@l.LoId" selected="@(selectedLo != null && selectedLo.LoId == l.LoId)">
-                            @l.MaLo — Chuồng @l.Chuong?.TenChuong
+                            @l.MaLo — Chuồng @l.TenCacChuong
                         </option>
                     }
                 </select>
@@ -49,9 +44,14 @@
                     <i class="bi bi-shield-check"></i> Chống can thiệp số dư
                 </span>
             </div>
+            <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Áp dụng</button></noscript>
         </form>
     </div>
+    }
 
+    async Task RenderResults()
+    {
+    <div id="ledger-results" data-filter-region>
     <!-- Thẻ hiển thị Số đàn hiện có (Card Style Farm-Go / Ranchr) -->
     <div class="row g-3 mb-4">
         <div class="col-lg-4">
@@ -65,7 +65,7 @@
                 <div class="stat-value">@currentStock <span class="fs-4 text-muted fw-normal">con</span></div>
                 <div class="stat-subtext">
                     <span class="badge bg-white text-success border">Lô: @(selectedLo?.MaLo ?? "—")</span>
-                    <span class="text-muted ms-1">Chuồng: @(selectedLo?.Chuong?.TenChuong ?? "—")</span>
+                    <span class="text-muted ms-1">Chuồng: @(selectedLo?.TenCacChuong ?? "—")</span>
                 </div>
             </div>
         </div>
@@ -175,4 +175,36 @@
             </table>
         </div>
     </div>
+    </div>
+    }
+
+    Context.Response.Headers.Vary = "X-PigFarm-Fragment";
+    if (Context.Request.Headers["X-PigFarm-Fragment"] == "filters")
+    {
+        Layout = null;
+        Context.Response.Headers.CacheControl = "no-store";
+        Context.Response.Headers["X-PigFarm-Fragment"] = "filters";
+        await RenderActions();
+        await RenderFilters();
+        await RenderResults();
+        return;
+    }
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-journal-bookmark-fill text-success me-2"></i>Sổ Phát Sinh Biến Động Số Đàn
+            </h3>
+            <p class="text-muted small mb-0">Sổ cái kế toán đàn chỉ thêm (Append-only Ledger). Kiểm soát số dư lũy kế chính xác không nhập đè.</p>
+        </div>
+        @{ await RenderActions(); }
+    </div>
+
+    <!-- Chọn Lô Nuôi Toolbar -->
+    @{ await RenderFilters(); }
+
+    @{ await RenderResults(); }
 </div>

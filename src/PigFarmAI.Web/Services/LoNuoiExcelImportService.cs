@@ -117,7 +117,7 @@ public sealed class LoNuoiExcelImportService(
         {
             new List<object?> { "Cột", "Bắt buộc", "Định dạng", "Ví dụ", "Ghi chú" },
             new List<object?> { "MaLo", "Có", $"Chữ không dấu, số, - _ . / (tối đa {LoNuoiExcelTemplate.MaxMaLoLength} ký tự)", "LO-2026-A1", "Khóa duy nhất. Nhập lại mã đã có sẽ được BỎ QUA (không tạo trùng)." },
-            new List<object?> { "MaChuong", "Có", "Phải khớp sheet DanhMucChuong", exampleBarn, "Chỉ chọn chuồng có cột CoTheNhapLoMoi = CÓ. Mỗi chuồng chỉ 1 lô/tệp." },
+            new List<object?> { "MaChuong", "Có", "Các mã khớp sheet DanhMucChuong, phân cách bằng dấu phẩy", exampleBarn, "Chỉ chọn chuồng có cột CoTheNhapLoMoi = CÓ. Mỗi chuồng chỉ 1 lô/tệp." },
             new List<object?> { "NgayNhapDan", "Có", "dd/MM/yyyy", DateTime.Today.ToString("dd/MM/yyyy"), "Không được ở tương lai. Cột đã định dạng Text để tránh Excel đảo ngày/tháng." },
             new List<object?> { "SoLuongHeo", "Có", "Số nguyên > 0", 95, "Không vượt sức chứa chuồng." },
             new List<object?> { "TongKgGiong", "Có", "Số thập phân > 0 (kg)", 2090.5m, "Hệ thống tự tính trọng lượng bình quân = TongKgGiong / SoLuongHeo." },
@@ -211,7 +211,7 @@ public sealed class LoNuoiExcelImportService(
                 await using var transaction = await context.Database.BeginTransactionAsync(ct);
 
                 // Khóa các chuồng liên quan để tránh người khác tạo lô cùng lúc (BR-01)
-                var maChuongs = rows.Select(r => r.MaChuong).Where(m => m.Length > 0).Distinct().ToList();
+                var maChuongs = rows.SelectMany(r => r.BarnCodes.Append(r.MaChuong)).Where(code => code.Length > 0).Distinct().ToList();
                 var chuongIds = await context.Chuongs.Where(c => maChuongs.Contains(c.MaChuong)).Select(c => c.ChuongId).ToListAsync(ct);
                 foreach (var id in chuongIds.OrderBy(i => i))
                 {
@@ -236,7 +236,7 @@ public sealed class LoNuoiExcelImportService(
                     var ngayNhap = row.NgayNhapDan!.Value.Date;
                     var lo = new LoNuoi
                     {
-                        ChuongId = row.ChuongId!.Value,
+                        Chuongs = await context.Chuongs.Where(c => row.ChuongIds.Contains(c.ChuongId)).ToListAsync(ct),
                         MaLo = row.MaLo,
                         GhiChu = row.GhiChu,
                         NgayTao = ngayNhap,

@@ -16,6 +16,9 @@ public class BaoCaoTongHopViewModel
     public decimal? AdgBinhQuanToanTrai { get; set; }
     public decimal? FcrBinhQuanToanTrai { get; set; }
     public decimal? TongKgTangTrong { get; set; }
+    public decimal TongCamTinhFcrKg { get; set; }
+    public int SoLoTinhFcr { get; set; }
+    public int SoLoTinhAdg { get; set; }
 
     public List<BaoCaoLoItemViewModel> Items { get; set; } = [];
 }
@@ -46,7 +49,9 @@ public class BaoCaoLoItemViewModel
     public DateTime? NgayCanMauGanNhat { get; set; }
     public decimal? TrongLuongHienTaiBinhQuan { get; set; }
     public decimal? AdgGramNgay { get; set; } // Tốc độ tăng trọng bình quân (g/con/ngày)
-    public decimal? Fcr { get; set; } // Hệ số tiêu tốn thức ăn (kg cám / kg tăng trọng)
+    public decimal? Fcr { get; set; }
+    public DateTime? FcrThrough { get; set; }
+    public bool FcrIsFinal { get; set; } // Hệ số tiêu tốn thức ăn (kg cám / kg tăng trọng)
     public DateTime? DuKienXuatBan { get; set; }
 
     // Đối soát Cám Tuần & Hạn mức Tháng (Bước 3)

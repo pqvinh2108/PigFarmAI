@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sơ đồ activity tổng quan PigFarmAI</title>
+<style>
+  body { margin: 0; background: #eef3f7; color: #15283c; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1120px; margin: auto; padding: 22px; }
+  h1 { font-size: clamp(22px, 4vw, 32px); margin: 0 0 8px; }
+  p { margin: 0 0 16px; }
+  .canvas { overflow-x: auto; border-radius: 12px; background: white; }
+  svg { display: block; width: 100%; min-width: 930px; }
+  svg text { text-anchor: middle; fill: #15283c; font-size: 14px; }
+  .lane-title { fill: white; font-weight: 700; font-size: 19px; }
+  .activity { fill: white; stroke: #315976; stroke-width: 1.5; }
+  .data { fill: #f0f8ff; }
+  .decision { fill: #fff4d6; stroke: #8b5d1d; stroke-width: 1.5; }
+  .edge { fill: none; stroke: #28445b; stroke-width: 1.7; marker-end: url(#arrow); }
+  .guard { font-size: 12px; font-weight: 650; paint-order: stroke; stroke: white; stroke-width: 5px; stroke-linejoin: round; }
+  .bar, .dot { fill: #17394f; }
+  .bar-label { text-anchor: end; font-weight: 650; font-size: 12px; }
+  footer { margin-top: 12px; font-size: 14px; }
+  nav { display: flex; gap: 8px 20px; flex-wrap: wrap; margin-bottom: 16px; }
+  section { margin-top: 28px; }
+  h2 { font-size: 23px; margin-bottom: 8px; }
+  .scope { columns: 2 340px; padding-left: 22px; }
+  .scope li { break-inside: avoid; margin-bottom: 7px; }
+  .source { font-size: 14px; margin-top: 8px; }
+  .feature-name { font-weight: 700; }
+  .feature-status { font-size: 10px; font-weight: 700; fill: #315976; }
+  .planned-branch .activity { fill: #fff8e5; stroke: #8b5d1d; stroke-dasharray: 5 3; }
+  svg a:hover .activity, svg a:focus .activity { stroke-width: 3; }
+  @media print { section { break-before: page; } }
+  a { color: #065586; }
+  @media print { body { background: white; } main { padding: 0; } svg { min-width: 0; } }
+  @page { size: A4 portrait; margin: 9mm; }
+</style>
+<main>
+  <h1>Sơ đồ activity tổng quan PigFarmAI</h1>
+  <nav aria-label="Các luồng chi tiết">
+    <a href="#pham-vi">Toàn bộ chức năng</a>
+    <a href="#phan-quyen">Phân quyền</a>
+    <a href="#phieu">Vòng đời phiếu</a>
+    <a href="#baocao">Báo cáo</a>
+    <a href="#ai">Trợ lý AI</a>
+  </nav>
+  <p>Sơ đồ gom các thao tác thành 6 nhóm nghiệp vụ. Nhãn CẦN THỬ chỉ phần đã có mã cần kiểm chứng thêm. Khung nét đứt chỉ phần dự kiến. Fork và Join mô tả bước gom dữ liệu trang chủ, nơi các truy vấn hiện chạy tuần tự.</p>
+  <div class="canvas">
+    <svg viewBox="0 0 1100 1600" role="group" aria-labelledby="diagram-title diagram-desc">
+      <title id="diagram-title">Hoạt động tổng quan trong ba phân vùng Người dùng, Hệ thống và Database</title>
+      <desc id="diagram-desc">Người dùng đăng nhập, hệ thống kiểm tra vai trò rồi mở quản trị hoặc tổng hợp dữ liệu chăn nuôi. Sau đó người dùng chọn thao tác được phép, nhận kết quả và có thể tiếp tục hoặc đăng xuất.</desc>
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#28445b"/>
+        </marker>
+      </defs>
+      <rect x="10" y="10" width="310" height="1580" fill="#fbfcff" stroke="#859bad"/>
+      <rect x="320" y="10" width="460" height="1580" fill="#f1f7f8" stroke="#859bad"/>
+      <rect x="780" y="10" width="310" height="1580" fill="#f2f7fc" stroke="#859bad"/>
+      <path d="M10 10H1090V57H10Z" fill="#17394f"/>
+      <path d="M320 10V57M780 10V57" stroke="#a2b7c8"/>
+      <text class="lane-title" x="165" y="40">Người dùng</text>
+      <text class="lane-title" x="550" y="40">Hệ thống</text>
+      <text class="lane-title" x="935" y="40">Database</text>
+
+      <g aria-hidden="true">
+        <path class="edge" d="M165 92V110"/>
+        <path class="edge" d="M270 132H437"/>
+        <path class="edge" d="M663 118H824"/>
+        <path class="edge" d="M824 146H663"/>
+        <path class="edge" d="M550 155V179"/>
+        <path class="edge" d="M461 212H270"/>
+        <path class="edge" d="M60 212H35V132H60"/>
+        <path class="edge" d="M550 245V270"/>
+        <path class="edge" d="M441 303H367V363"/>
+        <path class="edge" d="M659 303H714V363"/>
+        <path class="edge" d="M550 336V363"/>
+        <path class="edge" d="M550 407V430"/>
+        <path class="edge" d="M488 440V481H866V500"/>
+        <path class="edge" d="M612 440V453H1013V500"/>
+        <path class="edge" d="M866 558V571H510V605"/>
+        <path class="edge" d="M1013 558V588H633V605"/>
+        <path class="edge" d="M550 615V640"/>
+        <path class="edge" d="M369 427V719H425"/>
+        <path class="edge" d="M550 684V700"/>
+        <path class="edge" d="M550 738V745H165V755"/>
+        <path class="edge" d="M174 83H433"/>
+        <path class="edge" d="M667 77H814"/>
+        <path class="edge" d="M814 92H667"/>
+        <path class="edge" d="M550 102V105H105V110"/>
+        <path class="edge" d="M280 777H550V812"/>
+        <path class="edge" d="M550 870V884H37V1260"/>
+        <path class="edge" d="M422 841H286"/>
+        <path class="edge" d="M165 820V799"/>
+        <path class="edge" d="M1074 920V1317H561"/>
+        <path class="edge" d="M550 1328V1347"/>
+        <path class="edge" d="M406 1369H286"/>
+        <path class="edge" d="M165 1391V1405"/>
+        <path class="edge" d="M78 1434H20V777H50"/>
+        <path class="edge" d="M252 1434H550V1471"/>
+        <path class="edge" d="M424 1493H165V1536"/>
+        <path class="edge" d="M714 427V463H747"/>
+      </g>
+
+      <circle class="dot" cx="165" cy="83" r="9"/>
+      <text class="guard" x="329" y="75">[Đăng ký / quên mật khẩu]</text>
+      <a href="#tai-khoan" aria-label="Đăng ký và khôi phục mật khẩu">
+        <rect class="activity" x="433" y="64" width="234" height="38" rx="9"/>
+        <text x="550" y="79">Đăng ký, gửi/xác minh OTP</text>
+        <text x="550" y="94">hoặc đặt lại mật khẩu</text>
+      </a>
+      <rect class="activity data" x="814" y="64" width="242" height="38" rx="9"/>
+      <text x="935" y="88">Tra cứu hoặc cập nhật tài khoản</text>
+      <rect class="activity" x="60" y="110" width="210" height="44" rx="10"/>
+      <text x="165" y="137">Nhập email và mật khẩu</text>
+      <rect class="activity" x="437" y="109" width="226" height="46" rx="10"/>
+      <text x="550" y="128">Xác thực bằng Identity</text>
+      <text x="550" y="145">và kiểm tra trạng thái tài khoản</text>
+      <rect class="activity data" x="824" y="109" width="222" height="46" rx="10"/>
+      <text x="935" y="128">Đọc tài khoản, vai trò</text>
+      <text x="935" y="145">và trạng thái đăng nhập</text>
+      <path class="decision" d="M550 179L639 212 550 245 461 212Z"/>
+      <text x="550" y="217">Xác thực đạt?</text>
+      <text class="guard" x="384" y="204">[Không]</text>
+      <text class="guard" x="575" y="262">[Có]</text>
+      <rect class="activity" x="60" y="190" width="210" height="44" rx="10"/>
+      <text x="165" y="217">Nhận lỗi và nhập lại</text>
+
+      <path class="decision" d="M550 270L659 303 550 336 441 303Z"/>
+      <text x="550" y="308">Vai trò nào?</text>
+      <text class="guard" x="402" y="294">[Quản trị viên]</text>
+      <text class="guard" x="556" y="353">[Chủ trại / Quản lý / Nhân viên]</text>
+      <text class="guard" x="730" y="294">[Chờ cấp vai trò]</text>
+      <rect class="activity" x="325" y="363" width="88" height="64" rx="10"/>
+      <text x="369" y="389">Mở trang</text>
+      <text x="369" y="407">tài khoản</text>
+      <rect class="activity" x="425" y="363" width="250" height="44" rx="10"/>
+      <text x="550" y="390">Xác định phạm vi chuồng và lô</text>
+      <rect class="activity" x="682" y="363" width="93" height="64" rx="10"/>
+      <text x="728" y="389">Hiển thị chờ</text>
+      <text x="728" y="407">cấp vai trò</text>
+      <circle cx="755" cy="463" r="8" fill="white" stroke="#17394f" stroke-width="2"/>
+      <circle class="dot" cx="755" cy="463" r="4.5"/>
+
+      <rect class="bar" x="465" y="430" width="180" height="10" rx="2"/>
+      <text class="bar-label" x="453" y="439">Fork</text>
+      <rect class="activity data" x="797" y="500" width="138" height="58" rx="10"/>
+      <text x="866" y="519">Đọc chuồng, lô</text>
+      <text x="866" y="536">đang nuôi và</text>
+      <text x="866" y="552">sổ phát sinh</text>
+      <rect class="activity data" x="944" y="500" width="138" height="58" rx="10"/>
+      <text x="1013" y="525">Đọc phiếu chờ</text>
+      <text x="1013" y="544">duyệt và bị trả lại</text>
+      <rect class="bar" x="465" y="605" width="180" height="10" rx="2"/>
+      <text class="bar-label" x="453" y="614">Join</text>
+      <rect class="activity" x="425" y="640" width="250" height="44" rx="10"/>
+      <text x="550" y="667">Tổng hợp và hiển thị trang chủ</text>
+      <path class="decision" d="M550 700L675 719 550 738 425 719Z"/>
+      <text x="550" y="724">Hợp luồng theo vai trò</text>
+
+      <rect class="activity" x="50" y="755" width="230" height="44" rx="10"/>
+      <text x="165" y="782">Chọn chức năng được cấp quyền</text>
+      <path class="decision" d="M550 812L678 841 550 870 422 841Z"/>
+      <text x="550" y="846">Có quyền thực hiện?</text>
+      <text class="guard" x="354" y="831">[Không có quyền]</text>
+      <rect class="activity" x="44" y="820" width="242" height="42" rx="10"/>
+      <text x="165" y="846">Nhận thông báo thiếu quyền</text>
+      <text class="guard" x="176" y="878">[Có] Đi theo chức năng đã chọn</text>
+      <g class="feature-branch">
+        <path class="edge" d="M37 920H49"/>
+        <path class="edge" d="M299 920H341"/>
+        <path class="edge" d="M759 920H799"/>
+        <path class="edge" d="M1059 920H1074"/>
+        <a href="#quan-tri" aria-label="Tài khoản và phân quyền">
+          <rect class="activity" x="49" y="894" width="250" height="52" rx="9"/>
+          <text class="feature-name" x="174" y="918">Tài khoản và phân quyền</text>
+          <text class="feature-status" x="174" y="936">CÓ MÃ · THỬ THÊM OTP</text>
+        </a>
+        <rect class="activity" x="341" y="894" width="418" height="52" rx="9"/>
+        <text x="550" y="916.5">Hồ sơ, mật khẩu/OTP; tạo tài khoản,</text><text x="550" y="933.5">gán vai trò, khóa/mở tài khoản</text>
+        <rect class="activity data" x="799" y="894" width="260" height="52" rx="9"/>
+        <text x="929" y="925">Tài khoản và vai trò</text>
+      </g>
+      <g class="feature-branch">
+        <path class="edge" d="M37 988H49"/>
+        <path class="edge" d="M299 988H341"/>
+        <path class="edge" d="M759 988H799"/>
+        <path class="edge" d="M1059 988H1074"/>
+        <a href="#chuong-lo" aria-label="Vận hành trang trại">
+          <rect class="activity" x="49" y="962" width="250" height="52" rx="9"/>
+          <text class="feature-name" x="174" y="986">Vận hành trang trại</text>
+          <text class="feature-status" x="174" y="1004">CÓ MÃ · THỬ THÊM NGHIỆP VỤ BIÊN</text>
+        </a>
+        <rect class="activity" x="341" y="962" width="418" height="52" rx="9"/>
+        <text x="550" y="984.5">Chuồng, lô, mở đàn, quyết toán, đóng/mở lại;</text><text x="550" y="1001.5">phân công, bàn giao, chăm sóc, chốt nhật ký</text>
+        <rect class="activity data" x="799" y="962" width="260" height="52" rx="9"/>
+        <text x="929" y="984.5">Chuồng, lô, phân công</text><text x="929" y="1001.5">và nhật ký ngày</text>
+      </g>
+      <g class="feature-branch">
+        <path class="edge" d="M37 1056H49"/>
+        <path class="edge" d="M299 1056H341"/>
+        <path class="edge" d="M759 1056H799"/>
+        <path class="edge" d="M1059 1056H1074"/>
+        <a href="#phieu" aria-label="Phiếu và kiểm soát số đàn">
+          <rect class="activity" x="49" y="1030" width="250" height="52" rx="9"/>
+          <text class="feature-name" x="174" y="1054">Phiếu và kiểm soát số đàn</text>
+          <text class="feature-status" x="174" y="1072">CÓ MÃ</text>
+        </a>
+        <rect class="activity" x="341" y="1030" width="418" height="52" rx="9"/>
+        <text x="550" y="1052.5">Cân mẫu, kiểm đếm, xuất bán; duyệt/trả/hủy phiếu,</text><text x="550" y="1069.5">điều chỉnh sổ phát sinh, khóa/mở kỳ</text>
+        <rect class="activity data" x="799" y="1030" width="260" height="52" rx="9"/>
+        <text x="929" y="1061">Phiếu, sổ phát sinh và kỳ khóa</text>
+      </g>
+      <g class="feature-branch">
+        <path class="edge" d="M37 1124H49"/>
+        <path class="edge" d="M299 1124H341"/>
+        <path class="edge" d="M759 1124H799"/>
+        <path class="edge" d="M1059 1124H1074"/>
+        <a href="#pham-vi" aria-label="Dữ liệu, báo cáo và AI">
+          <rect class="activity" x="49" y="1098" width="250" height="52" rx="9"/>
+          <text class="feature-name" x="174" y="1122">Dữ liệu, báo cáo và AI</text>
+          <text class="feature-status" x="174" y="1140">CÓ MÃ · THỬ THÊM EXCEL VÀ OPENAI</text>
+        </a>
+        <rect class="activity" x="341" y="1098" width="418" height="52" rx="9"/>
+        <text x="550" y="1120.5">Nhập Excel, lập kế hoạch cám; dashboard, CSV;</text><text x="550" y="1137.5">chat AI hỏi chung hoặc theo lô/toàn trại</text>
+        <rect class="activity data" x="799" y="1098" width="260" height="52" rx="9"/>
+        <text x="929" y="1120.5">Dữ liệu nhập, kế hoạch cám</text><text x="929" y="1137.5">và số liệu theo quyền</text>
+      </g>
+      <g class="planned-branch">
+        <path class="edge" d="M37 1192H49"/>
+        <path class="edge" d="M299 1192H341"/>
+        <path class="edge" d="M759 1192H799"/>
+        <path class="edge" d="M1059 1192H1074"/>
+        <a href="#thu-y" aria-label="Thú y và chứng từ">
+          <rect class="activity" x="49" y="1166" width="250" height="52" rx="9"/>
+          <text class="feature-name" x="174" y="1190">Thú y và chứng từ</text>
+          <text class="feature-status" x="174" y="1208">DỰ KIẾN</text>
+        </a>
+        <rect class="activity" x="341" y="1166" width="418" height="52" rx="9"/>
+        <text x="550" y="1188.5">Ghi tiêm phòng/điều trị; tải lên, xem/tải</text><text x="550" y="1205.5">ảnh hoặc PDF theo quyền</text>
+        <rect class="activity data" x="799" y="1166" width="260" height="52" rx="9"/>
+        <text x="929" y="1197">Nhật ký thú y và thông tin tệp</text>
+      </g>
+      <g class="planned-branch">
+        <path class="edge" d="M37 1260H49"/>
+        <path class="edge" d="M299 1260H341"/>
+        <path class="edge" d="M759 1260H799"/>
+        <path class="edge" d="M1059 1260H1074"/>
+        <a href="#xuat-mo-rong" aria-label="Báo cáo và AI mở rộng">
+          <rect class="activity" x="49" y="1234" width="250" height="52" rx="9"/>
+          <text class="feature-name" x="174" y="1258">Báo cáo và AI mở rộng</text>
+          <text class="feature-status" x="174" y="1276">DỰ KIẾN</text>
+        </a>
+        <rect class="activity" x="341" y="1234" width="418" height="52" rx="9"/>
+        <text x="550" y="1256.5">Báo cáo theo ngày/kỳ, xuất Excel/PDF;</text><text x="550" y="1273.5">lịch sử, nguồn trả lời và thống kê sử dụng AI</text>
+        <rect class="activity data" x="799" y="1234" width="260" height="52" rx="9"/>
+        <text x="929" y="1256.5">Số liệu theo kỳ, lịch sử</text><text x="929" y="1273.5">và sự kiện sử dụng AI</text>
+      </g>
+      <path class="decision" d="M550 1306L561 1317 550 1328 539 1317Z"/>
+      <rect class="activity" x="406" y="1347" width="288" height="44" rx="10"/>
+      <text x="550" y="1374">Trả kết quả hoặc thông báo lỗi</text>
+      <rect class="activity" x="44" y="1347" width="242" height="44" rx="10"/>
+      <text x="165" y="1374">Xem kết quả</text>
+      <path class="decision" d="M165 1405L252 1434 165 1463 78 1434Z"/>
+      <text x="165" y="1439">Tiếp tục?</text>
+      <text class="guard" x="52" y="1425">[Có]</text>
+      <text class="guard" x="361" y="1425">[Không]</text>
+      <rect class="activity" x="424" y="1471" width="252" height="44" rx="10"/>
+      <text x="550" y="1498">Đăng xuất và kết thúc phiên</text>
+      <circle cx="165" cy="1547" r="11" fill="white" stroke="#17394f" stroke-width="2"/>
+      <circle class="dot" cx="165" cy="1547" r="6"/>
+    </svg>
+  </div>
+  <section id="pham-vi">
+    <h2>Danh mục chức năng của đồ án</h2>
+    <p><strong>Có mã</strong> là đã tìm thấy triển khai trong dự án. Ghi chú kiểm tra chỉ áp dụng cho các luồng mẫu được ghi trong bàn giao. <strong>Dự kiến</strong> là chức năng cần xây dựng hoặc hoàn thiện theo đặc tả.</p>
+    <ul class="scope">
+      <li><a href="#phieu">Vòng đời phiếu</a> · Có mã, đã kiểm tra luồng mẫu. Có danh sách/lọc phiếu, chi tiết, chờ duyệt, duyệt từng phiếu hoặc hàng loạt, trả lại, gửi lại và hủy theo điều kiện.</li>
+      <li><a href="#baocao">Dashboard, báo cáo và CSV</a> · Có mã. Dashboard ba vai trò chăn nuôi đã được kiểm tra theo bàn giao.</li>
+      <li><a href="#ai">Widget và trang trợ lý AI</a> · Có mã, API OpenAI thật chưa được kiểm chứng theo bàn giao.</li>
+      <li><a href="#tai-khoan">Tài khoản và phiên đăng nhập</a> · Có mã · OTP qua giao diện cần kiểm chứng thêm</li>
+      <li><a href="#quan-tri">Quản trị tài khoản</a> · Có mã · luồng mẫu 4 vai trò và thu hồi phiên đã kiểm tra</li>
+      <li><a href="#chuong-lo">Chuồng, lô nuôi và quyết toán</a> · Có mã · luồng kết thúc lô mẫu đã kiểm tra</li>
+      <li><a href="#phan-cong">Phân công và bàn giao</a> · Có mã</li>
+      <li><a href="#cham-soc">Chăm sóc và chốt nhật ký ngày</a> · Có mã · chăm sóc mẫu đã kiểm tra; còn tình huống cần thử</li>
+      <li><a href="#can-kiem">Cân mẫu và kiểm đếm</a> · Có mã · luồng mẫu đã kiểm tra</li>
+      <li><a href="#xuat-ban">Xuất bán</a> · Có mã · luồng xuất hết đàn mẫu đã kiểm tra</li>
+      <li><a href="#so-ky">Sổ phát sinh, điều chỉnh và khóa kỳ</a> · Có mã · đã có kiểm tra SQL và luồng mẫu</li>
+      <li><a href="#excel">Nhập nhật ký Excel</a> · Có mã · cần kiểm tra thêm kỳ khóa, trùng, đồng thời và file lớn</li>
+      <li><a href="#cam">Kế hoạch cám</a> · Có mã · đã có kiểm thử SQL</li>
+      <li><a href="#thu-y">Ghi nhận tiêm phòng và điều trị</a> · Dự kiến · ghi nhận quan sát sức khỏe đã có trong chăm sóc</li>
+      <li><a href="#chung-tu">Chứng từ đính kèm phiếu</a> · Dự kiến</li>
+      <li><a href="#xuat-mo-rong">Báo cáo theo ngày/kỳ và xuất Excel/PDF</a> · Dự kiến theo đặc tả · xuất CSV đã có</li>
+      <li><a href="#lich-su-ai">Lịch sử hỏi đáp và giám sát AI</a> · Dự kiến · hỏi đáp hiện có cần kiểm thử API thật</li>
+    </ul>
+    <p>Sơ đồ bao quát phạm vi nghiệp vụ của đồ án. RFID từng con, quản lý sinh sản/phả hệ, quản lý kho chuyên sâu, kế toán đầy đủ và thiết bị IoT thuộc phạm vi ngoài đồ án theo đặc tả.</p>
+    <p><a href="DAC_TA_HE_THONG.md">Đặc tả hệ thống</a> · <a href="BAN_GIAO_LAM_TIEP.md">Tài liệu bàn giao</a> · <a href="THEO_DOI_LAM_TIEP_2026-11-18.md">Kết quả và phạm vi kiểm tra</a></p>
+  </section>
+  <section id="phan-quyen">
+    <h2>Phạm vi thao tác theo vai trò</h2>
+    <ul>
+      <li><strong>Quản trị viên</strong> tạo tài khoản, gán vai trò, đặt lại mật khẩu và bật hoặc tắt tài khoản.</li>
+      <li><strong>Chủ trại</strong> quản lý chuồng, lô, phân công, duyệt phiếu và khóa hoặc mở kỳ theo lô.</li>
+      <li><strong>Quản lý</strong> làm việc trên lô được phân công, có thể duyệt phiếu chăm sóc, cân mẫu hoặc kiểm đếm do người khác lập nếu có quyền trên lô.</li>
+      <li><strong>Nhân viên</strong> lập và gửi các phiếu được phép trên lô được phân công. Phiếu do quản lý lập cần chủ trại duyệt.</li>
+    </ul>
+  </section>
+  <section id="phieu">
+    <h2>Vòng đời phiếu nghiệp vụ</h2>
+    <div class="canvas">
+      <svg viewBox="0 0 1100 920" role="img" aria-label="Vòng đời phiếu nghiệp vụ">
+        <rect x="10" y="10" width="310" height="900" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+        <rect x="320" y="10" width="460" height="900" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+        <rect x="780" y="10" width="310" height="900" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+        <path class="edge" d="M280 87H410"/>
+        <path class="edge" d="M690 87H935V122"/>
+        <path class="edge" d="M935 168V182H165V195"/><text class="guard" x="490" y="175">[Nháp]</text>
+        <path class="edge" d="M1055 145H1072V218H1055"/><text class="guard" x="996" y="194">[Gửi duyệt ngay]</text>
+        <path class="edge" d="M280 218H815"/>
+        <path class="edge" d="M935 241V263H165V277"/>
+        <path class="edge" d="M280 300H410"/>
+        <path class="edge" d="M690 291H815"/>
+        <path class="edge" d="M815 310H690"/>
+        <path class="edge" d="M550 323V357"/>
+        <path class="edge" d="M675 389H935V441"/><text class="guard" x="808" y="380">[Trả lại hợp lệ]</text>
+        <path class="edge" d="M815 464H280"/>
+        <path class="edge" d="M50 464H33V87H50"/><text class="guard" x="105" y="411">[Sửa và gửi lại]</text>
+        <path class="edge" d="M425 389H280"/><text class="guard" x="350" y="380">[Từ chối yêu cầu]</text>
+        <path class="edge" d="M550 421V527"/><text class="guard" x="608" y="506">[Duyệt hợp lệ]</text>
+        <path class="edge" d="M690 550H815"/>
+        <path class="edge" d="M935 573V607"/>
+        <path class="edge" d="M815 630H550V676"/>
+        <path class="edge" d="M675 708H935V755"/><text class="guard" x="806" y="698">[Có]</text>
+        <path class="edge" d="M550 740V755"/><text class="guard" x="592" y="746">[Không]</text>
+        <path class="edge" d="M410 778H308V851H280"/>
+        <path class="edge" d="M935 801V873H280"/>
+        <rect class="activity" x="50" y="64" width="230" height="46" rx="9"/><text x="165" y="85">Lập hoặc sửa phiếu</text><text x="165" y="102">Chăm sóc, cân mẫu, kiểm đếm…</text>
+        <rect class="activity" x="410" y="64" width="280" height="46" rx="9"/><text x="550" y="92">Kiểm tra quyền trên lô và dữ liệu</text>
+        <rect class="activity data" x="815" y="122" width="240" height="46" rx="9"/><text x="935" y="150">Lưu Nháp hoặc Chờ xác nhận</text>
+        <rect class="activity" x="50" y="195" width="230" height="46" rx="9"/><text x="165" y="223">Gửi duyệt nếu đang Nháp</text>
+        <rect class="activity data" x="815" y="195" width="240" height="46" rx="9"/><text x="935" y="223">Lưu trạng thái Chờ xác nhận</text>
+        <rect class="activity" x="50" y="277" width="230" height="46" rx="9"/><text x="165" y="305">Chọn duyệt hoặc nhập lý do trả lại</text>
+        <rect class="activity" x="410" y="277" width="280" height="46" rx="9"/><text x="550" y="305">Kiểm tra quyền và trạng thái phiếu</text>
+        <rect class="activity data" x="815" y="277" width="240" height="46" rx="9"/><text x="935" y="305">Đọc phiếu và chi tiết ghi nhận</text>
+        <path class="decision" d="M550 357L675 389 550 421 425 389Z"/><text x="550" y="394">Hợp lệ và chọn duyệt?</text>
+        <rect class="activity data" x="815" y="441" width="240" height="46" rx="9"/><text x="935" y="469">Lưu phiếu Trả lại và lý do</text>
+        <rect class="activity" x="50" y="366" width="230" height="46" rx="9"/><text x="165" y="394">Xem lý do thao tác bị từ chối</text>
+        <rect class="activity" x="50" y="441" width="230" height="46" rx="9"/><text x="165" y="469">Nhận lý do và sửa phiếu</text>
+        <rect class="activity" x="410" y="527" width="280" height="46" rx="9"/><text x="550" y="548">Bắt đầu giao dịch duyệt</text><text x="550" y="565">Kiểm tra điều kiện ghi sổ</text>
+        <rect class="activity data" x="815" y="527" width="240" height="46" rx="9"/><text x="935" y="555">Khóa hàng lô và lưu Chính thức</text>
+        <rect class="activity data" x="815" y="607" width="240" height="46" rx="9"/><text x="935" y="628">Ghi sổ nếu có phát sinh</text><text x="935" y="645">Ghi nhật ký kiểm toán</text>
+        <path class="decision" d="M550 676L675 708 550 740 425 708Z"/><text x="550" y="713">Ghi thành công?</text>
+        <rect class="activity data" x="815" y="755" width="240" height="46" rx="9"/><text x="935" y="783">Commit giao dịch</text>
+        <rect class="activity" x="410" y="755" width="280" height="46" rx="9"/><text x="550" y="783">Rollback và báo lỗi</text>
+        <rect class="activity" x="50" y="839" width="230" height="46" rx="9"/><text x="165" y="867">Xem kết quả duyệt</text>
+      </svg>
+    </div>
+  </section>
+  <section id="baocao">
+    <h2>Báo cáo và xuất CSV</h2>
+    <div class="canvas">
+      <svg viewBox="0 0 1100 545" role="img" aria-label="Báo cáo và xuất CSV">
+        <rect x="10" y="10" width="310" height="525" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+        <rect x="320" y="10" width="460" height="525" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+        <rect x="780" y="10" width="310" height="525" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+        <path class="edge" d="M280 87H415"/>
+        <path class="edge" d="M685 87H935V134"/>
+        <path class="edge" d="M935 180V190H550V207"/>
+        <path class="edge" d="M550 253V282"/>
+        <path class="edge" d="M550 346V381"/><text class="guard" x="591" y="365">[Không]</text>
+        <path class="edge" d="M662.5 314H712V368"/><text class="guard" x="690" y="304">[Có]</text>
+        <path class="edge" d="M550 427V443H165V457"/>
+        <path class="edge" d="M712 414V480H280"/>
+        <rect class="activity" x="50" y="64" width="230" height="46" rx="9"/><text x="165" y="92">Mở báo cáo hoặc yêu cầu xuất CSV</text>
+        <rect class="activity" x="415" y="64" width="270" height="46" rx="9"/><text x="550" y="85">Xác định lô được phép xem</text><text x="550" y="102">Áp dụng bộ lọc trạng thái</text>
+        <rect class="activity data" x="815" y="134" width="240" height="46" rx="9"/><text x="935" y="162">Đọc lô và dữ liệu nghiệp vụ</text>
+        <rect class="activity" x="415" y="207" width="270" height="46" rx="9"/><text x="550" y="235">Tổng hợp số liệu theo lô</text>
+        <path class="decision" d="M550 282L662.5 314 550 346 437.5 314Z"/><text x="550" y="319">Xuất CSV?</text>
+        <rect class="activity" x="427.5" y="381" width="245" height="46" rx="9"/><text x="550" y="409">Hiển thị báo cáo</text>
+        <rect class="activity" x="50" y="457" width="230" height="46" rx="9"/><text x="165" y="485">Xem báo cáo hoặc tải CSV</text>
+        <rect class="activity" x="657" y="368" width="110" height="46" rx="9"/><text x="712" y="396">Tạo CSV</text>
+      </svg>
+    </div>
+  </section>
+  <section id="ai">
+    <h2>Hỏi đáp với trợ lý AI</h2>
+    <div class="canvas">
+      <svg viewBox="0 0 1100 620" role="img" aria-label="Hỏi đáp với trợ lý AI">
+        <rect x="10" y="10" width="310" height="600" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+        <rect x="320" y="10" width="460" height="600" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+        <rect x="780" y="10" width="310" height="600" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+        <path class="edge" d="M280 87H410"/>
+        <path class="edge" d="M550 110V141"/>
+        <path class="edge" d="M425 173H280"/><text class="guard" x="355" y="164">[Không]</text>
+        <path class="edge" d="M550 205V222"/><text class="guard" x="575" y="220">[Có]</text>
+        <path class="edge" d="M675 254H935V297"/><text class="guard" x="810" y="244">[Một lô / Toàn trại]</text>
+        <path class="edge" d="M935 343V392H690"/>
+        <path class="edge" d="M550 415V452"/>
+        <path class="edge" d="M425 254H367V475H410"/><text class="guard" x="396" y="305">[Kiến thức chung]</text>
+        <path class="edge" d="M550 498V550H280"/>
+        <rect class="activity" x="50" y="64" width="230" height="46" rx="9"/><text x="165" y="92">Nhập câu hỏi và chọn phạm vi</text>
+        <rect class="activity" x="410" y="64" width="280" height="46" rx="9"/><text x="550" y="92">Kiểm tra nội dung, lịch sử và quyền</text>
+        <path class="decision" d="M550 141L675 173 550 205 425 173Z"/><text x="550" y="178">Yêu cầu hợp lệ?</text>
+        <rect class="activity" x="50" y="150" width="230" height="46" rx="9"/><text x="165" y="178">Nhận thông báo lỗi</text>
+        <path class="decision" d="M550 222L675 254 550 286 425 254Z"/><text x="550" y="259">Phạm vi hỏi đáp?</text>
+        <rect class="activity data" x="815" y="297" width="240" height="46" rx="9"/><text x="935" y="318">Đọc dữ liệu lô được phép</text><text x="935" y="335">Một lô hoặc các lô trong phạm vi</text>
+        <rect class="activity" x="410" y="369" width="280" height="46" rx="9"/><text x="550" y="397">Tạo ngữ cảnh chăn nuôi</text>
+        <rect class="activity" x="410" y="452" width="280" height="46" rx="9"/><text x="550" y="473">Gửi câu hỏi đến OpenAI</text><text x="550" y="490">Kèm ngữ cảnh nếu có</text>
+        <rect class="activity" x="50" y="527" width="230" height="46" rx="9"/><text x="165" y="555">Xem câu trả lời hoặc lỗi</text>
+      </svg>
+    </div>
+  </section>
+  <section id="tai-khoan">
+    <h2>Tài khoản và phiên đăng nhập</h2>
+    <p><strong>Có mã · OTP qua giao diện cần kiểm chứng thêm</strong></p>
+    <p>Đăng ký, nhận/gửi lại OTP; đăng nhập, quên/đặt lại hoặc đổi mật khẩu; xem/sửa hồ sơ; đăng xuất.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Tài khoản và phiên đăng nhập">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="83">Chọn tác vụ tài khoản</text><text x="165" y="100">Nhập email hoặc thông tin hồ sơ</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra dữ liệu và trạng thái</text><text x="550" y="165">Xác minh OTP/mã đặt lại khi cần</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Đọc hoặc cập nhật tài khoản</text><text x="935" y="230">Lưu thông tin Identity theo tác vụ</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="278">Cấp/thu hồi phiên hoặc báo lỗi</text><text x="550" y="295">Tài khoản thiếu vai trò → chờ cấp quyền</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Areas/Identity/Pages/Account/Register.cshtml.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="quan-tri">
+    <h2>Quản trị tài khoản</h2>
+    <p><strong>Có mã · luồng mẫu 4 vai trò và thu hồi phiên đã kiểm tra</strong></p>
+    <p>Thiết lập quản trị lần đầu, lọc danh sách, tạo người dùng, đặt lại mật khẩu, gán vai trò, bật/tắt tài khoản.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Quản trị tài khoản">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Chọn thao tác quản trị</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra quyền quản trị</text><text x="550" y="165">Kiểm tra tài khoản đích và vai trò</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Đọc/ghi tài khoản và vai trò</text><text x="935" y="230">Cập nhật trạng thái khi bật/tắt</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="278">Thông báo kết quả</text><text x="550" y="295">Phiên của tài khoản bị tắt mất quyền</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Controllers/AdminController.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="chuong-lo">
+    <h2>Chuồng, lô nuôi và quyết toán</h2>
+    <p><strong>Có mã · luồng kết thúc lô mẫu đã kiểm tra</strong></p>
+    <p>Xem danh sách/chi tiết, tạo và sửa chuồng/lô, đổi trạng thái chuồng, mở đàn qua phiếu, xem quyết toán, kết thúc và mở lại lô.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Chuồng, lô nuôi và quyết toán">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Chọn thao tác chuồng hoặc lô</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra quyền và điều kiện thao tác</text><text x="550" y="165">Kiểm tra số đàn khi kết thúc lô</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Đọc/ghi chuồng, lô và trạng thái</text><text x="935" y="230">Đọc sổ phát sinh để đối chiếu</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="278">Hiển thị chi tiết hoặc quyết toán</text><text x="550" y="295">Trả lý do nếu không đủ điều kiện</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Controllers/LoNuoiController.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="phan-cong">
+    <h2>Phân công và bàn giao</h2>
+    <p><strong>Có mã</strong></p>
+    <p>Xem lịch sử; tạo phân công theo lô và thời gian; kết thúc phân công; bàn giao từ người cũ sang người mới.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Phân công và bàn giao">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Chọn lô và người phụ trách</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra quyền, vai trò, thời gian</text><text x="550" y="165">Áp dụng điều kiện phân công/bàn giao</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Đọc/ghi phân công theo lô</text><text x="935" y="230">Cập nhật mốc kết thúc hoặc bàn giao</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="286">Hiển thị lịch sử và phạm vi mới</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Controllers/PhanCongController.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="cham-soc">
+    <h2>Chăm sóc và chốt nhật ký ngày</h2>
+    <p><strong>Có mã · chăm sóc mẫu đã kiểm tra; còn tình huống cần thử</strong></p>
+    <p>Ghi cám, chết, quan sát; theo dõi mục thiếu; xác nhận mục kiểm tra; chốt ngày, chốt nhanh, chốt bù, bỏ chốt và xử lý nhập muộn theo quyền.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Chăm sóc và chốt nhật ký ngày">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Chọn lô, ngày và thao tác</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra quyền, trạng thái ngày/kỳ</text><text x="550" y="165">Xử lý phiếu hoặc yêu cầu chốt</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Đọc/ghi phiếu và nhật ký ngày</text><text x="935" y="230">Cập nhật cờ theo ghi nhận</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="278">Hiển thị ngày đã chốt, mục thiếu</text><text x="550" y="295">Hoặc lý do từ chối</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Controllers/NhatKyNgayController.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="can-kiem">
+    <h2>Cân mẫu và kiểm đếm</h2>
+    <p><strong>Có mã · luồng mẫu đã kiểm tra</strong></p>
+    <p>Cân mẫu tính khối lượng bình quân; kiểm đếm đối chiếu số thực tế với tồn sổ. Nếu cần sửa tồn, chuyển sang quy trình điều chỉnh.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Cân mẫu và kiểm đếm">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Nhập số liệu cân hoặc kiểm đếm</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra số liệu và gửi duyệt</text><text x="550" y="165">Khi đối chiếu, tính chênh lệch</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Lưu kết quả cân hoặc kiểm đếm</text><text x="935" y="230">Đọc số tồn sổ để đối chiếu</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="278">Trả kết quả bình quân/chênh lệch</text><text x="550" y="295">Giữ nguyên số tồn khi kiểm đếm</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Controllers/KiemDemController.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="xuat-ban">
+    <h2>Xuất bán</h2>
+    <p><strong>Có mã · luồng xuất hết đàn mẫu đã kiểm tra</strong></p>
+    <p>Lập phiếu xuất, chủ trại duyệt, kiểm tra tồn trong giao dịch. Khi đủ điều kiện, chủ trại có thể kết thúc lô.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Xuất bán">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Lập phiếu hoặc duyệt xuất bán</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra thẩm quyền, kỳ và tồn</text><text x="550" y="165">Bắt đầu giao dịch khi duyệt</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Khóa hàng lô và ghi giảm đàn</text><text x="935" y="230">Lưu phiếu chính thức cùng giao dịch</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="278">Xác nhận xuất hoặc báo lỗi</text><text x="550" y="295">Cập nhật số tồn sau giao dịch</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Controllers/PhieuNghiepVuController.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="so-ky">
+    <h2>Sổ phát sinh, điều chỉnh và khóa kỳ</h2>
+    <p><strong>Có mã · đã có kiểm tra SQL và luồng mẫu</strong></p>
+    <p>Xem biến động theo thời gian; lập điều chỉnh từ phiếu chính thức và lưu dấu vết; chủ trại khóa hoặc mở kỳ theo tháng/lô, kèm lý do.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Sổ phát sinh, điều chỉnh và khóa kỳ">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Xem sổ, lập điều chỉnh hoặc khóa kỳ</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra quyền, kỳ và phiếu gốc</text><text x="550" y="165">Duyệt điều chỉnh theo thẩm quyền</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Đọc/ghi sổ và nhật ký kiểm toán</text><text x="935" y="230">Lưu bút toán đảo/thay thế hoặc khóa kỳ</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="278">Hiển thị số tồn hoặc trạng thái kỳ</text><text x="550" y="295">Từ chối thao tác trái điều kiện</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Controllers/KhoaKyController.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="excel">
+    <h2>Nhập nhật ký Excel</h2>
+    <p><strong>Có mã · cần kiểm tra thêm kỳ khóa, trùng, đồng thời và file lớn</strong></p>
+    <p>Tải mẫu, tải lên, xem trước lỗi từng dòng, xác nhận nhập và xem kết quả. Phiếu sinh ra tiếp tục theo luồng nghiệp vụ áp dụng.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Nhập nhật ký Excel">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="83">Tải mẫu, tải tệp và xem trước</text><text x="165" y="100">Xác nhận nhập sau khi kiểm tra</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Đọc tệp và kiểm tra dòng dữ liệu</text><text x="550" y="165">Khi xác nhận, kiểm tra lại quyền/kỳ</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Lưu dữ liệu được chấp nhận</text><text x="935" y="230">Ghi nhận kết quả đợt nhập</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="286">Hiển thị kết quả và lỗi từng dòng</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Controllers/LoNuoiController.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="cam">
+    <h2>Kế hoạch cám</h2>
+    <p><strong>Có mã · đã có kiểm thử SQL</strong></p>
+    <p>Đặt định mức tháng, phân bổ cám theo bốn tuần, đối chiếu tiêu thụ thực tế. Dữ liệu JSON cũ có đường chuyển sang SQL.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Kế hoạch cám">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Nhập định mức hoặc phân bổ tuần</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra quyền, số liệu và kỳ khóa</text><text x="550" y="165">Xử lý xung đột cập nhật</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Lưu KeHoachCams theo lô/kỳ</text><text x="935" y="230">Dùng RowVersion khi ghi</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="286">Hiển thị kế hoạch hoặc báo xung đột</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="../src/PigFarmAI.Web/Controllers/BaoCaoController.cs">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="thu-y">
+    <h2>Ghi nhận tiêm phòng và điều trị</h2>
+    <p><strong>Dự kiến · ghi nhận quan sát sức khỏe đã có trong chăm sóc</strong></p>
+    <p>Luồng mục tiêu cho nhật ký thú y của lô. Đây là nghiệp vụ ghi nhận những gì đã thực hiện trong thực tế.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Ghi nhận tiêm phòng và điều trị">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Chọn lô và khai báo lần ghi nhận</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra quyền, ngày và dữ liệu</text><text x="550" y="165">Áp dụng quy trình duyệt được thiết kế</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Lưu nhật ký thú y theo lô</text><text x="935" y="230">Lưu người thực hiện và ghi chú</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="286">Hiển thị lịch sử theo lô</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="DAC_TA_HE_THONG.md">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="chung-tu">
+    <h2>Chứng từ đính kèm phiếu</h2>
+    <p><strong>Dự kiến</strong></p>
+    <p>Tải ảnh/PDF, liên kết với phiếu, xem/tải theo quyền. Nội dung tệp lưu trong kho riêng ngoài thư mục công khai.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Chứng từ đính kèm phiếu">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Chọn phiếu, tải lên hoặc xem tệp</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra quyền trên phiếu và tệp</text><text x="550" y="165">Lưu/đọc nội dung từ kho riêng</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Lưu hoặc đọc liên kết phiếu–tệp</text><text x="935" y="230">Và thông tin tệp</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="278">Trả tệp cho người có quyền</text><text x="550" y="295">Hoặc thông báo từ chối</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="BAN_GIAO_LAM_TIEP.md">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="xuat-mo-rong">
+    <h2>Báo cáo theo ngày/kỳ và xuất Excel/PDF</h2>
+    <p><strong>Dự kiến theo đặc tả · xuất CSV đã có</strong></p>
+    <p>Mở rộng bộ lọc theo thời gian và định dạng xuất báo cáo tổng hợp số đàn, thức ăn theo lô.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Báo cáo theo ngày/kỳ và xuất Excel/PDF">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Chọn phạm vi, thời gian, định dạng</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="156">Kiểm tra quyền và tổng hợp báo cáo</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="221">Đọc dữ liệu lô theo thời gian</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="286">Trả tệp Excel hoặc PDF</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="DAC_TA_HE_THONG.md">Nguồn đối chiếu</a></p>
+  </section>
+  <section id="lich-su-ai">
+    <h2>Lịch sử hỏi đáp và giám sát AI</h2>
+    <p><strong>Dự kiến · hỏi đáp hiện có cần kiểm thử API thật</strong></p>
+    <p>Lưu lịch sử theo tài khoản và phạm vi; hiển thị nguồn số liệu theo thiết kế; tổng hợp token và hiệu năng cho quản trị viên theo quyền.</p>
+    <div class="canvas">
+    <svg viewBox="0 0 1100 387" role="img" aria-label="Lịch sử hỏi đáp và giám sát AI">
+      <rect x="10" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="10" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="165" y="36">Người dùng</text>
+      <rect x="320" y="10" width="460" height="367" fill="#f1f7f8" stroke="#859bad"/><rect x="320" y="10" width="460" height="39" fill="#17394f"/><text class="lane-title" x="550" y="36">Hệ thống</text>
+      <rect x="780" y="10" width="310" height="367" fill="#f7faff" stroke="#859bad"/><rect x="780" y="10" width="310" height="39" fill="#17394f"/><text class="lane-title" x="935" y="36">Database</text>
+      <path class="edge" d="M297.5 86H550V127"/>
+      <path class="edge" d="M700 151H935V192"/>
+      <path class="edge" d="M935 240V281H700"/>
+      <path class="edge" d="M400 281H165V322"/>
+      <rect class="activity" x="32.5" y="62" width="265" height="48" rx="9"/><text x="165" y="91">Xem lịch sử hoặc thống kê sử dụng</text>
+      <rect class="activity" x="400" y="127" width="300" height="48" rx="9"/><text x="550" y="148">Kiểm tra tài khoản và phạm vi</text><text x="550" y="165">Tổng hợp chỉ số cho quản trị</text>
+      <rect class="activity data" x="805" y="192" width="260" height="48" rx="9"/><text x="935" y="213">Đọc lịch sử hỏi đáp theo phạm vi</text><text x="935" y="230">Đọc sự kiện sử dụng AI</text>
+      <rect class="activity" x="400" y="257" width="300" height="48" rx="9"/><text x="550" y="286">Trả lịch sử hoặc chỉ số được phép</text>
+      <rect class="activity" x="32.5" y="322" width="265" height="48" rx="9"/><text x="165" y="351">Xem kết quả</text>
+    </svg>
+    </div>
+    <p class="source"><a href="DAC_TA_HE_THONG.md">Nguồn đối chiếu</a></p>
+  </section>
+  <footer>
+    <p>Ở bước chọn chức năng, quản trị viên quản lý tài khoản. Các vai trò chăn nuôi làm việc với chuồng, lô, phân công, phiếu, báo cáo hoặc trợ lý AI theo quyền. Khi duyệt phiếu, hệ thống cập nhật sổ phát sinh nếu nghiệp vụ có bút toán.</p>
+    <p>Nguồn đối chiếu trong dự án ·
+      <a href="../src/PigFarmAI.Web/Controllers/HomeController.cs">Trang tổng quan và vai trò</a> ·
+      <a href="../src/PigFarmAI.Web/Controllers/AdminController.cs">Quản trị tài khoản</a> ·
+      <a href="../src/PigFarmAI.Web/Controllers/PhieuNghiepVuController.cs">Phiếu nghiệp vụ</a> ·
+      <a href="../src/PigFarmAI.Web/Controllers/TroLyAIController.cs">Trợ lý AI</a>
+    </p>
+  </footer>
+</main>
+</html>

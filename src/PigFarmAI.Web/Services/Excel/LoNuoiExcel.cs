@@ -381,7 +381,8 @@ public sealed class LoNuoiImportRow
     public string RawTongKgGiong { get; set; } = "";
 
     // Kết quả đối chiếu với hệ thống
-    public long? ChuongId { get; set; }
+    public List<long> ChuongIds { get; } = [];
+    public string[] BarnCodes => MaChuong.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
     public string? TenChuong { get; set; }
     public int? SucChua { get; set; }
 
@@ -596,18 +597,31 @@ public static class LoNuoiImportValidator
                 seenMaLo[row.MaLo] = row.RowNumber;
 
             // 2. Chuồng nuôi
-            ChuongLookup? chuong = null;
-            if (string.IsNullOrWhiteSpace(row.MaChuong))
+            var barns = new List<ChuongLookup>();
+            var codes = chuongs.ContainsKey(row.MaChuong) ? new[] { row.MaChuong } : row.BarnCodes;
+            row.ChuongIds.Clear();
+            row.TenChuong = null;
+            row.SucChua = null;
+            if (codes.Length == 0)
                 row.Errors.Add("Thiếu Mã chuồng (MaChuong).");
-            else if (!chuongs.TryGetValue(row.MaChuong, out chuong))
-                row.Errors.Add($"Mã chuồng '{row.MaChuong}' chưa có trong hệ thống. Hãy tạo chuồng trước (xem sheet {LoNuoiExcelTemplate.BarnSheetName}).");
-            else
+
+            foreach (var code in codes.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                row.ChuongId = chuong.ChuongId;
-                row.TenChuong = chuong.TenChuong;
-                row.SucChua = chuong.SucChua;
-                if (!chuong.DangHoatDong)
-                    row.Errors.Add($"Chuồng {chuong.MaChuong} đang ngưng hoạt động.");
+                if (!chuongs.TryGetValue(code, out var barn))
+                {
+                    row.Errors.Add($"Mã chuồng '{code}' chưa có trong hệ thống. Hãy tạo chuồng trước.");
+                    continue;
+                }
+                barns.Add(barn);
+                row.ChuongIds.Add(barn.ChuongId);
+                if (!barn.DangHoatDong)
+                    row.Errors.Add($"Chuồng {barn.MaChuong} đang ngưng hoạt động.");
+            }
+            if (barns.Count > 0)
+            {
+                row.TenChuong = string.Join(", ", barns.Select(c => c.TenChuong));
+                var capacity = barns.Sum(c => (long)c.SucChua);
+                row.SucChua = (int)Math.Min(capacity, int.MaxValue);
             }
 
             // 3. Ngày nhập đàn
@@ -627,8 +641,8 @@ public static class LoNuoiImportValidator
                     : $"Số lượng heo '{row.RawSoLuongHeo}' phải là số nguyên.");
             else if (row.SoLuongHeo <= 0)
                 row.Errors.Add("Số lượng heo phải lớn hơn 0.");
-            else if (chuong != null && row.SoLuongHeo > chuong.SucChua)
-                row.Errors.Add($"Số lượng ({row.SoLuongHeo} con) vượt sức chứa chuồng {chuong.MaChuong} ({chuong.SucChua} con).");
+            else if (row.SucChua.HasValue && row.SoLuongHeo > row.SucChua)
+                row.Errors.Add($"Số lượng ({row.SoLuongHeo} con) vượt sức chứa của lô ({row.SucChua} con).");
 
             // 5. Tổng khối lượng giống
             if (!row.TongKgGiong.HasValue)
@@ -648,14 +662,15 @@ public static class LoNuoiImportValidator
 
             // 7. Quy tắc BR-01: mỗi chuồng chỉ có 1 lô đang hoạt động
             bool maLoExists = !string.IsNullOrWhiteSpace(row.MaLo) && existingMaLo.Contains(row.MaLo);
-            if (chuong != null && !maLoExists)
+            if (!maLoExists)
             {
-                if (!string.IsNullOrEmpty(chuong.MaLoDangNuoi))
-                    row.Errors.Add($"Chuồng {chuong.MaChuong} đang có lô {chuong.MaLoDangNuoi} hoạt động. Cần kết thúc lô đó trước.");
-                else if (seenChuong.TryGetValue(chuong.MaChuong, out var chuongRow))
-                    row.Errors.Add($"Chuồng {chuong.MaChuong} đã được dùng cho lô khác ở dòng {chuongRow} trong tệp.");
-                else if (row.Errors.Count == 0)
-                    seenChuong[chuong.MaChuong] = row.RowNumber;
+                foreach (var barn in barns)
+                {
+                    if (!string.IsNullOrEmpty(barn.MaLoDangNuoi))
+                        row.Errors.Add($"Chuồng {barn.MaChuong} đang có lô {barn.MaLoDangNuoi} hoạt động. Cần kết thúc lô đó trước.");
+                    else if (seenChuong.TryGetValue(barn.MaChuong, out var barnRow))
+                        row.Errors.Add($"Chuồng {barn.MaChuong} đã được dùng cho lô khác ở dòng {barnRow} trong tệp.");
+                }
             }
 
             // 8. Chống nhập trùng lần 2 (idempotent)
@@ -670,6 +685,11 @@ public static class LoNuoiImportValidator
                 row.Errors.Add($"Mã phiếu {row.MaPhieu} đã tồn tại trong hệ thống.");
 
             row.Status = row.Errors.Count > 0 ? LoNuoiImportStatus.Loi : LoNuoiImportStatus.HopLe;
+            if (row.Status == LoNuoiImportStatus.HopLe)
+            {
+                foreach (var barn in barns)
+                    seenChuong[barn.MaChuong] = row.RowNumber;
+            }
         }
     }
 }

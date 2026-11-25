@@ -44,21 +44,29 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
             var permitted = await authorization.GetPermittedLoIdsAsync(User);
+            if (isQuanLy && !isChuTrai)
+            {
+                var shiftTime = DateTime.Now;
+                permitted = await context.PhanCongs.AsNoTracking()
+                    .Where(p => permitted.Contains(p.LoId) && p.NguoiDungId == userId &&
+                        p.TuLuc <= shiftTime && (p.DenLuc == null || p.DenLuc > shiftTime))
+                    .Select(p => p.LoId).Distinct().ToListAsync();
+            }
             var barns = context.Chuongs.AsQueryable();
             if (!isChuTrai)
                 barns = barns.Where(c => c.LoNuois.Any(l => permitted.Contains(l.LoId)));
 
             model.TongSoChuong = await barns.CountAsync();
-            model.TongSucChua = await barns.SumAsync(c => (int?)c.SucChua) ?? 0;
+            model.TongSucChua = await barns.Where(c => c.DangHoatDong).SumAsync(c => (int?)c.SucChua) ?? 0;
 
             var batches = await context.LoNuois.AsNoTracking()
-                .Include(l => l.Chuong)
+                .Include(l => l.Chuongs)
                 .Include(l => l.PhanCongs).ThenInclude(p => p.NguoiDung)
                 .Where(l => l.DangHoatDong && permitted.Contains(l.LoId))
                 .ToListAsync();
 
             model.SoLoDangNuoi = batches.Count;
-            model.ChuongDangDung = batches.Select(l => l.ChuongId).Distinct().Count();
+            model.ChuongDangDung = batches.SelectMany(l => l.Chuongs.Select(c => c.ChuongId)).Distinct().Count();
 
             // Phiếu chờ duyệt & phiếu trả lại (phân tách đúng thẩm quyền Chủ trại vs Quản lý)
             var pendingTicketsQuery = context.PhieuNghiepVus.AsNoTracking()
@@ -319,9 +327,6 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 int soNgayNuoi = openingAt.HasValue ? metricService.CalculateAgeInDays(openingAt.Value, today) : 0;
                 decimal? trongLuongHienTai = metricService.EstimateCurrentWeightKg(kgCanMauGanNhat, trongLuongGiongBinhQuan, soNgayNuoi, initial);
 
-                // Kiểm tra lịch cân mẫu định kỳ (Mốc 30, 60, 90, 110 ngày tuổi)
-                bool coLichCanMauSapToi = metricService.IsSampleWeighingWindow(soNgayNuoi);
-
                 // Tính lệnh cám hôm nay (chia từ Quỹ Tuần theo số heo chốt hôm qua / tồn hiện tại)
                 monthQuotas.TryGetValue(batch.LoId, out var mq);
                 decimal fallbackDailyKg = metricService.CalculateSuggestedDailyFeedKg(stock, soNgayNuoi);
@@ -331,8 +336,8 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 {
                     LoId = batch.LoId,
                     MaLo = batch.MaLo,
-                    TenChuong = batch.Chuong?.TenChuong ?? "",
-                    MaChuong = batch.Chuong?.MaChuong ?? "",
+                    TenChuong = batch.TenCacChuong,
+                    MaChuong = batch.MaCacChuong,
                     NgayBatDau = openingAt ?? today,
                     SoConBanDau = initial,
                     SoConHienTai = stock,
@@ -341,10 +346,9 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     QuanLyPhuTrach = managerName,
                     NhanVienPhuTrach = staffNames,
                     TrangThai = initial > 0 ? "Đang nuôi" : "Chờ mở đàn",
-                    SucChuaChuong = batch.Chuong?.SucChua ?? 0,
+                    SucChuaChuong = batch.TongSucChua,
                     TrongLuongBinhQuanKg = trongLuongHienTai,
                     DuKienXuatBan = duKienXuat,
-                    CoLichCanMauSapToi = coLichCanMauSapToi,
                     LenhCamHomNayKg = lenhCamHomNayKg,
                     LenhCamTuKeHoachTuan = isFromWeeklyPlan
                 };
@@ -413,7 +417,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     model.Alerts.Add(new DashboardAlertViewModel
                     {
                         Level = "warning",
-                        Title = $"Lô {batch.MaLo} ({batch.Chuong?.MaChuong}) chưa ghi nhận cấp cám hôm nay",
+                        Title = $"Lô {batch.MaLo} ({batch.MaCacChuong}) chưa ghi nhận cấp cám hôm nay",
                         Description = isNhanVien
                             ? "Vui lòng thực hiện cho ăn theo lệnh và lập phiếu chăm sóc."
                             : (isQuanLy ? "Nhắc nhân viên chăm sóc lập phiếu cấp cám và duyệt ca trực." : "Quản lý và nhân viên chưa hoàn tất ghi nhận cấp cám hôm nay."),
@@ -425,27 +429,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     });
                 }
 
-                // 3. Cảnh báo đến kỳ cân mẫu định kỳ
-                if (initial > 0 && coLichCanMauSapToi && (canMauGanNhat == null || (today - canMauGanNhat.PhatSinhLuc.Date).Days > 10))
-                {
-                    model.SoLoDenLichCanMau++;
-                    if (isChuTrai || isQuanLy)
-                    {
-                        model.Alerts.Add(new DashboardAlertViewModel
-                        {
-                            Level = "info",
-                            Title = $"Lô {batch.MaLo} ({soNgayNuoi} ngày tuổi) đến kỳ cân mẫu định kỳ",
-                            Description = "Cân mẫu ngẫu nhiên đại diện đàn để cập nhật chỉ số tăng trọng và FCR.",
-                            Controller = "PhieuNghiepVu",
-                            Action = "CreateCanMau",
-                            LoId = batch.LoId,
-                            BatchCode = batch.MaLo,
-                            ActionText = "+ Cân mẫu"
-                        });
-                    }
-                }
-
-                // 4. Cảnh báo sắp đến ngày xuất bán hoặc quá hạn
+                // 3. Cảnh báo sắp đến ngày xuất bán hoặc quá hạn
                 if (duKienXuat.HasValue && stock > 0)
                 {
                     int daysRemaining = (int)(duKienXuat.Value.Date - today).TotalDays;
@@ -458,7 +442,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                             {
                                 Level = "warning",
                                 Title = $"Lô {batch.MaLo} sắp đến hạn xuất chuồng (còn {daysRemaining} ngày - {duKienXuat.Value:dd/MM})",
-                                Description = $"Hiện còn {stock} con tại chuồng {batch.Chuong?.MaChuong}. Chuẩn bị liên hệ thương lái và lập đơn xuất.",
+                                Description = $"Lô hiện còn {stock} con. Chuồng nuôi {batch.MaCacChuong}. Chuẩn bị liên hệ thương lái và lập đơn xuất.",
                                 Controller = "PhieuNghiepVu",
                                 Action = "CreateXuatBan",
                                 LoId = batch.LoId,
@@ -569,7 +553,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
         catch (Exception ex)
         {
             logger.LogError(ex, "Không thể tải tổng quan trang trại");
-            model = new DashboardViewModel { HasRealData = false, TyLeSongTrungBinh = 0 };
+            model = new DashboardViewModel { HasRealData = false, IsChuTrai = isChuTrai, IsQuanLy = isQuanLy, IsNhanVien = isNhanVien };
         }
         return View(model);
     }

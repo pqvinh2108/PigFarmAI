@@ -33,13 +33,16 @@ public class ChuongViewModel
     public double TyLeLapDay => SucChua > 0 ? Math.Clamp(100.0 * SoHeoHienTai / SucChua, 0, 100) : 0;
 }
 
+public sealed record LoNuoiIndexViewModel(
+    IReadOnlyList<LoNuoiViewModel> Items, string? Query, string? Status, int Page, int PageCount, int Total);
+
 public class LoNuoiViewModel
 {
     public long LoId { get; set; }
 
-    [Required(ErrorMessage = "Vui lòng chọn chuồng nuôi")]
+    [MinLength(1, ErrorMessage = "Vui lòng chọn ít nhất một chuồng nuôi")]
     [Display(Name = "Chuồng nuôi")]
-    public long ChuongId { get; set; }
+    public List<long> ChuongIds { get; set; } = [];
 
     public string? TenChuong { get; set; }
     public string? MaChuong { get; set; }

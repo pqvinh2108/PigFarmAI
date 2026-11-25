@@ -9,6 +9,7 @@ using PigFarmAI.Web.Models.ViewModels;
 using PigFarmAI.Web.Data;
 using PigFarmAI.Web.Services;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Options;
 
 namespace PigFarmAI.Web.Controllers;
 
@@ -19,16 +20,18 @@ public class AdminController : Controller
     private readonly ApplicationDbContext _context;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IOpenAiChatService _chatService;
+    private readonly OpenAiOptions _openAiOptions;
 
     public AdminController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager,
         ApplicationDbContext context, SignInManager<ApplicationUser> signInManager,
-        IOpenAiChatService chatService)
+        IOpenAiChatService chatService, IOptions<OpenAiOptions> openAiOptions)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _context = context;
         _signInManager = signInManager;
         _chatService = chatService;
+        _openAiOptions = openAiOptions.Value;
     }
 
     // GET: Admin/Index
@@ -42,7 +45,7 @@ public class AdminController : Controller
             TongSoUsers = users.Count,
             SoBiKhoa = users.Count(u => !u.DangHoatDong),
             OpenAiConfigured = _chatService.IsConfigured,
-            OpenAiModel = "gpt-4.1-mini",
+            OpenAiModel = _openAiOptions.Model,
             TongSoChuong = await _context.Chuongs.CountAsync(),
             TongSoLo = await _context.LoNuois.CountAsync()
         };
@@ -389,21 +392,9 @@ public class AdminController : Controller
         var result = await _userManager.AddToRoleAsync(targetUser, roleName);
         if (result.Succeeded)
         {
-            if (roleName == AppRoles.Admin)
-            {
-                var activeAssignments = await _context.PhanCongs
-                    .Where(p => p.NguoiDungId == targetUser.Id && (p.DenLuc == null || p.DenLuc > DateTime.Now))
-                    .ToListAsync();
-                foreach (var p in activeAssignments)
-                {
-                    p.DenLuc = DateTime.Now;
-                    p.GhiChu = (p.GhiChu ?? "") + " [Tự động đóng do đổi vai trò sang ADMIN]";
-                }
-                if (activeAssignments.Any())
-                {
-                    await _context.SaveChangesAsync();
-                }
-            }
+            var canceledSchedules = roleName == AppRoles.Admin
+                ? await CloseAssignmentsAsync(targetUser.Id, "đổi vai trò sang ADMIN")
+                : 0;
 
             // Ghi nhật ký kiểm toán
             var currentAdminId = _userManager.GetUserId(User) ?? "";
@@ -412,7 +403,7 @@ public class AdminController : Controller
                 NguoiDungId = currentAdminId,
                 ThoiDiem = DateTime.Now,
                 HanhDong = "DOI_VAI_TRO",
-                NoiDung = $"Đổi vai trò tài khoản '{targetUser.UserName}' từ '{oldRole}' sang '{roleName}'"
+                NoiDung = $"Đổi vai trò tài khoản '{targetUser.UserName}' từ '{oldRole}' sang '{roleName}'. Hủy {canceledSchedules} lịch chưa bắt đầu."
             });
             await _context.SaveChangesAsync();
 
@@ -456,21 +447,9 @@ public class AdminController : Controller
         }
         targetUser.DangHoatDong = !targetUser.DangHoatDong;
 
-        if (!targetUser.DangHoatDong)
-        {
-            var activeAssignments = await _context.PhanCongs
-                .Where(p => p.NguoiDungId == targetUser.Id && (p.DenLuc == null || p.DenLuc > DateTime.Now))
-                .ToListAsync();
-            foreach (var p in activeAssignments)
-            {
-                p.DenLuc = DateTime.Now;
-                p.GhiChu = (p.GhiChu ?? "") + " [Tự động đóng do tài khoản bị tạm khóa]";
-            }
-            if (activeAssignments.Any())
-            {
-                await _context.SaveChangesAsync();
-            }
-        }
+        var canceledSchedules = !targetUser.DangHoatDong
+            ? await CloseAssignmentsAsync(targetUser.Id, "tài khoản bị tạm khóa")
+            : 0;
 
         var result = await _userManager.UpdateSecurityStampAsync(targetUser);
         if (!result.Succeeded)
@@ -488,7 +467,7 @@ public class AdminController : Controller
             HanhDong = targetUser.DangHoatDong ? "MO_KHOA_TAI_KHOAN" : "KHOA_TAI_KHOAN",
             NoiDung = targetUser.DangHoatDong 
                 ? $"Mở khóa tài khoản '{targetUser.UserName}'" 
-                : $"Tạm khóa tài khoản '{targetUser.UserName}'"
+                : $"Tạm khóa tài khoản '{targetUser.UserName}'. Hủy {canceledSchedules} lịch chưa bắt đầu."
         });
         await _context.SaveChangesAsync();
 
@@ -499,6 +478,25 @@ public class AdminController : Controller
             : $"Đã tạm khóa tài khoản {targetUser.UserName}.";
 
         return RedirectToAction(nameof(Users));
+    }
+
+    private async Task<int> CloseAssignmentsAsync(string userId, string reason)
+    {
+        var now = DateTime.Now;
+        var assignments = await _context.PhanCongs
+            .Where(p => p.NguoiDungId == userId && (p.DenLuc == null || p.DenLuc > now))
+            .ToListAsync();
+        var scheduled = assignments.Where(p => p.TuLuc >= now).ToList();
+        _context.PhanCongs.RemoveRange(scheduled);
+
+        foreach (var assignment in assignments.Where(p => p.TuLuc < now))
+        {
+            assignment.DenLuc = now;
+            var note = $"{assignment.GhiChu} [Tự động đóng do {reason}]";
+            assignment.GhiChu = note.Length <= 500 ? note : note[..500];
+        }
+
+        return scheduled.Count;
     }
 
     private void SetIdentityError(IdentityResult result) =>

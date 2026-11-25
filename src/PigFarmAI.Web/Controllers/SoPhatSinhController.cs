@@ -49,7 +49,7 @@ public class SoPhatSinhController : Controller
         }
 
         // Lấy danh sách lô mà người dùng có quyền xem
-        IQueryable<Models.Entities.LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuong);
+        IQueryable<Models.Entities.LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuongs);
         if (!isChuTrai)
         {
             var permittedLoIds = await _authService.GetPermittedLoIdsAsync(User);

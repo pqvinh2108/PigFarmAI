@@ -55,7 +55,7 @@ public class PhanCongController : Controller
 
         IQueryable<PhanCong> query = _context.PhanCongs
             .Include(p => p.LoNuoi)
-                .ThenInclude(l => l!.Chuong)
+                .ThenInclude(l => l!.Chuongs)
             .Include(p => p.NguoiDung);
 
         if (isChuTrai)
@@ -110,7 +110,7 @@ public class PhanCongController : Controller
                 PhanCongId = p.PhanCongId,
                 LoId = p.LoId,
                 MaLo = p.LoNuoi?.MaLo,
-                TenChuong = p.LoNuoi?.Chuong?.TenChuong,
+                TenChuong = p.LoNuoi?.TenCacChuong,
                 NguoiDungId = p.NguoiDungId,
                 TenNguoiDung = !string.IsNullOrEmpty(p.NguoiDung?.HoTen) ? p.NguoiDung.HoTen : p.NguoiDung?.UserName,
                 EmailNguoiDung = p.NguoiDung?.Email,
@@ -137,11 +137,11 @@ public class PhanCongController : Controller
             : await _authService.GetPermittedLoIdsAsync(User);
 
         var activeBatches = await _context.LoNuois.AsNoTracking()
-            .Include(l => l.Chuong)
+            .Include(l => l.Chuongs)
             .Include(l => l.PhanCongs)
                 .ThenInclude(p => p.NguoiDung)
             .Where(l => l.DangHoatDong && permittedLoIds.Contains(l.LoId))
-            .OrderBy(l => l.Chuong!.MaChuong)
+            .OrderBy(l => l.Chuongs.Min(c => c.MaChuong))
             .ThenBy(l => l.MaLo)
             .ToListAsync();
 
@@ -185,7 +185,7 @@ public class PhanCongController : Controller
                     PhanCongId = pc.PhanCongId,
                     LoId = pc.LoId,
                     MaLo = b.MaLo,
-                    TenChuong = b.Chuong?.TenChuong,
+                    TenChuong = b.TenCacChuong,
                     NguoiDungId = pc.NguoiDungId,
                     TenNguoiDung = !string.IsNullOrEmpty(pc.NguoiDung?.HoTen) ? pc.NguoiDung.HoTen : pc.NguoiDung?.UserName,
                     EmailNguoiDung = pc.NguoiDung?.Email,
@@ -209,10 +209,9 @@ public class PhanCongController : Controller
             {
                 LoId = b.LoId,
                 MaLo = b.MaLo,
-                ChuongId = b.ChuongId,
-                TenChuong = b.Chuong?.TenChuong ?? "Chưa gắn chuồng",
-                MaChuong = b.Chuong?.MaChuong ?? "",
-                SucChuaChuong = b.Chuong?.SucChua ?? 0,
+                TenChuong = b.TenCacChuong,
+                MaChuong = b.MaCacChuong,
+                SucChuaChuong = b.TongSucChua,
                 SoHeoHienTai = stock,
                 DangHoatDong = b.DangHoatDong,
                 QuanLyPhuTrach = managerVm,
@@ -292,7 +291,7 @@ public class PhanCongController : Controller
         }
 
         // Danh sách lô được phép phân công
-        IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuong).Where(l => l.DangHoatDong);
+        IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuongs).Where(l => l.DangHoatDong);
         if (!isChuTrai)
         {
             var managedLoIds = await _authService.GetPermittedLoIdsAsync(User);
@@ -303,7 +302,7 @@ public class PhanCongController : Controller
             .Select(l => new
             {
                 l.LoId,
-                TenHienThi = $"{l.MaLo} - Chuồng: {l.Chuong!.TenChuong}"
+                TenHienThi = $"{l.MaLo} - Chuồng: {l.TenCacChuong}"
             })
             .ToListAsync();
 
@@ -383,7 +382,7 @@ public class PhanCongController : Controller
 
         // Reload lists on error
         var isChuTrai = await _authService.CanManageBarnsAndBatchesAsync(User);
-        IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuong).Where(l => l.DangHoatDong);
+        IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuongs).Where(l => l.DangHoatDong);
         if (!isChuTrai)
         {
             var managedLoIds = await _authService.GetPermittedLoIdsAsync(User);
@@ -393,7 +392,7 @@ public class PhanCongController : Controller
         var loList = await loQuery.Select(l => new
         {
             l.LoId,
-            TenHienThi = $"{l.MaLo} - Chuồng: {l.Chuong!.TenChuong}"
+            TenHienThi = $"{l.MaLo} - Chuồng: {l.TenCacChuong}"
         }).ToListAsync();
 
         ViewBag.IsChuTrai = isChuTrai;
@@ -426,6 +425,37 @@ public class PhanCongController : Controller
 
         TempData["SuccessMessage"] = "Đã chốt kết thúc phân công công việc thành công.";
         return RedirectToAction(nameof(Index), new { loId = phanCong.LoId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelScheduledAssignment(long id)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User) || !await _authService.CanManageBarnsAndBatchesAsync(User))
+            return Forbid();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var assignment = await _context.PhanCongs.AsNoTracking().FirstOrDefaultAsync(p => p.PhanCongId == id);
+        if (assignment == null) return NotFound();
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        var removed = await _context.PhanCongs
+            .Where(p => p.PhanCongId == id && p.TuLuc > DateTime.Now)
+            .ExecuteDeleteAsync();
+        if (removed == 0)
+        {
+            TempData["ErrorMessage"] = "Chỉ có thể hủy phân công chưa bắt đầu.";
+            return RedirectToAction(nameof(Index), new { loId = assignment.LoId });
+        }
+
+        await _soPhatSinhService.AddAuditLogAsync(user.Id, null, "HUY_LICH_PHAN_CONG",
+            $"Hủy lịch phân công #{id} của lô #{assignment.LoId}, dự kiến bắt đầu {assignment.TuLuc:dd/MM/yyyy HH:mm}.");
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
+        TempData["SuccessMessage"] = "Đã hủy phân công chưa bắt đầu.";
+        return RedirectToAction(nameof(Index), new { loId = assignment.LoId });
     }
 
     // POST: PhanCong/Handover (Bàn giao công việc cho nhân sự mới)

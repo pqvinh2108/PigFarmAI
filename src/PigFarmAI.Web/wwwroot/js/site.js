@@ -127,26 +127,145 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Prevent double-submit on POST forms while respecting jQuery validation
-    document.querySelectorAll('form[method="post"]').forEach(form => {
-        form.addEventListener('submit', event => {
-            if (event.defaultPrevented) return;
-            if (window.jQuery && window.jQuery.fn.valid && !window.jQuery(form).valid()) return;
-            const submitBtn = form.querySelector('button[type="submit"]:not([name="submitAction"])');
-            if (submitBtn && !submitBtn.classList.contains('is-submitting')) {
-                submitBtn.classList.add('is-submitting');
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (!form.matches('form[method="post"]')) return;
+        if (event.defaultPrevented) return;
+        if (window.jQuery && window.jQuery.fn.valid && !window.jQuery(form).valid()) return;
+        const submitBtn = event.submitter ?? form.querySelector('button[type="submit"]:not([name="submitAction"])');
+        const reviewMessage = submitBtn?.dataset.reviewMessage;
+        if (reviewMessage) {
+            const details = (submitBtn.dataset.reviewFields ?? '').split(';').filter(Boolean).map(field => {
+                const [name, label] = field.split('=');
+                const input = form.elements.namedItem(name);
+                const value = input instanceof HTMLSelectElement
+                    ? (input.value ? input.selectedOptions[0]?.textContent.trim() : '')
+                    : input?.value.trim();
+                return value ? `${label}: ${value}` : '';
+            }).filter(Boolean);
+            if (!window.confirm([reviewMessage, ...details].join('\n'))) {
+                event.preventDefault();
+                return;
             }
-        });
+        }
+        if (form.hasAttribute('data-reopen-day')) {
+            const reason = window.prompt('Nhập lý do bỏ chốt nhật ký ngày:');
+            if (!reason?.trim()) {
+                event.preventDefault();
+                if (reason !== null) window.alert('Vui lòng nhập lý do bỏ chốt.');
+                return;
+            }
+            form.elements.lyDo.value = reason.trim();
+        }
+        if (submitBtn?.name !== 'submitAction') submitBtn?.classList.add('is-submitting');
     });
 
-    const normalize = value => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
-    if (document.body.dataset.listPage !== 'true') return;
+    const filterForm = document.querySelector('form[data-async-filter]');
+    if (filterForm) {
+        const resultsOnly = filterForm.hasAttribute('data-filter-results-only');
+        const regions = Array.from(document.querySelectorAll('[data-filter-region]'));
+        const status = document.createElement('p');
+        status.className = 'visually-hidden';
+        status.setAttribute('role', 'status');
+        filterForm.append(status);
+        let request;
 
-    document.querySelectorAll('main table').forEach((table, index) => {
+        async function updateResults(url, updateHistory = true) {
+            request?.abort();
+            const pending = new AbortController();
+            request = pending;
+            regions.forEach(region => region.setAttribute('aria-busy', 'true'));
+            status.classList.add('visually-hidden');
+            status.textContent = 'Đang cập nhật kết quả…';
+            try {
+                const response = await fetch(url, {
+                    headers: { 'X-PigFarm-Fragment': 'filters' },
+                    signal: pending.signal,
+                    cache: 'no-store'
+                });
+                if (pending.signal.aborted) return;
+                if (response.redirected) {
+                    location.assign(response.url);
+                    return;
+                }
+                if (!response.ok || response.headers.get('X-PigFarm-Fragment') !== 'filters') {
+                    throw new Error('Filter request failed');
+                }
+                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+                if (pending.signal.aborted) return;
+                const nextForm = page.querySelector('form[data-async-filter]');
+                const replacements = regions.map(region => page.getElementById(region.id));
+                if ((!resultsOnly && !nextForm) || replacements.some(region => !region)) {
+                    throw new Error('Missing filter results');
+                }
+
+                for (const select of filterForm.querySelectorAll('select[name]')) {
+                    const savedValue = resultsOnly
+                        ? url.searchParams.get(select.name) ?? ''
+                        : nextForm.elements.namedItem(select.name)?.value;
+                    if (savedValue !== undefined) {
+                        select.value = Array.from(select.options).some(option => option.value === savedValue)
+                            ? savedValue : select.options[0]?.value ?? '';
+                    }
+                }
+                regions.forEach((region, index) => {
+                    region.replaceChildren(...replacements[index].childNodes);
+                    initTables(region);
+                });
+                if (updateHistory && url.href !== location.href) history.pushState(null, '', url);
+                if (!updateHistory) {
+                    const activeTab = response.headers.get('X-PigFarm-Active-Tab');
+                    const tab = activeTab && document.getElementById(activeTab);
+                    if (tab) window.bootstrap?.Tab.getOrCreateInstance(tab).show();
+                }
+                status.textContent = 'Đã cập nhật kết quả.';
+            } catch {
+                if (!pending.signal.aborted) {
+                    status.classList.remove('visually-hidden');
+                    status.textContent = 'Không tải được kết quả. Hãy thử lại.';
+                    const retry = document.createElement('button');
+                    retry.type = 'button';
+                    retry.className = 'btn btn-sm btn-outline-secondary ms-2';
+                    retry.textContent = 'Tải lại kết quả';
+                    retry.addEventListener('click', () => updateResults(url, updateHistory));
+                    status.append(retry);
+                }
+            } finally {
+                if (request === pending) regions.forEach(region => region.removeAttribute('aria-busy'));
+            }
+        }
+
+        filterForm.addEventListener('submit', event => {
+            event.preventDefault();
+            const url = new URL(filterForm.action, location.href);
+            url.search = new URLSearchParams(new FormData(filterForm)).toString();
+            updateResults(url);
+        });
+        filterForm.addEventListener('change', event => {
+            if (event.target.matches('select[name]')) filterForm.requestSubmit();
+        });
+        filterForm.addEventListener('click', event => {
+            const link = event.target.closest('[data-filter-reset]');
+            if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            updateResults(new URL(link.href));
+        });
+        window.addEventListener('popstate', () => updateResults(new URL(location.href), false));
+    }
+
+    const normalize = value => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+    function initTables(root) {
+        if (document.body.dataset.listPage !== 'true') return;
+        root.querySelectorAll('table:not([data-server-pagination])').forEach((table, index) => {
         const body = table.tBodies[0];
         if (!body) return;
         const rows = Array.from(body.rows).filter(row => !row.querySelector('td[colspan]'));
         if (!rows.length) return;
-        if (!table.id) table.id = `farm-table-${index}`;
+        if (!table.id) {
+            const region = table.closest('[data-filter-region]');
+            const tableIndex = region ? Array.from(region.querySelectorAll('table')).indexOf(table) : index;
+            table.id = `${region?.id ?? 'farm'}-table-${tableIndex}`;
+        }
         const tools = document.createElement('div');
         tools.className = 'table-tools';
         let search = Array.from(document.querySelectorAll('[data-table-search]')).find(input => input.dataset.tableSearch === table.id);
@@ -213,11 +332,15 @@ document.addEventListener('DOMContentLoaded', () => {
             previous.disabled = page === 0;
             next.disabled = page + 1 >= pages;
             pager.hidden = pages <= 1;
+            table.dispatchEvent(new Event('farm:table-rendered', { bubbles: true }));
         }
-        search.addEventListener('input', () => { page = 0; render(); });
+        search.oninput = () => { page = 0; render(); };
         select.addEventListener('change', () => { page = 0; render(); });
         previous.addEventListener('click', () => { page--; render(); });
         next.addEventListener('click', () => { page++; render(); });
         render();
-    });
+        });
+    }
+
+    initTables(document.querySelector('main') ?? document);
 });

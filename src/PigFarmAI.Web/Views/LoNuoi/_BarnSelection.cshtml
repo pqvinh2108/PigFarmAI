@@ -1,0 +1,21 @@
+@model PigFarmAI.Web.Models.ViewModels.LoNuoiViewModel
+@{
+    var options = (IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>)ViewBag.ChuongList;
+}
+<fieldset aria-describedby="batch-barn-help">
+    <legend class="form-label fw-semibold text-secondary small">Chuồng nuôi</legend>
+    <div id="batch-barn-help" class="form-text mb-2">Chọn ít nhất một chuồng cho lô.</div>
+    @foreach (var option in options)
+    {
+        var inputId = $"batch-barn-{option.Value}";
+        <div class="form-check">
+            <input type="checkbox" class="form-check-input" id="@inputId" name="ChuongIds" value="@option.Value" checked="@option.Selected" />
+            <label class="form-check-label" for="@inputId">@option.Text</label>
+        </div>
+    }
+    @if (!options.Any())
+    {
+        <p class="text-muted small mb-0">Hiện chưa có chuồng trống đang hoạt động.</p>
+    }
+    <span asp-validation-for="ChuongIds" class="text-danger small"></span>
+</fieldset>

@@ -2,8 +2,6 @@ namespace PigFarmAI.Web.Services;
 
 public interface ILivestockMetricService
 {
-    int GetGrowthStage(int soNgayNuoi);
-    bool IsSampleWeighingWindow(int soNgayNuoi);
     int CalculateAgeInDays(DateTime startDate, DateTime asOfDate);
     decimal? EstimateCurrentWeightKg(decimal? latestSampleWeightKg, decimal? starterWeightKg, int soNgayNuoi, int initialCount);
     double CalculateSurvivalRatePercent(int initialCount, int deadCount);
@@ -23,22 +21,6 @@ public class LivestockMetricService : ILivestockMetricService
     public const decimal DefaultStarterWeightKg = 20m;
     public const decimal DefaultMaxEstimatedWeightKg = 115m;
     public const decimal DefaultDailyGainKg = 0.70m;
-
-    public int GetGrowthStage(int soNgayNuoi)
-    {
-        if (soNgayNuoi <= 30) return 1;
-        if (soNgayNuoi <= 70) return 2;
-        if (soNgayNuoi <= 110) return 3;
-        return 4;
-    }
-
-    public bool IsSampleWeighingWindow(int soNgayNuoi)
-    {
-        return (soNgayNuoi >= 27 && soNgayNuoi <= 33) ||
-               (soNgayNuoi >= 57 && soNgayNuoi <= 63) ||
-               (soNgayNuoi >= 87 && soNgayNuoi <= 93) ||
-               (soNgayNuoi >= 107 && soNgayNuoi <= 115);
-    }
 
     public int CalculateAgeInDays(DateTime startDate, DateTime asOfDate)
     {
@@ -100,11 +82,11 @@ public class LivestockMetricService : ILivestockMetricService
 
     public decimal GetDailyFeedRatePerPigKg(int soNgayNuoi)
     {
-        return GetGrowthStage(soNgayNuoi) switch
+        return soNgayNuoi switch
         {
-            1 => 1.1m,
-            2 => 1.8m,
-            3 => 2.5m,
+            <= 30 => 1.1m,
+            <= 70 => 1.8m,
+            <= 110 => 2.5m,
             _ => 2.8m
         };
     }

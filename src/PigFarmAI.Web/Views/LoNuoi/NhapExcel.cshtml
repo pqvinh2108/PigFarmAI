@@ -110,11 +110,11 @@
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check2-circle text-success mt-1"></i>
-                        <div><strong>Quy tắc BR-01 chuồng nuôi:</strong> Mỗi chuồng chỉ có tối đa 1 lô đang hoạt động. Nếu chuồng đang có lô chưa kết thúc, hệ thống sẽ cảnh báo đỏ.</div>
+                        <div><strong>Quy tắc BR-01 chuồng nuôi:</strong> Nhập nhiều mã chuồng trong cùng một ô, cách nhau bằng dấu phẩy. Mỗi chuồng chỉ có tối đa 1 lô đang hoạt động. Nếu chuồng đang có lô chưa kết thúc, hệ thống sẽ cảnh báo đỏ.</div>
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check2-circle text-success mt-1"></i>
-                        <div><strong>Sức chứa thiết kế:</strong> Số heo nhập đàn không được vượt quá sức chứa tối đa của chuồng tương ứng.</div>
+                        <div><strong>Sức chứa thiết kế:</strong> Số heo nhập đàn không được vượt quá tổng sức chứa các chuồng đã chọn.</div>
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check2-circle text-success mt-1"></i>
@@ -260,26 +260,19 @@
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="token" value="@Model.Token" />
 
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="xacNhanNgay" id="chkXacNhanNgay" value="true" checked />
-                        <label class="form-check-label text-dark fw-semibold" for="chkXacNhanNgay">
-                            Phê duyệt chính thức ngay & ghi vào Sổ phát sinh số đàn (+@Model.TongHeoHopLe con)
-                        </label>
-                        <div class="text-muted small ps-1">
-                            Nếu bỏ tích, các phiếu Mở đàn sẽ ở trạng thái "Chờ phê duyệt" để Chủ trại duyệt lại từng phiếu sau.
-                        </div>
-                    </div>
-
-                    <div class="d-flex align-items-center gap-2">
+                <p class="small mb-2"><strong>@Model.SoHopLe lô hợp lệ</strong> · Tổng số heo nhập <strong>@Model.TongHeoHopLe.ToString("N0") con</strong></p>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <a asp-action="NhapExcel" class="btn btn-outline-secondary px-3">
                             <i class="bi bi-x-lg me-1"></i> Tải lại tệp khác
                         </a>
-                        <button type="submit" class="btn btn-success px-4 py-2 fw-bold shadow-sm" @(Model.CanCommit ? "" : "disabled") onclick="return confirm('Bạn có chắc chắn muốn nhập @Model.SoHopLe lô hợp lệ vào hệ thống?');">
-                            <i class="bi bi-check2-all me-1"></i> Xác Nhận Nhập @Model.SoHopLe Lô Vào Hệ Thống
+                        <button type="submit" name="xacNhanNgay" value="false" class="btn btn-outline-primary" disabled="@(!Model.CanCommit)">
+                            Nhập và chờ duyệt
+                        </button>
+                        <button type="submit" name="xacNhanNgay" value="true" class="btn btn-success" disabled="@(!Model.CanCommit)"
+                                data-review-message="Xác nhận nhập @Model.SoHopLe lô và ghi tăng @Model.TongHeoHopLe.ToString("N0") con vào Sổ phát sinh?">
+                            Nhập và ghi sổ
                         </button>
                     </div>
-                </div>
             </form>
         </div>
     }

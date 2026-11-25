@@ -2,6 +2,7 @@
 
 @{
     bool pendingOnly = ViewContext.RouteData.Values["action"]?.ToString() == "PendingApproval";
+    string filterAction = pendingOnly ? "PendingApproval" : "Index";
     ViewData["Title"] = pendingOnly ? "Phiếu chờ phê duyệt" : "Quản lý Phiếu Nghiệp Vụ";
     bool isChuTrai = ViewBag.IsChuTrai == true;
     bool isQuanLy = ViewBag.IsQuanLy == true;
@@ -12,37 +13,11 @@
     string currentTrangThai = ViewBag.TrangThai as string ?? "";
 }
 
-<div class="page-container">
-    <!-- Header Page Toolbar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-        <div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-journal-text text-success me-2"></i>@ViewData["Title"]
-            </h3>
-            <p class="text-muted small mb-0">Vòng đời phiếu chăn nuôi: Nháp &rarr; Chờ xác nhận &rarr; Chính thức / Trả lại / Hủy</p>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-            @if (isChuTrai || isQuanLy)
-            {
-                <a asp-action="CreateMoLo" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">
-                    <i class="bi bi-door-open text-success"></i> Mở Đàn Mới
-                </a>
-                <a asp-action="CreateXuatBan" asp-route-loId="@currentLoId" class="btn btn-warning text-dark fw-bold shadow-sm">
-                    <i class="bi bi-truck-front-fill"></i> Xuất Bán Heo
-                </a>
-            }
-            <a asp-action="CreateCanMau" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">
-                <i class="bi bi-speedometer2 text-info"></i> Cân Mẫu
-            </a>
-            <a asp-action="CreateChamSoc" asp-route-loId="@currentLoId" class="btn btn-farm-primary shadow-sm">
-                <i class="bi bi-journal-plus"></i> Ghi Nhật Ký Chăm Sóc
-            </a>
-        </div>
-    </div>
-
-    <!-- Filter & Search Toolbar -->
+@{
+    async Task RenderFilters()
+    {
     <div class="filter-toolbar">
-        <form asp-action="Index" method="get" class="d-flex flex-wrap align-items-center gap-3 w-100">
+        <form asp-action="@filterAction" method="get" data-async-filter data-filter-results-only class="d-flex flex-wrap align-items-center gap-3 w-100">
             @if (currentLoId.HasValue)
             {
                 <input type="hidden" name="loId" value="@currentLoId" />
@@ -54,18 +29,22 @@
 
             <div class="d-flex align-items-center gap-2">
                 <label class="small fw-semibold text-secondary mb-0">Loại:</label>
-                <select name="loaiPhieu" class="form-select form-select-sm" onchange="this.form.submit()" style="width: 170px;">
+                <select name="loaiPhieu" class="form-select form-select-sm" style="width: 170px;">
                     <option value="">-- Tất cả loại --</option>
                     <option value="MO_LO" selected="@(currentLoai == "MO_LO")">Mở đàn (MO_LO)</option>
                     <option value="CHAM_SOC" selected="@(currentLoai == "CHAM_SOC")">Chăm sóc (CHAM_SOC)</option>
                     <option value="CAN_MAU" selected="@(currentLoai == "CAN_MAU")">Cân mẫu (CAN_MAU)</option>
                     <option value="XUAT_BAN" selected="@(currentLoai == "XUAT_BAN")">Xuất bán (XUAT_BAN)</option>
+                    <option value="KIEM_DEM" selected="@(currentLoai == "KIEM_DEM")">Kiểm đếm</option>
+                    <option value="DIEU_CHINH" selected="@(currentLoai == "DIEU_CHINH")">Điều chỉnh</option>
                 </select>
             </div>
 
+            @if (!pendingOnly)
+            {
             <div class="d-flex align-items-center gap-2">
                 <label class="small fw-semibold text-secondary mb-0">Trạng thái:</label>
-                <select name="trangThai" class="form-select form-select-sm" onchange="this.form.submit()" style="width: 170px;">
+                <select name="trangThai" class="form-select form-select-sm" style="width: 170px;">
                     <option value="">-- Tất cả trạng thái --</option>
                     <option value="CHO_XAC_NHAN" selected="@(currentTrangThai == "CHO_XAC_NHAN")">Chờ xác nhận</option>
                     <option value="CHINH_THUC" selected="@(currentTrangThai == "CHINH_THUC")">Chính thức</option>
@@ -74,27 +53,29 @@
                     <option value="HUY" selected="@(currentTrangThai == "HUY")">Hủy</option>
                 </select>
             </div>
-
-            @if (!string.IsNullOrEmpty(currentLoai) || !string.IsNullOrEmpty(currentTrangThai))
-            {
-                <a asp-action="Index" asp-route-loId="@currentLoId" class="btn btn-sm btn-link text-decoration-none text-muted">
-                    <i class="bi bi-x-circle me-1"></i> Xóa lọc
-                </a>
             }
 
-            <div class="ms-auto text-muted small">
-                Tổng cộng: <strong>@Model.Count()</strong> phiếu
-            </div>
+            <a asp-action="@filterAction" asp-route-loId="@currentLoId" data-filter-reset class="btn btn-sm btn-link text-decoration-none text-muted">
+                <i class="bi bi-x-circle me-1"></i> Xóa lọc
+            </a>
+            <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Áp dụng</button></noscript>
         </form>
     </div>
+    }
 
+    async Task RenderResults()
+    {
+    <div id="ticket-filter-results" data-filter-region>
     @if (isChuTrai || isQuanLy)
     {
         <form asp-action="BatchApprove" method="post" id="batchApproveForm" class="mb-2 d-flex align-items-center justify-content-between bg-light rounded-3 px-3 py-2 border">
             @Html.AntiForgeryToken()
+            <input type="hidden" name="pendingOnly" value="@pendingOnly.ToString().ToLowerInvariant()" />
+            <input type="hidden" name="loId" value="@currentLoId" />
+            <input type="hidden" name="loaiPhieu" value="@currentLoai" />
             <div class="small text-muted">
                 <i class="bi bi-check2-all text-success me-1"></i>
-                Chọn các phiếu <strong>Chờ xác nhận</strong> hợp lệ để duyệt nhanh hàng loạt.
+                Duyệt hàng loạt phiếu chăm sóc, cân mẫu và kiểm đếm đang hiển thị.
             </div>
             <button type="submit" class="btn btn-sm btn-success fw-semibold" id="btnBatchApprove" disabled>
                 <i class="bi bi-check2-square me-1"></i>Duyệt nhanh đã chọn (<span id="batchCount">0</span>)
@@ -104,6 +85,9 @@
 
     <!-- Modern Data Table -->
     <div class="card-modern">
+        <div class="px-3 py-2 text-end text-muted small">
+            Tổng cộng: <strong>@Model.Count()</strong> phiếu
+        </div>
         <div class="table-responsive-modern">
             <table class="table-farm" id="tablePhieuNghiepVu">
                 <thead>
@@ -111,7 +95,7 @@
                         @if (isChuTrai || isQuanLy)
                         {
                             <th style="width: 36px;">
-                                <input type="checkbox" class="form-check-input" id="chkSelectAllApprove" title="Chọn tất cả phiếu hợp lệ" />
+                                <input type="checkbox" class="form-check-input" id="chkSelectAllApprove" aria-label="Chọn tất cả phiếu hợp lệ trên trang hiện tại" />
                             </th>
                         }
                         <th>MÃ PHIẾU</th>
@@ -137,12 +121,13 @@
                     }
                     @foreach (var item in Model)
                     {
-                        bool canRowApprove = item.TrangThai == "CHO_XAC_NHAN" && (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && (item.LoaiPhieu == "CHAM_SOC" || item.LoaiPhieu == "CAN_MAU")));
+                        bool routineTicket = item.LoaiPhieu is "CHAM_SOC" or "CAN_MAU" or "KIEM_DEM";
+                        bool canRowApprove = item.TrangThai == "CHO_XAC_NHAN" && (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && routineTicket));
                         <tr>
                             @if (isChuTrai || isQuanLy)
                             {
                                 <td>
-                                    @if (canRowApprove)
+                                    @if (canRowApprove && routineTicket)
                                     {
                                         <input type="checkbox" class="form-check-input batch-approve-chk" name="selectedIds" form="batchApproveForm" value="@item.PhieuId" />
                                     }
@@ -237,7 +222,7 @@
                             </td>
                             <td class="text-end">
                                 <div class="d-inline-flex gap-1">
-                                    @if (item.TrangThai == "CHO_XAC_NHAN" && (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && (item.LoaiPhieu == "CHAM_SOC" || item.LoaiPhieu == "CAN_MAU"))))
+                                    @if (canRowApprove && routineTicket)
                                     {
                                         <form asp-action="Approve" asp-route-id="@item.PhieuId" method="post" class="d-inline">
                                             @Html.AntiForgeryToken()
@@ -269,29 +254,76 @@
             </table>
         </div>
     </div>
+    </div>
+    }
+
+    Context.Response.Headers.Vary = "X-PigFarm-Fragment";
+    if (Context.Request.Headers["X-PigFarm-Fragment"] == "filters")
+    {
+        Layout = null;
+        Context.Response.Headers.CacheControl = "no-store";
+        Context.Response.Headers["X-PigFarm-Fragment"] = "filters";
+        await RenderResults();
+        return;
+    }
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold mb-1 text-dark">
+                <i class="bi bi-journal-text text-success me-2"></i>@ViewData["Title"]
+            </h3>
+            <p class="text-muted small mb-0">Vòng đời phiếu chăn nuôi: Nháp &rarr; Chờ xác nhận &rarr; Chính thức / Trả lại / Hủy</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            @if (isChuTrai || isQuanLy)
+            {
+                <a asp-action="CreateMoLo" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">
+                    <i class="bi bi-door-open text-success"></i> Mở Đàn Mới
+                </a>
+                <a asp-action="CreateXuatBan" asp-route-loId="@currentLoId" class="btn btn-warning text-dark fw-bold shadow-sm">
+                    <i class="bi bi-truck-front-fill"></i> Xuất Bán Heo
+                </a>
+            }
+            <a asp-action="CreateCanMau" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">
+                <i class="bi bi-speedometer2 text-info"></i> Cân Mẫu
+            </a>
+            <a asp-action="CreateChamSoc" asp-route-loId="@currentLoId" class="btn btn-farm-primary shadow-sm">
+                <i class="bi bi-journal-plus"></i> Ghi Nhật Ký Chăm Sóc
+            </a>
+        </div>
+    </div>
+
+    <!-- Filter & Search Toolbar -->
+    @{ await RenderFilters(); }
+
+    @{ await RenderResults(); }
 </div>
 
 @section Scripts {
     <script>
         (function () {
-            const selectAll = document.getElementById('chkSelectAllApprove');
-            const boxes = Array.from(document.querySelectorAll('.batch-approve-chk'));
-            const btnBatch = document.getElementById('btnBatchApprove');
-            const badgeCount = document.getElementById('batchCount');
-
-            function refreshBatchState() {
+            const results = document.getElementById('ticket-filter-results');
+            function refreshSelection(event) {
+                const selectAll = results.querySelector('#chkSelectAllApprove');
+                const button = results.querySelector('#btnBatchApprove');
+                if (!selectAll || !button) return;
+                const boxes = Array.from(results.querySelectorAll('tr:not([hidden]) .batch-approve-chk'));
+                results.querySelectorAll('tr[hidden] .batch-approve-chk').forEach(box => box.checked = false);
+                if (event.type === 'change' && event.target === selectAll) {
+                    boxes.forEach(box => box.checked = selectAll.checked);
+                }
                 const checked = boxes.filter(b => b.checked).length;
-                if (badgeCount) badgeCount.textContent = checked;
-                if (btnBatch) btnBatch.disabled = checked === 0;
+                selectAll.disabled = boxes.length === 0;
+                selectAll.checked = boxes.length > 0 && checked === boxes.length;
+                selectAll.indeterminate = checked > 0 && checked < boxes.length;
+                results.querySelector('#batchCount').textContent = checked;
+                button.disabled = checked === 0;
             }
-
-            if (selectAll) {
-                selectAll.addEventListener('change', function () {
-                    boxes.forEach(b => b.checked = selectAll.checked);
-                    refreshBatchState();
-                });
-            }
-            boxes.forEach(b => b.addEventListener('change', refreshBatchState));
+            results.addEventListener('change', refreshSelection);
+            results.addEventListener('farm:table-rendered', refreshSelection);
         })();
     </script>
 }

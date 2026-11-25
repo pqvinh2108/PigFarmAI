@@ -58,8 +58,9 @@ static class HttpWorkflowChecks
                 IdentityOk(await users.CreateAsync(user, password));
                 IdentityOk(await users.AddToRoleAsync(user, role));
             }
-            var batch = new LoNuoi { MaLo = "HTTP-FLOW", Chuong = new Chuong { MaChuong = "HTTP-C1", TenChuong = "HTTP test barn", SucChua = 200 } };
-            var other = new LoNuoi { MaLo = "HTTP-PRIVATE", Chuong = new Chuong { MaChuong = "HTTP-C2", TenChuong = "Private barn", SucChua = 200 } };
+            var batch = new LoNuoi { MaLo = "HTTP-FLOW", Chuongs = [new Chuong { MaChuong = "HTTP-C1", TenChuong = "HTTP test barn", SucChua = 60 },
+                new Chuong { MaChuong = "HTTP-C3", TenChuong = "Second HTTP test barn", SucChua = 60 }] };
+            var other = new LoNuoi { MaLo = "HTTP-PRIVATE", Chuongs = [new Chuong { MaChuong = "HTTP-C2", TenChuong = "Private barn", SucChua = 200 }] };
             db.LoNuois.AddRange(batch, other);
             await db.SaveChangesAsync();
             foreach (var id in new[] { "manager", "staff" })
@@ -105,6 +106,15 @@ static class HttpWorkflowChecks
             Check(ready, "HTTP host starts");
             if (browserOnly)
             {
+                if (responsiveOnly)
+                {
+                    db.PhanCongs.Add(new PhanCong
+                    {
+                        LoId = other.LoId, NguoiDungId = "manager",
+                        TuLuc = DateTime.Today.AddDays(-2), DenLuc = DateTime.Today.AddDays(-1)
+                    });
+                    await db.SaveChangesAsync();
+                }
                 await BrowserWorkflowChecks.RunAsync(baseUri, password, batch.LoId, db, layoutOnly: responsiveOnly);
                 return;
             }
@@ -121,11 +131,66 @@ static class HttpWorkflowChecks
                     new() { ["Input.Email"] = id + "@checks.invalid", ["Input.Password"] = password });
                 Check(IsRedirect(result), id + " logs in by email using a real cookie");
             }
+            const string profile = "/Identity/Account/Manage";
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRpgAAAAASUVORK5CYII=");
+            using (var upload = new MultipartFormDataContent())
+            {
+                upload.Add(new ByteArrayContent(png), "avatarFile", "profile.png");
+                using var result = await Post(owner, profile, profile + "?handler=UploadAvatar", new { }, upload: upload);
+                Check(IsRedirect(result), "avatar upload saves through profile form");
+            }
+            using (var result = await owner.GetAsync(profile + "?handler=Avatar"))
+                Check(result.IsSuccessStatusCode && result.Content.Headers.ContentType?.MediaType == "image/png" &&
+                    (await result.Content.ReadAsByteArrayAsync()).SequenceEqual(png), "owner sees their saved profile image");
+            using (var result = await manager.GetAsync(profile + "?handler=Avatar"))
+                Check(result.StatusCode == HttpStatusCode.NotFound, "avatar endpoint serves only the current account image");
+            using (var result = await owner.GetAsync(profile))
+                Check((await result.Content.ReadAsStringAsync()).Contains("handler=Avatar"), "saved avatar renders in the profile");
+            using (var upload = new MultipartFormDataContent())
+            {
+                upload.Add(new StringContent("invalid image"), "avatarFile", "invalid.png");
+                using var result = await Post(owner, profile, profile + "?handler=UploadAvatar", new { }, upload: upload);
+                Check(IsRedirect(result), "invalid avatar returns to the profile");
+            }
+            using (var result = await owner.GetAsync(profile + "?handler=Avatar"))
+                Check((await result.Content.ReadAsByteArrayAsync()).SequenceEqual(png), "invalid file leaves the saved avatar intact");
+            using (var result = await Post(owner, profile, profile + "?handler=RemoveAvatar", new { }))
+                Check(IsRedirect(result), "profile avatar removal succeeds");
+            using (var result = await owner.GetAsync(profile + "?handler=Avatar"))
+                Check(result.StatusCode == HttpStatusCode.NotFound, "removed avatar returns to the initial fallback");
+
             foreach (var (client, path) in new[] { (owner, "/LoNuoi"), (manager, "/PhieuNghiepVu"), (staff, "/KiemDem"), (admin, "/Admin/Users") })
             {
                 using var result = await client.GetAsync(path);
                 Check(result.StatusCode == HttpStatusCode.OK, "authorized page renders: " + path);
             }
+            db.LoNuois.AddRange(Enumerable.Range(1, 11).Select(i => new LoNuoi
+            {
+                MaLo = $"HTTP-PAGE-{i:00}",
+                NgayTao = DateTime.Today.AddDays(-i),
+                DangHoatDong = false,
+                Chuongs = other.Chuongs.ToList()
+            }));
+            await db.SaveChangesAsync();
+            using (var firstPage = await owner.GetAsync("/LoNuoi?q=HTTP-PAGE&status=closed"))
+            {
+                var html = await firstPage.Content.ReadAsStringAsync();
+                Check(firstPage.IsSuccessStatusCode && html.Contains("HTTP-PAGE-10") && !html.Contains("HTTP-PAGE-11"),
+                    "batch catalog filters and limits the first page to 10 rows");
+                var nextLink = Regex.Match(html, "<a[^>]*href=\"([^\"]+)\"[^>]*>Trang sau</a>");
+                Check(nextLink.Success, "batch catalog renders a next-page link");
+                using var secondPage = await owner.GetAsync(WebUtility.HtmlDecode(nextLink.Groups[1].Value));
+                var nextHtml = await secondPage.Content.ReadAsStringAsync();
+                Check(secondPage.IsSuccessStatusCode && nextHtml.Contains("HTTP-PAGE-11") && !nextHtml.Contains("HTTP-PAGE-10"),
+                    "batch paging links preserve filters");
+            }
+            using (var barnSearch = await manager.GetAsync("/LoNuoi?q=Second%20HTTP%20test%20barn"))
+            {
+                var html = await barnSearch.Content.ReadAsStringAsync();
+                Check(barnSearch.IsSuccessStatusCode && html.Contains("HTTP-FLOW") && !html.Contains("HTTP-PRIVATE"),
+                    "batch catalog searches every assigned barn within permissions");
+            }
+
             using (var asset = await owner.GetAsync("/css/site.css"))
                 Check(asset.StatusCode == HttpStatusCode.OK && !asset.Headers.Contains("Set-Cookie"), "public static asset does not renew or validate identity cookie");
             using (var result = await staff.GetAsync("/Admin/Users")) Check(Denied(result), "staff cannot access admin users");
@@ -139,6 +204,26 @@ static class HttpWorkflowChecks
                 Check(result.StatusCode == HttpStatusCode.BadRequest, "POST without antiforgery is rejected");
             using (var result = await Post(staff, "/KiemDem/Create", "/KiemDem/Create", new { LoId = other.LoId, MaPhieu = "HTTP-OUTSIDE", SoThucTe = 1, PhuongPhap = "test", PhatSinhLuc = DateTime.Today, RequestKey = Guid.NewGuid() }))
                 Check(Denied(result), "staff cannot write outside assigned batch");
+
+            var freeBarns = new[]
+            {
+                new Chuong { MaChuong = "HTTP-FREE1", TenChuong = "Free barn 1", SucChua = 60 },
+                new Chuong { MaChuong = "HTTP-FREE2", TenChuong = "Free barn 2", SucChua = 60 }
+            };
+            db.Chuongs.AddRange(freeBarns);
+            await db.SaveChangesAsync();
+            var selection = new Dictionary<string, string>
+            {
+                ["ChuongIds[0]"] = freeBarns[0].ChuongId.ToString(CultureInfo.InvariantCulture),
+                ["ChuongIds[1]"] = freeBarns[1].ChuongId.ToString(CultureInfo.InvariantCulture)
+            };
+            using (var result = await Post(owner, "/LoNuoi/Create", "/LoNuoi/Create", new { MaLo = "HTTP-MULTI", DangHoatDong = true }, selection))
+                Check(IsRedirect(result), "batch form accepts two available barns");
+            var multi = await db.LoNuois.AsNoTracking().Include(l => l.Chuongs).SingleAsync(l => l.MaLo == "HTTP-MULTI");
+            Check(multi.Chuongs.Count == 2 && multi.TongSucChua == 120, "batch saves both barn assignments");
+            using (var result = await Post(owner, "/LoNuoi/Create", "/LoNuoi/Create", new { MaLo = "HTTP-CONFLICT", DangHoatDong = true }, selection))
+                Check(result.StatusCode == HttpStatusCode.OK, "batch form rejects barns occupied by an active batch");
+            Check(!await db.LoNuois.AnyAsync(l => l.MaLo == "HTTP-CONFLICT"), "conflicting batch is not persisted");
 
             var openingAt = DateTime.Today.AddDays(-10).AddHours(8);
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateMoLo", new { LoId = batch.LoId, MaPhieu = "HTTP-OPEN", SoLuongHeo = 100, TongKhoiLuongKg = 2000, PhatSinhLuc = openingAt, RequestKey = Guid.NewGuid(), XacNhanNgay = true }))
@@ -171,6 +256,22 @@ static class HttpWorkflowChecks
             await Stock(db, batch.LoId, 99);
             Check(await db.ChiTietGhiNhans.AsNoTracking().AnyAsync(d => d.PhieuId == care.PhieuId && d.SoCon == 2), "correction preserves original detail");
 
+            using (var history = await owner.GetAsync($"/NhatKyNgay?tab=approvals&loId={batch.LoId}"))
+            {
+                var html = WebUtility.HtmlDecode(await history.Content.ReadAsStringAsync());
+                Check(history.IsSuccessStatusCode && html.Contains("Lịch sử duyệt phiếu") &&
+                    Regex.IsMatch(html, @"HTTP-CARE</a>.*?Đã hủy", RegexOptions.Singleline),
+                    "owner sees prior approval even after the ticket was replaced");
+            }
+            using (var filtered = await owner.GetAsync($"/NhatKyNgay?tab=approvals&loId={batch.LoId}&approval.TicketType=DIEU_CHINH"))
+            {
+                var html = await filtered.Content.ReadAsStringAsync();
+                Check(filtered.IsSuccessStatusCode && html.Contains("HTTP-CORRECT") && !html.Contains("HTTP-CARE"),
+                    "approval history filters by ticket type");
+            }
+            using (var history = await manager.GetAsync("/NhatKyNgay?tab=approvals"))
+                Check(Denied(history), "manager cannot open owner approval history");
+
             using (var result = await Post(staff, "/KiemDem/Create", "/KiemDem/Create", new { LoId = batch.LoId, MaPhieu = "HTTP-COUNT", SoThucTe = 99, PhatSinhLuc = openingAt.AddDays(4), PhuongPhap = "Count all pens", RequestKey = Guid.NewGuid() })) Check(IsRedirect(result), "staff submits physical count");
             var count = await TicketState(db, "HTTP-COUNT", TrangThaiPhieuConstants.ChoXacNhan);
             await Approve(manager, count.PhieuId);
@@ -179,11 +280,32 @@ static class HttpWorkflowChecks
             Check(!await db.SoPhatSinhs.AnyAsync(s => s.PhieuCanCuId == count.PhieuId), "count creates no stock entries");
             using (var result = await Post(manager, "/KiemDem", "/KiemDem/Reconcile", new { id = count.PhieuId })) Check(IsRedirect(result), "manager reconciles matching count");
             Check(await db.ChiTietGhiNhans.AnyAsync(d => d.PhieuId == count.PhieuId && d.DoiChieuLuc != null), "reconciliation is persisted");
+            using (var result = await Post(owner, "/PhieuNghiepVu/CreateChamSoc?loId=" + batch.LoId,
+                "/PhieuNghiepVu/CreateChamSoc", new { LoId = batch.LoId, MaPhieu = "HTTP-FCR-FEED",
+                    PhatSinhLuc = openingAt.AddDays(2), SoKgCam = 200m, RequestKey = Guid.NewGuid(), XacNhanNgay = true }))
+                Check(IsRedirect(result), "owner records feed before the final sale");
+            await TicketState(db, "HTTP-FCR-FEED", TrangThaiPhieuConstants.ChinhThuc);
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateXuatBan?loId=" + batch.LoId, "/PhieuNghiepVu/CreateXuatBan", new { LoId = batch.LoId, MaPhieu = "HTTP-SALE", SoLuongXuat = 99, TongKhoiLuongKg = 9900, PhatSinhLuc = openingAt.AddDays(5), RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check(IsRedirect(result), "owner sells remaining stock");
             await TicketState(db, "HTTP-SALE", TrangThaiPhieuConstants.ChinhThuc);
             await Stock(db, batch.LoId, 0);
+            var futureBatchSchedule = new PhanCong { LoId = batch.LoId, NguoiDungId = "manager", TuLuc = DateTime.Today.AddDays(2) };
+            db.PhanCongs.Add(futureBatchSchedule);
+            await db.SaveChangesAsync();
             using (var result = await Post(owner, $"/LoNuoi/Details/{batch.LoId}", "/LoNuoi/CloseBatch", new { id = batch.LoId, lyDo = "HTTP workflow complete" })) Check(IsRedirect(result), "owner closes batch");
             Check(await db.LoNuois.AsNoTracking().AnyAsync(l => l.LoId == batch.LoId && !l.DangHoatDong), "batch closure is persisted");
+
+            Check(!await db.PhanCongs.AnyAsync(p => p.PhanCongId == futureBatchSchedule.PhanCongId),
+                "batch closure cancels a scheduled assignment");
+            Check(await db.PhanCongs.AnyAsync(p => p.LoId == batch.LoId && p.NguoiDungId == "manager" &&
+                p.DenLuc > p.TuLuc), "batch closure keeps completed assignment history");
+
+            using (var report = await owner.GetAsync("/BaoCao"))
+            {
+                var html = WebUtility.HtmlDecode(await report.Content.ReadAsStringAsync());
+                Check(report.IsSuccessStatusCode && html.Contains("Cách đọc ADG và FCR") &&
+                    html.Contains("g/con/ngày") && html.Contains("kg cám/kg tăng") && html.Contains("Cuối lứa"),
+                    "technical report explains ADG and FCR units and shows full-cycle FCR");
+            }
 
             var month = DateTime.Today.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
             using (var result = await Post(manager, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month, locked = true, reason = "HTTP test" })) Check(Denied(result), "manager cannot lock periods");
@@ -199,8 +321,18 @@ static class HttpWorkflowChecks
             }
             // Revocation must apply to a cookie that was issued before the status change.
             db.ChangeTracker.Clear();
-            var staffUser = await users.FindByIdAsync("staff"); staffUser!.DangHoatDong = false;
-            IdentityOk(await users.UpdateAsync(staffUser));
+            var futureStaffSchedule = new PhanCong { LoId = other.LoId, NguoiDungId = "staff", TuLuc = DateTime.Today.AddDays(2) };
+            var futureManagerSchedule = new PhanCong { LoId = other.LoId, NguoiDungId = "manager", TuLuc = DateTime.Today.AddDays(2) };
+            db.PhanCongs.AddRange(futureStaffSchedule, futureManagerSchedule);
+            await db.SaveChangesAsync();
+            using (var result = await Post(admin, "/Admin/Users", "/Admin/ToggleUserStatus", new { userId = "staff" }))
+                Check(IsRedirect(result) && await db.Users.AnyAsync(u => u.Id == "staff" && !u.DangHoatDong),
+                    "locking an account with a future assignment succeeds");
+            Check(!await db.PhanCongs.AnyAsync(p => p.PhanCongId == futureStaffSchedule.PhanCongId),
+                "locking an account cancels its scheduled assignment");
+            using (var result = await Post(admin, "/Admin/Users", "/Admin/AssignRole", new { userId = "manager", roleName = AppRoles.Admin }))
+                Check(IsRedirect(result) && !await db.PhanCongs.AnyAsync(p => p.PhanCongId == futureManagerSchedule.PhanCongId),
+                    "changing an account to Admin cancels its scheduled assignment");
             using (var result = await staff.GetAsync("/KiemDem")) Check(IsRedirect(result) && result.Headers.Location?.OriginalString.Contains("/Identity/Account/Login") == true, "disabled user loses existing cookie access");
             Console.WriteLine(withBrowser
                 ? "All HTTP and browser workflow checks passed (real cookies/antiforgery/SQL/Edge; no external AI provider)."
@@ -262,7 +394,7 @@ static class HttpWorkflowChecks
     private static bool Denied(HttpResponseMessage r) => r.StatusCode == HttpStatusCode.Forbidden || (IsRedirect(r) && r.Headers.Location?.OriginalString.Contains("AccessDenied", StringComparison.OrdinalIgnoreCase) == true);
     private static void Check(bool value, string name) { if (!value) throw new Exception("FAIL HTTP: " + name); Console.WriteLine("PASS HTTP: " + name); }
     private static void IdentityOk(IdentityResult result) { if (!result.Succeeded) throw new Exception(string.Join("; ", result.Errors.Select(e => e.Description))); }
-    private static async Task<HttpResponseMessage> Post(HttpClient client, string formPage, string target, object values, Dictionary<string, string>? extra = null)
+    private static async Task<HttpResponseMessage> Post(HttpClient client, string formPage, string target, object values, Dictionary<string, string>? extra = null, MultipartFormDataContent? upload = null)
     {
         using var page = await client.GetAsync(formPage);
         Check(page.StatusCode == HttpStatusCode.OK, "form renders " + formPage);
@@ -274,7 +406,10 @@ static class HttpWorkflowChecks
             p.GetValue(values) is DateTime date ? date.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture) : Convert.ToString(p.GetValue(values), CultureInfo.InvariantCulture)!);
         if (extra != null) foreach (var item in extra) data[item.Key] = item.Value;
         data["__RequestVerificationToken"] = WebUtility.HtmlDecode(Regex.Match(token, "\\bvalue=\"([^\"]*)\"").Groups[1].Value);
-        return await client.PostAsync(target, new FormUrlEncodedContent(data));
+        if (upload == null) return await client.PostAsync(target, new FormUrlEncodedContent(data));
+
+        foreach (var item in data) upload.Add(new StringContent(item.Value), item.Key);
+        return await client.PostAsync(target, upload);
     }
     private static async Task Approve(HttpClient client, long id)
     {

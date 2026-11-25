@@ -19,6 +19,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<LichSuXuLy> LichSuXuLys => Set<LichSuXuLy>();
 
     public DbSet<KyKhoa> KyKhoas => Set<KyKhoa>();
+    public DbSet<KeHoachCam> KeHoachCams => Set<KeHoachCam>();
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
@@ -63,11 +64,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.Property(l => l.MaLo).HasMaxLength(50).IsRequired();
             entity.Property(l => l.GhiChu).HasMaxLength(1000);
 
-            // Quan he Chuong -> LoNuoi: Khong xoa day chuyen
-            entity.HasOne(l => l.Chuong)
+            entity.HasMany(l => l.Chuongs)
                 .WithMany(c => c.LoNuois)
-                .HasForeignKey(l => l.ChuongId)
-                .OnDelete(DeleteBehavior.Restrict);
+                .UsingEntity<Dictionary<string, object>>(
+                    "LoNuoiChuongs",
+                    link => link.HasOne<Chuong>().WithMany().HasForeignKey("ChuongId").OnDelete(DeleteBehavior.Restrict),
+                    link => link.HasOne<LoNuoi>().WithMany().HasForeignKey("LoId"),
+                    link => link.HasKey("LoId", "ChuongId"));
         });
 
         // PhanCong
@@ -166,6 +169,30 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasOne(k => k.LoNuoi).WithMany().HasForeignKey(k => k.LoId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(k => k.NguoiKhoa).WithMany().HasForeignKey(k => k.NguoiKhoaId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(t => t.HasCheckConstraint("CK_KyKhoa_DauThang", "DAY([Thang]) = 1"));
+        });
+
+        builder.Entity<KeHoachCam>(entity =>
+        {
+            entity.HasKey(k => k.KeHoachId);
+            entity.Property(k => k.Thang).HasColumnType("date");
+            entity.HasIndex(k => new { k.LoId, k.Thang }).IsUnique();
+            entity.Property(k => k.QuotaKg).HasPrecision(12, 1);
+            entity.Property(k => k.Week1Kg).HasPrecision(12, 1);
+            entity.Property(k => k.Week2Kg).HasPrecision(12, 1);
+            entity.Property(k => k.Week3Kg).HasPrecision(12, 1);
+            entity.Property(k => k.Week4Kg).HasPrecision(12, 1);
+            entity.Property(k => k.RowVersion).IsRowVersion();
+
+            entity.HasOne(k => k.LoNuoi)
+                .WithMany()
+                .HasForeignKey(k => k.LoId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_KeHoachCam_DauThang", "DAY([Thang]) = 1");
+                t.HasCheckConstraint("CK_KeHoachCam_QuotaDuong", "[QuotaKg] >= 0");
+            });
         });
         // NhatKyNgay
         builder.Entity<NhatKyNgay>(entity =>

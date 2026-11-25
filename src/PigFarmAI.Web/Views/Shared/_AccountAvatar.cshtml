@@ -1,0 +1,20 @@
+@model (string? AccountId, string Name, string CssClass)
+@inject PigFarmAI.Web.Services.AccountAvatarStore Avatars
+@{
+    var avatarUrl = !string.IsNullOrEmpty(Model.AccountId) && Avatars.Exists(Model.AccountId)
+        ? Url.Page("/Account/Manage/Index", "Avatar", new { area = "Identity" })
+        : null;
+    var initial = string.IsNullOrWhiteSpace(Model.Name)
+        ? "P"
+        : System.Globalization.StringInfo.GetNextTextElement(Model.Name.Trim()).ToUpperInvariant();
+}
+<span class="@Model.CssClass account-avatar" aria-hidden="true">
+    @if (avatarUrl != null)
+    {
+        <img src="@avatarUrl" alt="" />
+    }
+    else
+    {
+        @initial
+    }
+</span>

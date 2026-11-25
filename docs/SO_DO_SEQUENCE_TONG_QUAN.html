@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sơ đồ sequence tổng quan PigFarmAI</title>
+<style>
+  body { margin: 0; color: #15283c; background: #eef3f7; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1100px; margin: auto; padding: 22px; }
+  h1 { font-size: clamp(23px, 4vw, 32px); margin: 0 0 6px; }
+  h2 { font-size: 19px; }
+  p { margin: 0 0 12px; }
+  a { color: #065586; }
+  .canvas { overflow-x: auto; background: white; border-radius: 12px; }
+  svg { display: block; width: 100%; min-width: 830px; }
+  svg text { font: 14px system-ui, sans-serif; fill: #15283c; }
+  .participant { fill: #17394f; }
+  .name { text-anchor: middle; fill: white; font-size: 18px; font-weight: 700; }
+  .lifeline { stroke: #7d95a8; stroke-width: 1.5; stroke-dasharray: 6 6; }
+  .section { fill: #f6fafd; stroke: #a4b9ca; }
+  .heading { fill: #dcebf4; }
+  .label { text-anchor: middle; paint-order: stroke; stroke: #f6fafd; stroke-width: 4px; stroke-linejoin: round; }
+  .call, .reply { stroke: #28445b; stroke-width: 1.6; }
+  .overview .call, .overview .reply { marker-end: url(#message-arrow); }
+  .reply { stroke-dasharray: 6 4; }
+  .loop { fill: #eaf2f8; stroke: #7d95a8; }
+  .section.planned { fill: #fff8e5; stroke: #98671f; stroke-dasharray: 6 4; }
+  .subheading { font-weight: 700; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 18px; }
+  @media print { body { background: white; } main { padding: 0; } svg { min-width: 0; } }
+</style>
+<main>
+  <h1>Sơ đồ sequence tổng quan PigFarmAI</h1>
+  <p>Đọc từ trên xuống. Mũi tên liền là yêu cầu, nét đứt là phản hồi, và khung vàng nét đứt là chức năng dự kiến. Sau khi đăng nhập, mỗi lượt người dùng chọn một thao tác theo quyền.</p>
+  <nav aria-label="Các phần trong sơ đồ">
+    <a href="#tai-khoan">Tài khoản và quản trị</a>
+    <a href="#trang-chu">Trang tổng quan theo vai trò</a>
+    <a href="#van-hanh">Vận hành trang trại</a>
+    <a href="#phieu">Phiếu và kiểm soát số đàn</a>
+    <a href="#du-lieu">Excel, kế hoạch cám và báo cáo</a>
+    <a href="#ai">Trợ lý AI</a>
+    <a href="#du-kien">Chức năng dự kiến</a>
+    <a href="#dang-xuat">Kết thúc phiên</a>
+  </nav>
+  <div class="canvas">
+    <svg class="overview" viewBox="0 0 1440 3796" role="group" aria-labelledby="title desc">
+      <title id="title">Sơ đồ sequence tổng quan PigFarmAI</title>
+      <desc id="desc">Một sơ đồ từ xác thực đến đăng xuất. Trong mỗi lượt, người dùng chọn một thao tác nghiệp vụ. Hệ thống trao đổi với SQL Server hoặc OpenAI khi cần.</desc>
+      <defs>
+        <marker id="message-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+          <path d="M0 0L10 5L0 10Z" fill="#28445b"/>
+        </marker>
+      </defs>
+      <rect class="loop" x="12" y="1119" width="1416" height="2496" rx="8"/>
+      <text class="subheading" x="28" y="1132">loop [Còn thao tác] · Mỗi lượt chọn một chức năng theo quyền</text>
+      <rect class="section" x="28" y="136" width="1384" height="697" rx="6"/>
+      <rect class="section" x="28" y="851" width="1384" height="267" rx="6"/>
+      <rect class="section" x="28" y="1136" width="1384" height="434" rx="6"/>
+      <rect class="section" x="28" y="1588" width="1384" height="864" rx="6"/>
+      <rect class="section" x="28" y="2470" width="1384" height="434" rx="6"/>
+      <rect class="section" x="28" y="2922" width="1384" height="299" rx="6"/>
+      <rect class="section planned" x="28" y="3239" width="1384" height="370" rx="6"/>
+      <rect class="section" x="28" y="3627" width="1384" height="139" rx="6"/>
+      <line class="lifeline" x1="150" x2="150" y1="91" y2="3779"/>
+      <rect class="participant" x="50" y="38" width="200" height="53" rx="8"/>
+      <text class="name" x="150" y="71">Người dùng</text>
+      <line class="lifeline" x1="550" x2="550" y1="91" y2="3779"/>
+      <rect class="participant" x="450" y="38" width="200" height="53" rx="8"/>
+      <text class="name" x="550" y="71">Hệ thống</text>
+      <line class="lifeline" x1="950" x2="950" y1="91" y2="3779"/>
+      <rect class="participant" x="850" y="38" width="200" height="53" rx="8"/>
+      <text class="name" x="950" y="71">Database · SQL Server</text>
+      <line class="lifeline" x1="1320" x2="1320" y1="2922" y2="3221"/>
+      <rect class="participant" x="1220" y="38" width="200" height="53" rx="8"/>
+      <text class="name" x="1320" y="71">OpenAI · Dịch vụ ngoài</text>
+      <g id="tai-khoan">
+        <rect class="heading" x="29" y="137" width="1382" height="24" rx="4"/>
+        <text class="subheading" x="46" y="153">Tài khoản và quản trị</text>
+        <text class="subheading" x="48" y="181">Đăng ký hoặc khôi phục mật khẩu</text>
+        <line class="call" x1="150" x2="550" y1="207" y2="207"/>
+        <text class="label" x="350" y="199">Nhập email, yêu cầu gửi mã hoặc liên kết</text>
+        <line class="call" x1="550" x2="950" y1="239" y2="239"/>
+        <text class="label" x="750" y="231">Tra cứu tài khoản và trạng thái</text>
+        <line class="reply" x1="950" x2="550" y1="271" y2="271"/>
+        <text class="label" x="750" y="263">Kết quả tra cứu</text>
+        <line class="reply" x1="550" x2="150" y1="303" y2="303"/>
+        <text class="label" x="350" y="295">Thông báo gửi OTP hoặc hướng dẫn đặt lại</text>
+        <line class="call" x1="150" x2="550" y1="335" y2="335"/>
+        <text class="label" x="350" y="327">Gửi mã xác minh hoặc mật khẩu mới</text>
+        <line class="call" x1="550" x2="950" y1="367" y2="367"/>
+        <text class="label" x="750" y="359">[Hợp lệ] Tạo hoặc cập nhật tài khoản</text>
+        <line class="reply" x1="550" x2="150" y1="399" y2="399"/>
+        <text class="label" x="350" y="391">Thông báo kết quả hoặc lỗi xác minh</text>
+        <text class="subheading" x="48" y="444">Đăng nhập hoặc quản trị</text>
+        <line class="call" x1="150" x2="550" y1="470" y2="470"/>
+        <text class="label" x="350" y="462">Gửi thông tin đăng nhập</text>
+        <line class="call" x1="550" x2="950" y1="502" y2="502"/>
+        <text class="label" x="750" y="494">Đọc tài khoản, trạng thái và vai trò</text>
+        <line class="reply" x1="950" x2="550" y1="534" y2="534"/>
+        <text class="label" x="750" y="526">Thông tin xác thực và quyền</text>
+        <line class="reply" x1="550" x2="150" y1="566" y2="566"/>
+        <text class="label" x="350" y="558">[Hợp lệ] Cấp phiên; [thiếu quyền] Chờ phân vai</text>
+        <line class="call" x1="150" x2="550" y1="598" y2="598"/>
+        <text class="label" x="350" y="590">[Quản trị viên] Tạo tài khoản, gán vai trò hoặc khóa/mở</text>
+        <line class="call" x1="550" x2="950" y1="630" y2="630"/>
+        <text class="label" x="750" y="622">Cập nhật hồ sơ hoặc quyền</text>
+        <line class="reply" x1="550" x2="150" y1="662" y2="662"/>
+        <text class="label" x="350" y="654">Kết quả; tài khoản bị khóa mất quyền truy cập</text>
+        <text class="subheading" x="48" y="707">[Theo yêu cầu] Hồ sơ cá nhân và đổi mật khẩu</text>
+        <line class="call" x1="150" x2="550" y1="733" y2="733"/>
+        <text class="label" x="350" y="725">Xem/sửa hồ sơ, đổi mật khẩu hoặc xác minh OTP</text>
+        <line class="call" x1="550" x2="950" y1="765" y2="765"/>
+        <text class="label" x="750" y="757">Đọc hồ sơ và cập nhật khi xác minh thành công</text>
+        <line class="reply" x1="550" x2="150" y1="797" y2="797"/>
+        <text class="label" x="350" y="789">Trả hồ sơ hoặc kết quả cập nhật</text>
+      </g>
+      <g id="trang-chu">
+        <rect class="heading" x="29" y="852" width="1382" height="24" rx="4"/>
+        <text class="subheading" x="46" y="868">Trang tổng quan theo vai trò</text>
+        <text class="subheading" x="48" y="896">Trang tổng quan · các truy vấn tuần tự</text>
+        <line class="call" x1="150" x2="550" y1="922" y2="922"/>
+        <text class="label" x="350" y="914">[Vai trò chăn nuôi] Mở tổng quan</text>
+        <line class="call" x1="550" x2="950" y1="954" y2="954"/>
+        <text class="label" x="750" y="946">Đọc chuồng, lô và sổ theo quyền</text>
+        <line class="reply" x1="950" x2="550" y1="986" y2="986"/>
+        <text class="label" x="750" y="978">Số liệu chăn nuôi</text>
+        <line class="call" x1="550" x2="950" y1="1018" y2="1018"/>
+        <text class="label" x="750" y="1010">Đọc phiếu chờ duyệt và bị trả lại</text>
+        <line class="reply" x1="950" x2="550" y1="1050" y2="1050"/>
+        <text class="label" x="750" y="1042">Danh sách phiếu theo quyền</text>
+        <line class="reply" x1="550" x2="150" y1="1082" y2="1082"/>
+        <text class="label" x="350" y="1074">Tổng hợp và hiển thị trang chủ</text>
+      </g>
+      <g id="van-hanh">
+        <rect class="heading" x="29" y="1137" width="1382" height="24" rx="4"/>
+        <text class="subheading" x="46" y="1153">Vận hành trang trại</text>
+        <text class="subheading" x="48" y="1181">[Theo thao tác] Chọn thao tác theo vai trò</text>
+        <line class="call" x1="150" x2="550" y1="1207" y2="1207"/>
+        <text class="label" x="350" y="1199">Mở danh sách hoặc gửi thao tác trên chuồng/lô</text>
+        <line class="call" x1="550" x2="950" y1="1239" y2="1239"/>
+        <text class="label" x="750" y="1231">Đọc dữ liệu chuồng, lô, phân công và số tồn</text>
+        <line class="reply" x1="950" x2="550" y1="1271" y2="1271"/>
+        <text class="label" x="750" y="1263">Dữ liệu trong phạm vi yêu cầu</text>
+        <line class="call" x1="550" x2="950" y1="1303" y2="1303"/>
+        <text class="label" x="750" y="1295">[Đủ quyền và hợp lệ] Lưu thay đổi hoặc bàn giao</text>
+        <line class="reply" x1="550" x2="150" y1="1335" y2="1335"/>
+        <text class="label" x="350" y="1327">Trả chi tiết, quyết toán hoặc lý do từ chối</text>
+        <text class="subheading" x="48" y="1380">[Theo thao tác] Chăm sóc và chốt ngày</text>
+        <line class="call" x1="150" x2="550" y1="1406" y2="1406"/>
+        <text class="label" x="350" y="1398">Ghi cám, số chết, quan sát hoặc yêu cầu chốt/bỏ chốt</text>
+        <line class="call" x1="550" x2="950" y1="1438" y2="1438"/>
+        <text class="label" x="750" y="1430">Đọc phạm vi lô, trạng thái ngày và kỳ khóa</text>
+        <line class="reply" x1="950" x2="550" y1="1470" y2="1470"/>
+        <text class="label" x="750" y="1462">Thông tin đối chiếu</text>
+        <line class="call" x1="550" x2="950" y1="1502" y2="1502"/>
+        <text class="label" x="750" y="1494">[Hợp lệ] Lưu phiếu hoặc cập nhật trạng thái ngày</text>
+        <line class="reply" x1="550" x2="150" y1="1534" y2="1534"/>
+        <text class="label" x="350" y="1526">Hiển thị kết quả, mục thiếu hoặc lỗi</text>
+      </g>
+      <g id="phieu">
+        <rect class="heading" x="29" y="1589" width="1382" height="24" rx="4"/>
+        <text class="subheading" x="46" y="1605">Phiếu và kiểm soát số đàn</text>
+        <text class="subheading" x="48" y="1633">[Theo thao tác] Lập và gửi phiếu</text>
+        <line class="call" x1="150" x2="550" y1="1659" y2="1659"/>
+        <text class="label" x="350" y="1651">Nhập mở đàn, chăm sóc, cân mẫu, kiểm đếm hoặc xuất bán</text>
+        <line class="call" x1="550" x2="950" y1="1691" y2="1691"/>
+        <text class="label" x="750" y="1683">Đọc phạm vi lô và dữ liệu kiểm tra</text>
+        <line class="call" x1="550" x2="950" y1="1723" y2="1723"/>
+        <text class="label" x="750" y="1715">[Hợp lệ] Lưu nháp hoặc chờ xác nhận</text>
+        <line class="reply" x1="550" x2="150" y1="1755" y2="1755"/>
+        <text class="label" x="350" y="1747">Thông báo trạng thái hoặc lỗi nhập</text>
+        <text class="subheading" x="48" y="1800">[Theo thao tác] Duyệt, trả lại hoặc hủy</text>
+        <line class="call" x1="150" x2="550" y1="1826" y2="1826"/>
+        <text class="label" x="350" y="1818">Chọn thao tác duyệt, trả lại hoặc hủy</text>
+        <line class="call" x1="550" x2="950" y1="1858" y2="1858"/>
+        <text class="label" x="750" y="1850">Đọc phiếu, chi tiết, quyền và phiên bản</text>
+        <line class="reply" x1="950" x2="550" y1="1890" y2="1890"/>
+        <text class="label" x="750" y="1882">Dữ liệu để kiểm tra thẩm quyền và trạng thái</text>
+        <line class="reply" x1="550" x2="150" y1="1922" y2="1922"/>
+        <text class="label" x="350" y="1914">[Sai quyền/trạng thái] Từ chối thao tác</text>
+        <line class="call" x1="550" x2="950" y1="1954" y2="1954"/>
+        <text class="label" x="750" y="1946">[Trả lại hoặc hủy hợp lệ] Lưu trạng thái và lý do</text>
+        <line class="call" x1="550" x2="950" y1="1986" y2="1986"/>
+        <text class="label" x="750" y="1978">[Duyệt hợp lệ] Khóa lô, lưu chính thức và ghi sổ nếu có</text>
+        <line class="reply" x1="950" x2="550" y1="2018" y2="2018"/>
+        <text class="label" x="750" y="2010">Commit khi thành công hoặc rollback khi có lỗi</text>
+        <line class="reply" x1="550" x2="150" y1="2050" y2="2050"/>
+        <text class="label" x="350" y="2042">Trả kết quả; phiếu bị trả lại có thể sửa và gửi lại</text>
+        <text class="subheading" x="48" y="2095">[Theo thao tác] Điều chỉnh hoặc khóa kỳ</text>
+        <line class="call" x1="150" x2="550" y1="2121" y2="2121"/>
+        <text class="label" x="350" y="2113">Chọn phiếu gốc để điều chỉnh hoặc chọn lô/tháng để khóa</text>
+        <line class="call" x1="550" x2="950" y1="2153" y2="2153"/>
+        <text class="label" x="750" y="2145">[Đủ thẩm quyền] Ghi bút toán đảo/thay thế hoặc cập nhật kỳ</text>
+        <line class="reply" x1="550" x2="150" y1="2185" y2="2185"/>
+        <text class="label" x="350" y="2177">Số tồn, trạng thái kỳ hoặc lý do từ chối</text>
+        <text class="subheading" x="48" y="2230">[Theo thao tác] [Theo yêu cầu] Tra cứu, duyệt hàng loạt hoặc đối chiếu kiểm đếm</text>
+        <line class="call" x1="150" x2="550" y1="2256" y2="2256"/>
+        <text class="label" x="350" y="2248">Lọc/xem chi tiết phiếu, xem hàng chờ hoặc chọn duyệt hàng loạt</text>
+        <line class="call" x1="550" x2="950" y1="2288" y2="2288"/>
+        <text class="label" x="750" y="2280">Đọc phiếu theo phạm vi; kiểm tra điều kiện khi duyệt</text>
+        <line class="reply" x1="550" x2="150" y1="2320" y2="2320"/>
+        <text class="label" x="350" y="2312">Trả danh sách, chi tiết hoặc kết quả duyệt</text>
+        <line class="call" x1="150" x2="550" y1="2352" y2="2352"/>
+        <text class="label" x="350" y="2344">Đối chiếu kiểm đếm với số tồn sổ</text>
+        <line class="call" x1="550" x2="950" y1="2384" y2="2384"/>
+        <text class="label" x="750" y="2376">Đọc tồn sổ và lưu kết quả đối chiếu</text>
+        <line class="reply" x1="550" x2="150" y1="2416" y2="2416"/>
+        <text class="label" x="350" y="2408">Trả chênh lệch; số tồn sổ giữ nguyên</text>
+      </g>
+      <g id="du-lieu">
+        <rect class="heading" x="29" y="2471" width="1382" height="24" rx="4"/>
+        <text class="subheading" x="46" y="2487">Excel, kế hoạch cám và báo cáo</text>
+        <text class="subheading" x="48" y="2515">[Theo thao tác] Nhập Excel</text>
+        <line class="call" x1="150" x2="550" y1="2541" y2="2541"/>
+        <text class="label" x="350" y="2533">Tải mẫu và gửi tệp để xem trước</text>
+        <line class="call" x1="550" x2="950" y1="2573" y2="2573"/>
+        <text class="label" x="750" y="2565">Đối chiếu lô và dữ liệu hiện có khi cần</text>
+        <line class="reply" x1="550" x2="150" y1="2605" y2="2605"/>
+        <text class="label" x="350" y="2597">Trả bản xem trước và lỗi từng dòng</text>
+        <line class="call" x1="150" x2="550" y1="2637" y2="2637"/>
+        <text class="label" x="350" y="2629">Xác nhận nhập</text>
+        <line class="call" x1="550" x2="950" y1="2669" y2="2669"/>
+        <text class="label" x="750" y="2661">[Qua kiểm tra] Lưu dữ liệu được chấp nhận</text>
+        <line class="reply" x1="550" x2="150" y1="2701" y2="2701"/>
+        <text class="label" x="350" y="2693">Trả kết quả đợt nhập</text>
+        <text class="subheading" x="48" y="2746">[Theo thao tác] Kế hoạch cám hoặc báo cáo</text>
+        <line class="call" x1="150" x2="550" y1="2772" y2="2772"/>
+        <text class="label" x="350" y="2764">Đặt định mức/phân bổ tuần hoặc yêu cầu báo cáo</text>
+        <line class="call" x1="550" x2="950" y1="2804" y2="2804"/>
+        <text class="label" x="750" y="2796">Đọc dữ liệu theo quyền; cập nhật kế hoạch nếu hợp lệ</text>
+        <line class="reply" x1="950" x2="550" y1="2836" y2="2836"/>
+        <text class="label" x="750" y="2828">Số liệu, kế hoạch hoặc xung đột cập nhật</text>
+        <line class="reply" x1="550" x2="150" y1="2868" y2="2868"/>
+        <text class="label" x="350" y="2860">Hiển thị kết quả hoặc trả tệp CSV</text>
+      </g>
+      <g id="ai">
+        <rect class="heading" x="29" y="2923" width="1382" height="24" rx="4"/>
+        <text class="subheading" x="46" y="2939">Trợ lý AI</text>
+        <text class="subheading" x="48" y="2967">[Theo thao tác] Hỏi kiến thức hoặc phân tích số liệu</text>
+        <line class="call" x1="150" x2="550" y1="2993" y2="2993"/>
+        <text class="label" x="350" y="2985">Gửi câu hỏi và chọn phạm vi</text>
+        <line class="reply" x1="550" x2="150" y1="3025" y2="3025"/>
+        <text class="label" x="350" y="3017">[Câu hỏi sai hoặc thiếu quyền] Báo lỗi</text>
+        <line class="call" x1="550" x2="950" y1="3057" y2="3057"/>
+        <text class="label" x="750" y="3049">[Một lô/toàn trại] Đọc dữ liệu trong phạm vi</text>
+        <line class="reply" x1="950" x2="550" y1="3089" y2="3089"/>
+        <text class="label" x="750" y="3081">Số liệu để tạo ngữ cảnh</text>
+        <line class="call" x1="550" x2="1320" y1="3121" y2="3121"/>
+        <text class="label" x="742" y="3113">[Yêu cầu hợp lệ] Gửi câu hỏi, kèm ngữ cảnh nếu có</text>
+        <line class="reply" x1="1320" x2="550" y1="3153" y2="3153"/>
+        <text class="label" x="1134" y="3145">Câu trả lời hoặc lỗi dịch vụ</text>
+        <line class="reply" x1="550" x2="150" y1="3185" y2="3185"/>
+        <text class="label" x="350" y="3177">Hiển thị câu trả lời hoặc thông báo lỗi</text>
+      </g>
+      <g id="du-kien">
+        <rect class="heading" x="29" y="3240" width="1382" height="24" rx="4"/>
+        <text class="subheading" x="46" y="3256">Chức năng dự kiến</text>
+        <text class="subheading" x="48" y="3284">[Theo thao tác] Thú y và chứng từ</text>
+        <line class="call" x1="150" x2="550" y1="3310" y2="3310"/>
+        <text class="label" x="350" y="3302">Gửi ghi nhận tiêm phòng/điều trị hoặc yêu cầu tệp</text>
+        <line class="call" x1="550" x2="950" y1="3342" y2="3342"/>
+        <text class="label" x="750" y="3334">[Có quyền] Lưu nhật ký hoặc đọc/ghi liên kết phiếu–tệp</text>
+        <line class="reply" x1="950" x2="550" y1="3374" y2="3374"/>
+        <text class="label" x="750" y="3366">Thông tin nhật ký hoặc thông tin tệp</text>
+        <line class="reply" x1="550" x2="150" y1="3406" y2="3406"/>
+        <text class="label" x="350" y="3398">Trả lịch sử, tệp từ kho riêng hoặc lỗi</text>
+        <text class="subheading" x="48" y="3451">[Theo thao tác] Báo cáo và AI mở rộng</text>
+        <line class="call" x1="150" x2="550" y1="3477" y2="3477"/>
+        <text class="label" x="350" y="3469">Yêu cầu xuất Excel/PDF, lịch sử hoặc thống kê AI</text>
+        <line class="call" x1="550" x2="950" y1="3509" y2="3509"/>
+        <text class="label" x="750" y="3501">[Có quyền] Truy vấn theo kỳ, tài khoản và phạm vi</text>
+        <line class="reply" x1="950" x2="550" y1="3541" y2="3541"/>
+        <text class="label" x="750" y="3533">Số liệu, lịch sử hoặc sự kiện sử dụng AI</text>
+        <line class="reply" x1="550" x2="150" y1="3573" y2="3573"/>
+        <text class="label" x="350" y="3565">Trả tệp, lịch sử kèm nguồn hoặc số liệu sử dụng</text>
+      </g>
+      <g id="dang-xuat">
+        <rect class="heading" x="29" y="3628" width="1382" height="24" rx="4"/>
+        <text class="subheading" x="46" y="3644">Kết thúc phiên</text>
+        <text class="subheading" x="48" y="3672">Kết thúc phiên</text>
+        <line class="call" x1="150" x2="550" y1="3698" y2="3698"/>
+        <text class="label" x="350" y="3690">Đăng xuất</text>
+        <line class="reply" x1="550" x2="150" y1="3730" y2="3730"/>
+        <text class="label" x="350" y="3722">Xóa cookie phiên, về trang đăng nhập</text>
+      </g>
+    </svg>
+  </div>
+  <p>Hai lượt đọc dữ liệu trang chủ tương ứng với Fork/Join ở mức nghiệp vụ trong <a href="SO_DO_ACTIVITY_TONG_QUAN.html">sơ đồ activity</a>. Trong mã hiện tại, các truy vấn này chạy tuần tự.</p>
+</main>

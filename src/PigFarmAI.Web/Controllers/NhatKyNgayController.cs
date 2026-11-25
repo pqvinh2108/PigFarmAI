@@ -38,7 +38,7 @@ public class NhatKyNgayController : Controller
     }
 
     // GET: NhatKyNgay?loId=5&tab=history
-    public async Task<IActionResult> Index(long? loId, string? tab = null)
+    public async Task<IActionResult> Index(long? loId, string? tab = null, [FromQuery] LichSuPhieuFilter? approval = null)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
@@ -49,6 +49,13 @@ public class NhatKyNgayController : Controller
         var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
         var isNhanVien = await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
 
+        var isApprovalsTab = string.Equals(tab, "approvals", StringComparison.OrdinalIgnoreCase);
+        if (isApprovalsTab)
+        {
+            if (!isChuTrai) return Forbid();
+            ViewBag.ApprovalHistory = await LoadApprovalHistoryAsync(loId, approval ?? new());
+        }
+
         // Kiểm tra quyền truy cập lô trực tiếp bằng URL
         if (loId.HasValue)
         {
@@ -56,7 +63,7 @@ public class NhatKyNgayController : Controller
             if (!canAccess) return Forbid();
         }
 
-        IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuong).Where(l => l.DangHoatDong);
+        IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuongs).Where(l => l.DangHoatDong);
         if (!isChuTrai)
         {
             var permittedLoIds = await _authService.GetPermittedLoIdsAsync(User);
@@ -93,35 +100,38 @@ public class NhatKyNgayController : Controller
         // Tự động đảm bảo ngày hôm nay có một dòng theo dõi NhatKyNgay cho tất cả các lô hoạt động
         var today = DateTime.Today;
         var tomorrow = today.AddDays(1);
-        var existingTodayLoIds = await _context.NhatKyNgays
-            .Where(n => n.Ngay == today)
-            .Select(n => n.LoId)
-            .ToListAsync();
+        if (!isApprovalsTab)
+        {
+            var existingTodayLoIds = await _context.NhatKyNgays
+                .Where(n => n.Ngay == today)
+                .Select(n => n.LoId)
+                .ToListAsync();
 
-        bool addedNew = false;
-        foreach (var l in loList)
-        {
-            if (!existingTodayLoIds.Contains(l.LoId))
+            bool addedNew = false;
+            foreach (var l in loList)
             {
-                _context.NhatKyNgays.Add(new NhatKyNgay
+                if (!existingTodayLoIds.Contains(l.LoId))
                 {
-                    LoId = l.LoId,
-                    Ngay = today,
-                    DaKiemTraCam = false,
-                    DaKiemTraChet = false,
-                    DaKiemTraQuanSat = false
-                });
-                addedNew = true;
+                    _context.NhatKyNgays.Add(new NhatKyNgay
+                    {
+                        LoId = l.LoId,
+                        Ngay = today,
+                        DaKiemTraCam = false,
+                        DaKiemTraChet = false,
+                        DaKiemTraQuanSat = false
+                    });
+                    addedNew = true;
+                }
             }
-        }
-        if (addedNew)
-        {
-            await _context.SaveChangesAsync();
+            if (addedNew)
+            {
+                await _context.SaveChangesAsync();
+            }
         }
 
         // Bổ sung: Bảng Checklist & Giám sát tiến độ công việc hàng ngày hôm nay (Mục 14)
         var todayNhatKys = await _context.NhatKyNgays
-            .Include(n => n.LoNuoi).ThenInclude(l => l!.Chuong)
+            .Include(n => n.LoNuoi).ThenInclude(l => l!.Chuongs)
             .Include(n => n.NguoiChot)
             .Where(n => n.Ngay == today)
             .ToListAsync();
@@ -135,18 +145,19 @@ public class NhatKyNgayController : Controller
 
         var loIdsList = loList.Select(l => l.LoId).ToList();
         var now = DateTime.Now;
-        var activeAssignments = loIdsList.Count == 0
+        var activeAssignments = isApprovalsTab || loIdsList.Count == 0
             ? new List<PhanCong>()
             : await _context.PhanCongs.AsNoTracking()
                 .Include(p => p.NguoiDung)
                 .Where(p => loIdsList.Contains(p.LoId) && p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
                 .ToListAsync();
 
-        var quanLyIds = (await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy)).Select(u => u.Id).ToHashSet();
-        var nhanVienIds = (await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien)).Select(u => u.Id).ToHashSet();
-        var monthQuotas = await _feedQuotaService.GetAllQuotasForMonthAsync(today.Year, today.Month);
+        var quanLyIds = isApprovalsTab ? [] : (await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy)).Select(u => u.Id).ToHashSet();
+        var nhanVienIds = isApprovalsTab ? [] : (await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien)).Select(u => u.Id).ToHashSet();
+        var monthQuotas = isApprovalsTab ? null : await _feedQuotaService.GetAllQuotasForMonthAsync(today.Year, today.Month);
 
         var dailyChecklist = new List<CongViecHangNgayItemViewModel>();
+        var completedBatchCount = 0;
         foreach (var l in loList)
         {
             var nk = todayNhatKys.FirstOrDefault(n => n.LoId == l.LoId);
@@ -178,6 +189,16 @@ public class NhatKyNgayController : Controller
                 .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat && !string.IsNullOrWhiteSpace(c.NoiDung))
                 .ToList();
 
+            var daCapCam = nk?.DaKiemTraCam == true || approvedCamTickets.Count > 0;
+            var daKiemTraChet = nk?.DaKiemTraChet == true || deadDetails.Count > 0;
+            var daQuanSat = nk?.DaKiemTraQuanSat == true || quanSatDetails.Count > 0;
+            var daChotNgay = nk?.ChotLuc != null;
+
+            if (daChotNgay || (daCapCam && daKiemTraChet && daQuanSat))
+                completedBatchCount++;
+
+            if (isApprovalsTab) continue;
+
             var canMauPhieu = batchTickets
                 .Where(p => (p.LoaiPhieu == LoaiPhieuConstants.CanMau || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau))) && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
                 .OrderByDescending(p => p.TaoLuc)
@@ -188,7 +209,7 @@ public class NhatKyNgayController : Controller
             var openingAt = await TicketSemantics.OpeningAtAsync(_context, l.LoId);
             int ageDays = openingAt.HasValue ? _metricService.CalculateAgeInDays(openingAt.Value, today) : 0;
             decimal fallbackDaily = _metricService.CalculateSuggestedDailyFeedKg(currentStock, ageDays);
-            monthQuotas.TryGetValue(l.LoId, out var mq);
+            monthQuotas!.TryGetValue(l.LoId, out var mq);
             var (dinhMucNgay, _, _, _) = _feedQuotaService.ComputeDailyCommand(mq, today, currentStock, fallbackDaily);
 
             var batchAssigns = activeAssignments.Where(a => a.LoId == l.LoId).OrderByDescending(a => a.TuLuc).ToList();
@@ -203,28 +224,28 @@ public class NhatKyNgayController : Controller
             {
                 LoId = l.LoId,
                 MaLo = l.MaLo,
-                TenChuong = l.Chuong?.TenChuong ?? "",
+                TenChuong = l.TenCacChuong,
                 SoDanHienTai = currentStock,
                 QuanLyPhuTrach = qlName,
                 NhanVienPhuTrach = nvNames,
                 DinhMucCamNgayKg = dinhMucNgay,
                 NhatKyId = nk?.NhatKyId ?? 0,
                 Ngay = today,
-                DaCapCam = nk?.DaKiemTraCam == true || approvedCamTickets.Any(),
+                DaCapCam = daCapCam,
                 SoKgCamDaCap = approvedCamTickets.Any() ? totalCamHomNay : null,
                 TrangThaiCam = approvedCamTickets.Any() ? "DA_CAP" : (pendingCamPhieu != null ? "CHO_DUYET" : (draftCamPhieu != null ? "NHAP" : "CHUA_GHI")),
                 PhieuCamChoDuyetId = pendingCamPhieu?.PhieuId,
                 PhieuCamNhapId = draftCamPhieu?.PhieuId,
                 SoKgCamTamTinh = (pendingCamPhieu ?? draftCamPhieu)?.ChiTietGhiNhans.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam).Sum(c => c.SoKg),
-                DaKiemTraChet = nk?.DaKiemTraChet == true || deadDetails.Any(),
+                DaKiemTraChet = daKiemTraChet,
                 SoConChetTrongNgay = deadDetails.Sum(c => c.SoCon ?? 0),
                 TrangThaiChet = deadDetails.Any() ? "CO_CHET" : (nk?.DaKiemTraChet == true ? "DA_KIEM_TRA" : "CHUA_KIEM_TRA"),
-                DaQuanSat = nk?.DaKiemTraQuanSat == true || quanSatDetails.Any(),
+                DaQuanSat = daQuanSat,
                 BieuHienQuanSat = quanSatDetails.FirstOrDefault()?.NoiDung,
                 TrangThaiQuanSat = quanSatDetails.Any() ? "CO_GHI_NHAN" : (nk?.DaKiemTraQuanSat == true ? "BINH_THUONG" : "CHUA_GHI"),
                 DaCanMauHomNay = canMauPhieu != null,
                 TrongLuongMauHomNay = (cmDetail?.SoCon > 0 && cmDetail.SoKg.HasValue) ? Math.Round(cmDetail.SoKg.Value / cmDetail.SoCon.Value, 2) : null,
-                DaChotNgay = nk?.ChotLuc != null,
+                DaChotNgay = daChotNgay,
                 NguoiChot = nk?.NguoiChot != null ? (!string.IsNullOrEmpty(nk.NguoiChot.HoTen) ? nk.NguoiChot.HoTen : nk.NguoiChot.UserName) : null,
                 ChotLuc = nk?.ChotLuc
             };
@@ -234,14 +255,14 @@ public class NhatKyNgayController : Controller
         ViewBag.DailyChecklist = dailyChecklist;
 
         var activeLoIds = loList.Select(l => l.LoId).ToList();
-        ViewBag.TongLoTheoDoi = dailyChecklist.Count;
-        ViewBag.SoLoHoanThanhChecklist = dailyChecklist.Count(c => c.TyLeHoanThanh >= 100 || c.DaChotNgay);
+        ViewBag.TongLoTheoDoi = loList.Count;
+        ViewBag.SoLoHoanThanhChecklist = completedBatchCount;
         ViewBag.SoPhieuChoDuyet = await _context.PhieuNghiepVus
             .CountAsync(p => activeLoIds.Contains(p.LoId) && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan);
 
         var yesterday = today.AddDays(-1);
         var unclosedYesterdayNhatKys = await _context.NhatKyNgays
-            .Include(n => n.LoNuoi).ThenInclude(l => l!.Chuong)
+            .Include(n => n.LoNuoi).ThenInclude(l => l!.Chuongs)
             .Where(n => activeLoIds.Contains(n.LoId) && n.Ngay == yesterday && n.ChotLuc == null)
             .ToListAsync();
         ViewBag.UnclosedYesterdayNhatKys = unclosedYesterdayNhatKys;
@@ -250,11 +271,13 @@ public class NhatKyNgayController : Controller
             || (explicitLoId && unclosedYesterdayNhatKys.Any(n => n.LoId == loId.Value));
         ViewBag.ActiveTab = autoOpenHistory ? "history" : "checklist";
 
+        if (isApprovalsTab) return View(Array.Empty<NhatKyNgayViewModel>());
+
         // Tải lịch sử nhật ký của lô được chọn
         var rawNhatKys = await _context.NhatKyNgays
             .Include(n => n.NguoiChot)
             .Include(n => n.LoNuoi)
-                .ThenInclude(l => l!.Chuong)
+                .ThenInclude(l => l!.Chuongs)
             .Where(n => n.LoId == loId.Value)
             .OrderByDescending(n => n.Ngay)
             .Take(30)
@@ -288,7 +311,7 @@ public class NhatKyNgayController : Controller
                 NhatKyId = n.NhatKyId,
                 LoId = n.LoId,
                 MaLo = n.LoNuoi != null ? n.LoNuoi.MaLo : "",
-                TenChuong = n.LoNuoi != null && n.LoNuoi.Chuong != null ? n.LoNuoi.Chuong.TenChuong : "",
+                TenChuong = n.LoNuoi?.TenCacChuong ?? "",
                 Ngay = n.Ngay,
                 DaKiemTraCam = n.DaKiemTraCam,
                 DaKiemTraChet = n.DaKiemTraChet,
@@ -305,6 +328,73 @@ public class NhatKyNgayController : Controller
         }).ToList();
 
         return View(nhatKys);
+    }
+
+    private async Task<LichSuPhieuViewModel> LoadApprovalHistoryAsync(long? loId, LichSuPhieuFilter filter)
+    {
+        var batches = await _context.LoNuois.AsNoTracking().OrderBy(l => l.MaLo)
+            .Select(l => new PeriodLockBatch(l.LoId, l.MaLo)).ToListAsync();
+
+        var logged = _context.LichSuXuLys.AsNoTracking()
+            .Where(l => l.HanhDong == LichSuHanhDongConstants.PheDuyet && l.Phieu != null)
+            .Select(l => new
+            {
+                EventId = l.LichSuId,
+                PhieuId = l.PhieuId!.Value,
+                l.Phieu!.MaPhieu,
+                l.Phieu.LoId,
+                l.Phieu.LoNuoi!.MaLo,
+                l.Phieu.LoaiPhieu,
+                l.Phieu.TrangThai,
+                ApproverName = l.NguoiDung!.HoTen,
+                ApproverUserName = l.NguoiDung.UserName,
+                ApprovedAt = l.ThoiDiem
+            });
+
+        // Some direct confirmations saved the approver on the ticket without a separate approval log.
+        var direct = _context.PhieuNghiepVus.AsNoTracking()
+            .Where(p => p.XacNhanLuc.HasValue && p.NguoiXacNhanId != null &&
+                !p.LichSuXuLys.Any(l => l.HanhDong == LichSuHanhDongConstants.PheDuyet))
+            .Select(p => new
+            {
+                EventId = -p.PhieuId,
+                p.PhieuId,
+                p.MaPhieu,
+                p.LoId,
+                p.LoNuoi!.MaLo,
+                p.LoaiPhieu,
+                p.TrangThai,
+                ApproverName = p.NguoiXacNhan!.HoTen,
+                ApproverUserName = p.NguoiXacNhan.UserName,
+                ApprovedAt = p.XacNhanLuc!.Value
+            });
+
+        var query = logged.Concat(direct);
+        if (loId.HasValue) query = query.Where(l => l.LoId == loId.Value);
+        if (!string.IsNullOrWhiteSpace(filter.TicketType))
+            query = query.Where(l => l.LoaiPhieu == filter.TicketType);
+        if (filter.FromDate is { } fromDate)
+        {
+            var start = fromDate.ToDateTime(TimeOnly.MinValue);
+            query = query.Where(l => l.ApprovedAt >= start);
+        }
+        if (filter.ToDate is { } toDate && toDate < DateOnly.MaxValue)
+        {
+            var end = toDate.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            query = query.Where(l => l.ApprovedAt < end);
+        }
+
+        const int pageSize = 25;
+        var total = await query.CountAsync();
+        var pageCount = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var page = Math.Clamp(filter.PageNumber, 1, pageCount);
+        var items = await query.OrderByDescending(l => l.ApprovedAt).ThenByDescending(l => l.EventId)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(l => new LichSuPhieuItem(l.PhieuId, l.MaPhieu, l.MaLo, l.LoaiPhieu,
+                l.ApproverName != "" ? l.ApproverName : l.ApproverUserName ?? "", l.ApprovedAt, l.TrangThai))
+            .ToListAsync();
+
+        return new LichSuPhieuViewModel(items, batches, loId, filter, page, pageCount, total);
     }
 
     // POST: NhatKyNgay/XacNhanKiemTra
@@ -617,7 +707,15 @@ public class NhatKyNgayController : Controller
             return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
         }
 
-        string reasonClean = string.IsNullOrWhiteSpace(lyDo) ? "Mở lại để bổ sung số liệu phát sinh" : lyDo.Trim();
+        if (!nhatKy.ChotLuc.HasValue || string.IsNullOrWhiteSpace(lyDo) || lyDo.Trim().Length > 500)
+        {
+            TempData["ErrorMessage"] = !nhatKy.ChotLuc.HasValue
+                ? "Nhật ký này chưa chốt."
+                : "Vui lòng nhập lý do bỏ chốt, tối đa 500 ký tự.";
+            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
+        }
+
+        string reasonClean = lyDo.Trim();
         nhatKy.NguoiChotId = null;
         nhatKy.ChotLuc = null;
 

@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Lập Phiếu Mở Đàn / Mở Lô";
     bool isChuTrai = ViewBag.IsChuTrai == true;
+    var batches = ViewBag.LoList as IReadOnlyList<PigFarmAI.Web.Models.ViewModels.MoLoBatchOption> ?? [];
 }
 
 <div class="page-container py-2">
@@ -24,20 +25,29 @@
                         <ul class="mb-0 mt-1 ps-3">
                             <li>Phiếu mở đàn là nguồn duy nhất ghi nhận tăng đàn ban đầu vào <strong>Sổ phát sinh</strong> sau khi được Chủ trại xác nhận.</li>
                             <li>Hồ sơ lô đơn thuần không làm tăng đàn. Một lô chỉ mở đàn một lần duy nhất.</li>
-                            <li>Số lượng heo phải lớn hơn 0 và không vượt quá sức chứa thiết kế của chuồng.</li>
+                            <li>Số lượng heo phải lớn hơn 0 và không vượt quá tổng sức chứa các chuồng của lô.</li>
                         </ul>
                     </div>
 
-                    <form asp-action="CreateMoLo" method="post">
+                    <form asp-action="CreateMoLo" method="post" id="openingForm">
                         @Html.AntiForgeryToken()
                         <input type="hidden" asp-for="RequestKey" />
                         <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
 
                         <div class="mb-3">
                             <label asp-for="LoId" class="form-label"></label>
-                            <select asp-for="LoId" asp-items="ViewBag.LoList" class="form-select">
+                            <select asp-for="LoId" class="form-select" aria-describedby="openingBatchInfo" required>
                                 <option value="">-- Chọn lô nuôi cần mở đàn --</option>
+                                @foreach (var batch in batches)
+                                {
+                                    <option value="@batch.LoId" data-batch="@batch.MaLo" data-barn="@batch.TenChuong" data-capacity="@batch.SucChua">
+                                        @batch.MaLo · @batch.TenChuong · Có thể nhập @batch.SucChua.ToString("N0") con
+                                    </option>
+                                }
                             </select>
+                            <div id="openingBatchInfo" class="form-text" aria-live="polite">
+                                @(batches.Count == 0 ? "Không có lô đủ điều kiện mở đàn." : "Chọn lô để xem chuồng và số chỗ có thể nhập.")
+                            </div>
                             <span asp-validation-for="LoId" class="text-danger small"></span>
                         </div>
 
@@ -49,26 +59,28 @@
                             </div>
                             <div class="col-md-6">
                                 <label asp-for="PhatSinhLuc" class="form-label"></label>
-                                <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                                <input asp-for="PhatSinhLuc" type="datetime-local" step="any" class="form-control" />
                                 <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
                             </div>
                         </div>
 
                         <div class="row mb-3">
                             <div class="col-md-6">
-                                <label asp-for="SoLuongHeo" class="form-label"></label>
+                                <label asp-for="SoLuongHeo" for="inputSoLuongHeo" class="form-label"></label>
                                 <div class="input-group">
-                                    <input asp-for="SoLuongHeo" id="inputSoLuongHeo" type="number" min="1" class="form-control" placeholder="VD: 120" />
+                                    <input asp-for="SoLuongHeo" id="inputSoLuongHeo" type="number" min="1" required class="form-control" placeholder="VD: 120" aria-describedby="openingCapacityFeedback" />
                                     <span class="input-group-text">con</span>
                                 </div>
+                                <div id="openingCapacityFeedback" class="form-text" aria-live="polite"></div>
                                 <span asp-validation-for="SoLuongHeo" class="text-danger small"></span>
                             </div>
                             <div class="col-md-6">
-                                <label asp-for="TongKhoiLuongKg" class="form-label"></label>
+                                <label asp-for="TongKhoiLuongKg" for="inputTongKg" class="form-label">Tổng khối lượng cả đàn nhập (kg)</label>
                                 <div class="input-group">
-                                    <input asp-for="TongKhoiLuongKg" id="inputTongKg" type="number" step="0.1" min="0.1" class="form-control" placeholder="VD: 2400.0" />
+                                    <input asp-for="TongKhoiLuongKg" id="inputTongKg" type="number" step="0.1" min="0.1" class="form-control" aria-describedby="tongKgHelp" />
                                     <span class="input-group-text">kg</span>
                                 </div>
+                                <div id="tongKgHelp" class="form-text">Nếu cả đàn nặng tổng cộng 5 kg, nhập 5.</div>
                                 <span asp-validation-for="TongKhoiLuongKg" class="text-danger small"></span>
                             </div>
                         </div>
@@ -91,28 +103,43 @@
                             <span asp-validation-for="GhiChu" class="text-danger small"></span>
                         </div>
 
-                        @if (isChuTrai)
-                        {
-                            <div class="form-section-box form-check">
-                                <input asp-for="XacNhanNgay" class="form-check-input ms-0 me-2" />
-                                <label asp-for="XacNhanNgay" class="form-check-label fw-semibold text-success"></label>
-                                <div class="text-muted small ms-4 mt-1">
-                                    Khi chọn tùy chọn này, phiếu sẽ chuyển sang trạng thái <strong>Chính thức</strong> ngay lập tức và ghi tăng đàn vào Sổ phát sinh.
-                                </div>
-                            </div>
-                        }
-
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top mt-3">
                             <a asp-action="Index" class="btn btn-farm-secondary">Quay lại danh sách</a>
                             <div class="d-flex gap-2">
                                 <button type="submit" name="submitAction" value="draft" class="btn btn-farm-outline">
                                     <i class="bi bi-file-earmark me-1"></i>Lưu Nháp
                                 </button>
-                                <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary px-4">
-                                    <i class="bi bi-check2-circle me-1"></i>@(isChuTrai ? "Lưu / Mở Đàn" : "Gửi Phiếu Chờ Duyệt")
-                                </button>
+                                @if (isChuTrai)
+                                {
+                                    <button type="button" id="reviewOpening" class="btn btn-farm-primary px-4">
+                                        <i class="bi bi-check2-circle me-1"></i>Xác nhận mở đàn
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="submit" name="submitAction" value="send" class="btn btn-farm-primary px-4">
+                                        <i class="bi bi-check2-circle me-1"></i>Gửi phiếu chờ duyệt
+                                    </button>
+                                }
                             </div>
                         </div>
+                        @if (isChuTrai)
+                        {
+                            <dialog id="openingReview" class="rounded-3 border p-4 shadow" style="width: min(30rem, 92vw);" aria-labelledby="openingReviewTitle">
+                                <h2 id="openingReviewTitle" class="h5 mb-3">Đối chiếu phiếu mở đàn</h2>
+                                <dl class="row small mb-3">
+                                    <dt class="col-6">Lô nuôi</dt><dd class="col-6" id="reviewBatch"></dd>
+                                    <dt class="col-6">Chuồng</dt><dd class="col-6" id="reviewBarn"></dd>
+                                    <dt class="col-6">Số heo nhập đàn</dt><dd class="col-6" id="reviewCount"></dd>
+                                    <dt class="col-6">Tổng khối lượng</dt><dd class="col-6" id="reviewWeight"></dd>
+                                </dl>
+                                <p class="small text-muted">Khi xác nhận, phiếu có hiệu lực và số heo được ghi vào Sổ phát sinh.</p>
+                                <div class="d-flex flex-wrap justify-content-end gap-2">
+                                    <button type="button" id="cancelOpeningReview" class="btn btn-farm-outline" autofocus>Quay lại chỉnh sửa</button>
+                                    <button type="submit" name="submitAction" value="confirm" class="btn btn-farm-primary">Xác nhận và ghi sổ</button>
+                                </div>
+                            </dialog>
+                        }
                     </form>
                 </div>
             </div>
@@ -137,5 +164,65 @@
         document.getElementById('inputSoLuongHeo')?.addEventListener('input', updateBinhQuan);
         document.getElementById('inputTongKg')?.addEventListener('input', updateBinhQuan);
         updateBinhQuan();
+
+        const openingForm = document.getElementById('openingForm');
+        const batchSelect = openingForm.elements.LoId;
+        const countInput = openingForm.elements.SoLuongHeo;
+        const weightInput = openingForm.elements.TongKhoiLuongKg;
+        const batchInfo = document.getElementById('openingBatchInfo');
+        const capacityFeedback = document.getElementById('openingCapacityFeedback');
+        const batchPrompt = batchInfo.textContent.trim();
+        const formatNumber = new Intl.NumberFormat('vi-VN');
+
+        function updateOpeningCapacity() {
+            const option = batchSelect.selectedOptions[0];
+            const capacity = Number(option?.dataset.capacity);
+            capacityFeedback.textContent = '';
+            capacityFeedback.classList.remove('text-danger', 'text-success');
+            if (!Number.isFinite(capacity)) {
+                countInput.removeAttribute('max');
+                batchInfo.textContent = batchPrompt;
+                return;
+            }
+
+            const formattedCapacity = formatNumber.format(capacity);
+            countInput.max = capacity;
+            batchInfo.textContent = `${option.dataset.barn} · Có thể nhập tối đa ${formattedCapacity} con.`;
+
+            const quantity = countInput.valueAsNumber;
+            if (!Number.isInteger(quantity) || quantity < 1) return;
+
+            const remaining = capacity - quantity;
+            if (remaining < 0) {
+                capacityFeedback.classList.add('text-danger');
+                capacityFeedback.textContent = `Vượt ${formatNumber.format(-remaining)} con. Mức tối đa là ${formattedCapacity} con.`;
+            } else {
+                capacityFeedback.classList.add('text-success');
+                capacityFeedback.textContent = `Dự kiến còn ${formatNumber.format(remaining)} chỗ sau khi mở đàn.`;
+            }
+        }
+
+        batchSelect.addEventListener('change', updateOpeningCapacity);
+        countInput.addEventListener('input', updateOpeningCapacity);
+        openingForm.addEventListener('submit', event => {
+            if (!openingForm.reportValidity()) event.preventDefault();
+        });
+        updateOpeningCapacity();
+
+        const openingReview = document.getElementById('openingReview');
+        document.getElementById('reviewOpening')?.addEventListener('click', () => {
+            if (!openingForm.reportValidity()) return;
+            if (window.jQuery?.fn.valid && !window.jQuery(openingForm).valid()) return;
+
+            const option = batchSelect.selectedOptions[0];
+            document.getElementById('reviewBatch').textContent = option.dataset.batch;
+            document.getElementById('reviewBarn').textContent = option.dataset.barn;
+            document.getElementById('reviewCount').textContent = `${formatNumber.format(countInput.valueAsNumber)} con`;
+            document.getElementById('reviewWeight').textContent = Number.isFinite(weightInput.valueAsNumber)
+                ? `${formatNumber.format(weightInput.valueAsNumber)} kg`
+                : 'Chưa nhập';
+            openingReview.showModal();
+        });
+        document.getElementById('cancelOpeningReview')?.addEventListener('click', () => openingReview.close());
     </script>
 }

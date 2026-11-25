@@ -25,13 +25,12 @@ public class TroLyAIController(
 
         var permitted = await authService.GetPermittedLoIdsAsync(User);
         var batches = await context.LoNuois.AsNoTracking()
-            .Include(l => l.Chuong)
+            .Include(l => l.Chuongs)
             .Where(l => permitted.Contains(l.LoId) && l.DangHoatDong)
             .OrderBy(l => l.MaLo)
-            .Select(l => new { l.LoId, l.MaLo, TenChuong = l.Chuong != null ? $"{l.Chuong.MaChuong} - {l.Chuong.TenChuong}" : "" })
             .ToListAsync();
 
-        ViewBag.Batches = batches;
+        ViewBag.Batches = batches.Select(l => new { l.LoId, l.MaLo, TenChuong = l.TenCacChuong }).ToList();
         ViewBag.IsConfigured = chat.IsConfigured;
         ViewBag.IsChuTrai = User.IsInRole(AppRoles.ChuTrai);
         ViewBag.IsQuanLy = User.IsInRole(AppRoles.QuanLy);
@@ -92,7 +91,7 @@ public class TroLyAIController(
             }
 
             var batch = await context.LoNuois.AsNoTracking()
-                .Include(l => l.Chuong)
+                .Include(l => l.Chuongs)
                 .FirstOrDefaultAsync(l => l.LoId == loId.Value, ct);
             if (batch == null) return null;
 
@@ -104,12 +103,12 @@ public class TroLyAIController(
 
             var (moDan, chet, xuat, ton, kgXuat) = AggregateStockEntries(entries);
 
-            var totalCamKg = await context.ChiTietGhiNhans.AsNoTracking()
-                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam
-                         && c.PhieuNghiepVu != null
-                         && c.PhieuNghiepVu.LoId == batch.LoId
-                         && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
-                .SumAsync(c => (decimal?)c.SoKg, ct) ?? 0m;
+            var feed = await context.ChiTietGhiNhans.AsNoTracking()
+                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam &&
+                    c.PhieuNghiepVu != null && c.PhieuNghiepVu.LoId == batch.LoId &&
+                    c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+                .Select(c => new { c.PhatSinhLuc, Kg = c.SoKg ?? 0m }).ToListAsync(ct);
+            var totalCamKg = feed.Sum(f => f.Kg);
 
             var moLoTicket = await context.PhieuNghiepVus.AsNoTracking()
                 .Include(p => p.ChiTietGhiNhans)
@@ -121,13 +120,13 @@ public class TroLyAIController(
             decimal? trongLuongGiongBinhQuan = (tongKgGiong.HasValue && moDan > 0) ? Math.Round(tongKgGiong.Value / moDan, 1) : null;
             DateTime? duKienXuat = moLoTicket?.DuKienLuc;
 
-            var canMauGanNhat = await context.ChiTietGhiNhans.AsNoTracking()
+            var samples = await context.ChiTietGhiNhans.AsNoTracking()
                 .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau
                          && c.PhieuNghiepVu != null
                          && c.PhieuNghiepVu.LoId == batch.LoId
                          && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
-                .OrderByDescending(c => c.PhatSinhLuc)
-                .FirstOrDefaultAsync(ct);
+                .OrderByDescending(c => c.PhatSinhLuc).ThenByDescending(c => c.ChiTietId).ToListAsync(ct);
+            var canMauGanNhat = samples.FirstOrDefault();
 
             decimal? kgCanMau = (canMauGanNhat != null && canMauGanNhat.SoKg.HasValue && canMauGanNhat.SoCon > 0)
                 ? Math.Round(canMauGanNhat.SoKg.Value / canMauGanNhat.SoCon.Value, 1) : null;
@@ -142,13 +141,13 @@ public class TroLyAIController(
                 ? metricService.CalculateAdgGramPerDay(kgCanMau.Value, trongLuongGiongBinhQuan.Value, measuredDays)
                 : null;
 
-            decimal? trongLuongHienTai = metricService.EstimateCurrentWeightKg(kgCanMau, trongLuongGiongBinhQuan, soNgayNuoi, moDan);
-            decimal? fcr = metricService.CalculateFcr(totalCamKg, ton, trongLuongHienTai, trongLuongGiongBinhQuan, kgXuat, moDan);
+            var fcr = FcrPeriod.Calculate(batch.DangHoatDong, entries, feed.Select(f => (f.PhatSinhLuc, f.Kg)),
+                samples.FirstOrDefault(c => c.SoCon > 0 && c.SoKg > 0));
             decimal tyLeHaoHut = (decimal)metricService.CalculateMortalityRatePercent(moDan, chet);
 
             var sb = new StringBuilder();
             sb.AppendLine($"[HỒ SƠ THỰC TẾ LÔ {batch.MaLo}] (Người hỏi: {role})");
-            sb.AppendLine($"- Chuồng: {batch.Chuong?.MaChuong} - {batch.Chuong?.TenChuong} (Sức chứa: {batch.Chuong?.SucChua} con)");
+            sb.AppendLine($"- Chuồng: {batch.MaCacChuong} - {batch.TenCacChuong} (Sức chứa: {batch.TongSucChua} con)");
             sb.AppendLine($"- Trạng thái: {(batch.DangHoatDong ? "Đang nuôi" : "Đã kết thúc")} | Số ngày từ lúc mở đàn: {soNgayNuoi} ngày");
             sb.AppendLine($"- Mở đàn: {moDan} con (Khối lượng giống BQ: {trongLuongGiongBinhQuan?.ToString("0.0") ?? "20.0"} kg/con, Nguồn: {moLoTicket?.BenNhan ?? "Chưa rõ"})");
             sb.AppendLine($"- Tồn đàn hiện tại: {ton} con | Đã xuất bán: {xuat} con | Heo chết: {chet} con (Hao hụt: {tyLeHaoHut}%)");
@@ -156,8 +155,9 @@ public class TroLyAIController(
             sb.AppendLine($"- Cân mẫu gần nhất: {(kgCanMau.HasValue ? $"{kgCanMau:0.0} kg/con (Ngày {canMauGanNhat?.PhatSinhLuc:dd/MM/yyyy})" : "Chưa có đợt cân mẫu")}");
             sb.AppendLine($"- Tốc độ tăng trọng bình quân ngày (ADG): {(adg.HasValue ? $"+{adg:0} g/ngày" : "Đang theo dõi")}");
             sb.AppendLine("- Cơ sở trọng lượng: " + (kgCanMau.HasValue ? "Cân mẫu ghi nhận gần nhất; không phải phép cân toàn đàn hôm nay." : "Ước tính theo tốc độ tăng trọng mặc định; chưa có số cân mẫu thực tế."));
-            if (!trongLuongGiongBinhQuan.HasValue) sb.AppendLine("- Khối lượng giống thiếu dữ liệu; tính toán đang dùng giả định 20 kg/con.");
-            sb.AppendLine($"- Hệ số tiêu tốn thức ăn (FCR ước tính): {(fcr.HasValue ? $"{fcr:0.00}" : "Đang tích lũy")}");
+            if (!trongLuongGiongBinhQuan.HasValue) sb.AppendLine("- Khối lượng giống thiếu dữ liệu; 20 kg/con chỉ là giá trị tham khảo.");
+            sb.AppendLine(fcr == null ? "- FCR: Chưa đủ dữ liệu" :
+                $"- FCR {(fcr.IsFinal ? "cuối lứa" : "đến mốc cân")} {fcr.Through:dd/MM/yyyy HH:mm}: {fcr.Value:0.00} kg cám/kg tăng trọng");
             if (duKienXuat.HasValue)
             {
                 int days = (int)(duKienXuat.Value.Date - DateTime.Today).TotalDays;
@@ -174,7 +174,7 @@ public class TroLyAIController(
         if (normalizedScope == "TOAN_TRAI")
         {
             var batches = await context.LoNuois.AsNoTracking()
-                .Include(l => l.Chuong)
+                .Include(l => l.Chuongs)
                 .Where(l => permitted.Contains(l.LoId) && l.DangHoatDong)
                 .ToListAsync(ct);
 
