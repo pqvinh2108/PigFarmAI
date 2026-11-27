@@ -12,6 +12,7 @@ using PigFarmAI.Web.Data;
 using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Constants;
 using PigFarmAI.Web.Models.Entities;
+using PigFarmAI.Web.Services.Excel;
 
 // Opt-in HTTP checks with real Identity cookies, Razor forms, antiforgery and SQL Server.
 // No application connection string, SMTP credentials or external AI calls are used.
@@ -54,7 +55,7 @@ static class HttpWorkflowChecks
             foreach (var (id, role) in new[] { ("owner", AppRoles.ChuTrai), ("manager", AppRoles.QuanLy), ("staff", AppRoles.NhanVien), ("admin", AppRoles.Admin) })
             {
                 // Deliberately different username and email exercises the email login contract.
-                var user = new ApplicationUser { Id = id, UserName = "http-" + id, Email = id + "@checks.invalid", EmailConfirmed = true, HoTen = id };
+                var user = new ApplicationUser { Id = id, UserName = "http-" + id, Email = id + "@checks.invalid", EmailConfirmed = id != "owner", HoTen = id };
                 IdentityOk(await users.CreateAsync(user, password));
                 IdentityOk(await users.AddToRoleAsync(user, role));
             }
@@ -164,7 +165,7 @@ static class HttpWorkflowChecks
                 using var result = await client.GetAsync(path);
                 Check(result.StatusCode == HttpStatusCode.OK, "authorized page renders: " + path);
             }
-            db.LoNuois.AddRange(Enumerable.Range(1, 11).Select(i => new LoNuoi
+            db.LoNuois.AddRange(Enumerable.Range(1, 101).Select(i => new LoNuoi
             {
                 MaLo = $"HTTP-PAGE-{i:00}",
                 NgayTao = DateTime.Today.AddDays(-i),
@@ -172,6 +173,7 @@ static class HttpWorkflowChecks
                 Chuongs = other.Chuongs.ToList()
             }));
             await db.SaveChangesAsync();
+            var catalogTimer = Stopwatch.StartNew();
             using (var firstPage = await owner.GetAsync("/LoNuoi?q=HTTP-PAGE&status=closed"))
             {
                 var html = await firstPage.Content.ReadAsStringAsync();
@@ -184,6 +186,8 @@ static class HttpWorkflowChecks
                 Check(secondPage.IsSuccessStatusCode && nextHtml.Contains("HTTP-PAGE-11") && !nextHtml.Contains("HTTP-PAGE-10"),
                     "batch paging links preserve filters");
             }
+            catalogTimer.Stop();
+            Console.WriteLine($"INFO HTTP catalog: 101 matching rows, first two pages rendered in {catalogTimer.ElapsedMilliseconds} ms.");
             using (var barnSearch = await manager.GetAsync("/LoNuoi?q=Second%20HTTP%20test%20barn"))
             {
                 var html = await barnSearch.Content.ReadAsStringAsync();
@@ -208,7 +212,8 @@ static class HttpWorkflowChecks
             var freeBarns = new[]
             {
                 new Chuong { MaChuong = "HTTP-FREE1", TenChuong = "Free barn 1", SucChua = 60 },
-                new Chuong { MaChuong = "HTTP-FREE2", TenChuong = "Free barn 2", SucChua = 60 }
+                new Chuong { MaChuong = "HTTP-FREE2", TenChuong = "Free barn 2", SucChua = 60 },
+                new Chuong { MaChuong = "HTTP-EXCEL-BARN", TenChuong = "Excel import test barn", SucChua = 30 }
             };
             db.Chuongs.AddRange(freeBarns);
             await db.SaveChangesAsync();
@@ -225,6 +230,50 @@ static class HttpWorkflowChecks
                 Check(result.StatusCode == HttpStatusCode.OK, "batch form rejects barns occupied by an active batch");
             Check(!await db.LoNuois.AnyAsync(l => l.MaLo == "HTTP-CONFLICT"), "conflicting batch is not persisted");
 
+            // Exercise Excel import through real authenticated HTTP forms, antiforgery and SQL.
+            var sampleDate = DateTime.Today.AddDays(-3).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            var excelBytes = BuildImportWorkbook(
+                ["HTTP-EXCEL-NEW", "HTTP-EXCEL-BARN", sampleDate, 10, 200m, "Test supplier", "valid row"],
+                ["HTTP-MULTI", "HTTP-EXCEL-BARN", sampleDate, 5, 100m, "Test supplier", "existing MaLo must be skipped"],
+                ["HTTP-EXCEL-OVER", "HTTP-EXCEL-BARN", sampleDate, 31, 620m, "Test supplier", "over capacity"]);
+            var excelImportToken = Guid.Empty;
+            using (var upload = new MultipartFormDataContent())
+            {
+                upload.Add(new ByteArrayContent(excelBytes), "file", "http-import.xlsx");
+                using var preview = await Post(owner, "/LoNuoi/NhapExcel", "/LoNuoi/PreviewExcel", new { }, upload: upload);
+                var html = await preview.Content.ReadAsStringAsync();
+                Check(preview.StatusCode == HttpStatusCode.OK && html.Contains("1 lô hợp lệ") && html.Contains("1 lô đã có") && html.Contains("1 dòng lỗi"),
+                    "Excel HTTP preview classifies valid, existing and over-capacity rows");
+                var token = Regex.Match(html, "name=\"token\" value=\"([^\"]+)\"").Groups[1].Value;
+                Check(Guid.TryParse(token, out _), "Excel HTTP preview returns a session token");
+                excelImportToken = Guid.Parse(token);
+                using var commit = await Post(owner, $"/LoNuoi/NhapExcel?token={token}", "/LoNuoi/ConfirmImportExcel",
+                    new { token, xacNhanNgay = false });
+                Check(IsRedirect(commit), "Excel HTTP confirmation returns the result page");
+            }
+            using (var upload = new MultipartFormDataContent())
+            {
+                upload.Add(new ByteArrayContent([1, 2, 3]), "file", "not-excel.xls");
+                using var invalidExtension = await Post(owner, "/LoNuoi/NhapExcel", "/LoNuoi/PreviewExcel", new { }, upload: upload);
+                Check(IsRedirect(invalidExtension), "Excel HTTP rejects non-xlsx files before parsing");
+            }
+            using (var upload = new MultipartFormDataContent())
+            {
+                upload.Add(new ByteArrayContent(new byte[10 * 1024 * 1024 + 1]), "file", "too-large.xlsx");
+                using var oversized = await Post(owner, "/LoNuoi/NhapExcel", "/LoNuoi/PreviewExcel", new { }, upload: upload);
+                Check(IsRedirect(oversized), "Excel HTTP rejects files larger than 10 MB");
+            }
+            using (var repeatedCommit = await Post(owner, $"/LoNuoi/NhapExcel?token={excelImportToken}", "/LoNuoi/ConfirmImportExcel",
+                       new { token = excelImportToken, xacNhanNgay = false }))
+                Check(IsRedirect(repeatedCommit), "repeated Excel confirmation returns the saved result");
+            Check(await db.LoNuois.AnyAsync(l => l.MaLo == "HTTP-EXCEL-NEW") &&
+                  !await db.LoNuois.AnyAsync(l => l.MaLo == "HTTP-EXCEL-OVER"),
+                "Excel import persists valid rows and skips invalid rows");
+            Check(await db.LoNuois.CountAsync(l => l.MaLo == "HTTP-MULTI") == 1,
+                "Excel import does not duplicate an existing batch");
+            Check(await db.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == "ML-HTTP-EXCEL-NEW" && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan),
+                "Excel import creates an opening ticket awaiting approval");
+
             var openingAt = DateTime.Today.AddDays(-10).AddHours(8);
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateMoLo", new { LoId = batch.LoId, MaPhieu = "HTTP-OPEN", SoLuongHeo = 100, TongKhoiLuongKg = 2000, PhatSinhLuc = openingAt, RequestKey = Guid.NewGuid(), XacNhanNgay = true }))
                 Check(IsRedirect(result), "opening form accepted");
@@ -237,6 +286,7 @@ static class HttpWorkflowChecks
                 Check(IsRedirect(result), "staff sends care ticket");
             var care = await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChoXacNhan);
             await Stock(db, batch.LoId, 100);
+            var lateEntryRecordedAfter = DateTime.Now.AddSeconds(-1);
             using (var result = await Post(manager, $"/PhieuNghiepVu/Details/{care.PhieuId}", "/PhieuNghiepVu/Reject", new { id = care.PhieuId, lyDo = "Please verify mortality count" })) Check(IsRedirect(result), "manager returns ticket");
             await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.TraLai);
             using (var result = await Post(staff, $"/PhieuNghiepVu/Edit/{care.PhieuId}", "/PhieuNghiepVu/EditChamSoc", new { PhieuId = care.PhieuId, careData.LoId, careData.MaPhieu, careData.SoConChet, careData.PhatSinhLuc, careData.RequestKey, careData.BieuHienQuanSat, careData.NguyenNhanChet, submitAction = "send" })) Check(IsRedirect(result), "staff edits returned ticket and resubmits");
@@ -244,6 +294,9 @@ static class HttpWorkflowChecks
             await Approve(manager, care.PhieuId);
             await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChinhThuc);
             await Stock(db, batch.LoId, 98);
+            var lateMovement = await db.SoPhatSinhs.AsNoTracking().Include(s => s.ChiTietNguon).SingleAsync(s => s.PhieuCanCuId == care.PhieuId);
+            Check(lateMovement.ChiTietNguon!.PhatSinhLuc.Date == careData.PhatSinhLuc.Date && lateMovement.GhiSoLuc >= lateEntryRecordedAfter,
+                "late-entered ticket keeps its effective date and records the later posting time");
             using (var result = await Post(manager, "/PhieuNghiepVu/CreateCanMau?loId=" + batch.LoId, "/PhieuNghiepVu/CreateCanMau", new { LoId = batch.LoId, MaPhieu = "HTTP-WEIGH", SoConCanMau = 10, TongKhoiLuongMauKg = 300, PhatSinhLuc = openingAt.AddDays(3), PhuongPhap = "Sample", RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check(IsRedirect(result), "manager sends weighing ticket");
             var weighing = await TicketState(db, "HTTP-WEIGH", TrangThaiPhieuConstants.ChoXacNhan);
             await Approve(manager, weighing.PhieuId);
@@ -312,6 +365,34 @@ static class HttpWorkflowChecks
             using (var result = await Post(owner, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month, locked = true, reason = "HTTP test" })) Check(IsRedirect(result), "owner locks period");
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateMoLo", new { LoId = other.LoId, MaPhieu = "HTTP-LOCKED", SoLuongHeo = 10, PhatSinhLuc = DateTime.ParseExact(month + "-02", "yyyy-MM-dd", CultureInfo.InvariantCulture), RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check((int)result.StatusCode < 500, "locked period form fails without server error");
             Check(!await db.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == "HTTP-LOCKED"), "locked period prevents HTTP write");
+
+            // Day-close route enforces complete checks; a manager cannot reopen after 48 hours.
+            var dayBatch = new LoNuoi { MaLo = "HTTP-DAY-CLOSE", Chuongs = [new Chuong { MaChuong = "HTTP-DAY-BARN", TenChuong = "Day close test", SucChua = 20 }] };
+            db.LoNuois.Add(dayBatch);
+            await db.SaveChangesAsync();
+            db.PhanCongs.Add(new PhanCong { LoId = dayBatch.LoId, NguoiDungId = "manager", TuLuc = DateTime.Today.AddDays(-5) });
+            var todayJournal = new NhatKyNgay { LoId = dayBatch.LoId, Ngay = DateTime.Today };
+            db.NhatKyNgays.Add(todayJournal);
+            await db.SaveChangesAsync();
+            using (var result = await Post(owner, $"/NhatKyNgay?loId={dayBatch.LoId}", "/NhatKyNgay/ChotNgay", new { id = todayJournal.NhatKyId }))
+                Check(IsRedirect(result), "incomplete day-close request returns safely");
+            Check(await db.NhatKyNgays.AnyAsync(n => n.NhatKyId == todayJournal.NhatKyId && n.ChotLuc == null),
+                "day cannot close until feed, mortality and observation checks are complete");
+            todayJournal.DaKiemTraCam = todayJournal.DaKiemTraChet = todayJournal.DaKiemTraQuanSat = true;
+            await db.SaveChangesAsync();
+            using (var result = await Post(owner, $"/NhatKyNgay?loId={dayBatch.LoId}", "/NhatKyNgay/ChotNgay", new { id = todayJournal.NhatKyId }))
+                Check(IsRedirect(result), "owner closes a complete day");
+            todayJournal.ChotLuc = DateTime.Now.AddHours(-49);
+            await db.SaveChangesAsync();
+            using (var result = await Post(manager, $"/NhatKyNgay?loId={dayBatch.LoId}", "/NhatKyNgay/BoChotNgay", new { id = todayJournal.NhatKyId, lyDo = "late correction" }))
+                Check(IsRedirect(result), "manager reopen attempt after 48 hours returns safely");
+            Check((await db.NhatKyNgays.AsNoTracking().SingleAsync(n => n.NhatKyId == todayJournal.NhatKyId)).ChotLuc != null,
+                "manager cannot reopen a day closed more than 48 hours");
+            using (var result = await Post(owner, $"/NhatKyNgay?loId={dayBatch.LoId}", "/NhatKyNgay/BoChotNgay", new { id = todayJournal.NhatKyId, lyDo = "Owner approved late correction" }))
+                Check(IsRedirect(result), "owner reopens a day after 48 hours with a reason");
+            Check(await db.NhatKyNgays.AsNoTracking().AnyAsync(n => n.NhatKyId == todayJournal.NhatKyId && n.ChotLuc == null) &&
+                  await db.LichSuXuLys.AnyAsync(a => a.HanhDong == "BO_CHOT_NGAY"),
+                "reopening persists and is audited");
             if (withBrowser)
             {
                 foreach (var id in new[] { "manager", "staff" })
@@ -361,6 +442,16 @@ static class HttpWorkflowChecks
     }
 
     private static HttpClient Client(Uri uri) => new(new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = new CookieContainer() }) { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(20) };
+    private static byte[] BuildImportWorkbook(params object?[][] rows)
+    {
+        var sheetRows = new List<IReadOnlyList<object?>>
+        {
+            LoNuoiExcelTemplate.Headers.Select(h => (object?)h).ToArray()
+        };
+        sheetRows.AddRange(rows.Select(row => (IReadOnlyList<object?>)row));
+        return SimpleXlsxWriter.Build([new SimpleXlsxWriter.SheetSpec(
+            LoNuoiExcelTemplate.DataSheetName, sheetRows, [18, 18, 16, 14, 16, 22, 26])]);
+    }
     private static async Task CheckMissingSchemaAsync(string connection, string tempRoot)
     {
         var hostPath = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")

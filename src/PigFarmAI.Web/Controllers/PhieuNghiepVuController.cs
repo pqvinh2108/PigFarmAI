@@ -307,12 +307,13 @@ public class PhieuNghiepVuController : Controller
 
         ViewBag.LoList = await GetOpeningBatchOptionsAsync(isChuTrai);
         ViewBag.IsChuTrai = isChuTrai;
+        var now = DateTime.Now;
 
         var model = new MoLoCreateViewModel
         {
             LoId = loId ?? 0,
-            MaPhieu = $"ML-{DateTime.Now:yyyyMMddHHmmss}",
-            PhatSinhLuc = DateTime.Now,
+            MaPhieu = $"ML-{now:yyyyMMddHHmmss}",
+            PhatSinhLuc = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, now.Kind),
             RequestKey = Guid.NewGuid()
         };
 

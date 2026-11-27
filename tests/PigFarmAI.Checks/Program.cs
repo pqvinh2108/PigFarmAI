@@ -31,6 +31,7 @@ if (args.Contains("--http")) await HttpWorkflowChecks.RunAsync();
 if (args.Contains("--browser")) await HttpWorkflowChecks.RunAsync(withBrowser: true);
 if (args.Contains("--browser-only")) await HttpWorkflowChecks.RunAsync(withBrowser: true, browserOnly: true);
 if (args.Contains("--responsive")) await HttpWorkflowChecks.RunAsync(withBrowser: true, browserOnly: true, responsiveOnly: true);
+if (args.Contains("--openai-live")) await OpenAiChecks.RunLiveAsync();
 
 static class Phase2Checks
 {
@@ -252,6 +253,27 @@ static class OpenAiChecks
         var invalid = await Create(new FakeOpenAiHandler(System.Net.HttpStatusCode.OK, "not-json"), "test-key-not-real").AskAsync("test", [], default);
         Check(invalid.StatusCode == 502 && invalid.Answer == null, "Malformed response is handled");
         Console.WriteLine("All OpenAI adapter checks passed (fake HTTP transport; no external API calls).");
+    }
+    public static async Task RunLiveAsync()
+    {
+        var key = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        if (string.IsNullOrWhiteSpace(key))
+            throw new InvalidOperationException("Set OPENAI_API_KEY in the current shell before running --openai-live. The key is never read from or written to project files.");
+
+        var model = Environment.GetEnvironmentVariable("OPENAI_MODEL");
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(50) };
+        var service = new OpenAiChatService(http,
+            Microsoft.Extensions.Options.Options.Create(new OpenAiOptions
+            {
+                ApiKey = key,
+                Model = string.IsNullOrWhiteSpace(model) ? "gpt-4.1-mini" : model
+            }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiChatService>.Instance);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+        var result = await service.AskAsync("Trả lời đúng một câu ngắn: vì sao cần cung cấp nước sạch liên tục cho heo?", [], timeout.Token);
+        if (result.Answer == null)
+            throw new InvalidOperationException($"Live OpenAI check failed with status {result.StatusCode}: {result.Error}");
+        Console.WriteLine($"PASS: Live OpenAI Responses API answered the approved husbandry sample using model '{(string.IsNullOrWhiteSpace(model) ? "gpt-4.1-mini" : model)}'. Answer length: {result.Answer.Length} characters. The answer and key were not printed.");
     }
     private static OpenAiChatService Create(FakeOpenAiHandler handler, string key) => new(new HttpClient(handler),
         Microsoft.Extensions.Options.Options.Create(new OpenAiOptions { ApiKey = key }),
