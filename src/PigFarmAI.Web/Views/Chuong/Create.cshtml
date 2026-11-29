@@ -45,6 +45,14 @@
                             <label asp-for="DangHoatDong" class="form-check-label small text-secondary"></label>
                         </div>
 
+                        <div class="mb-4">
+                            <label asp-for="LoId" class="form-label fw-semibold text-secondary small"></label>
+                            <select asp-for="LoId" asp-items="ViewBag.BatchOptions" class="form-select">
+                                <option value="">Chưa gắn lô</option>
+                            </select>
+                            <span asp-validation-for="LoId" class="text-danger small"></span>
+                        </div>
+
                         <div class="d-flex justify-content-between pt-2 border-top">
                             <a asp-action="Index" class="btn btn-farm-secondary">
                                 <i class="bi bi-x-circle"></i> Hủy bỏ

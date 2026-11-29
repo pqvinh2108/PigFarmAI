@@ -160,6 +160,7 @@ builder.Services.AddScoped<
 // ==========================================
 
 builder.Services.AddScoped<PeriodLockService>();
+builder.Services.AddScoped<AdminTelemetryService>();
 builder.Services.AddSingleton<AccountAvatarStore>();
 
 builder.Services.Configure<OpenAiOptions>(

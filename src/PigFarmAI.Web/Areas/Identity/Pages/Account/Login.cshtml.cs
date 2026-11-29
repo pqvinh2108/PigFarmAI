@@ -4,10 +4,12 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using PigFarmAI.Web.Models;
+using PigFarmAI.Web.Services;
 
 namespace PigFarmAI.Web.Areas.Identity.Pages.Account;
 
-public class LoginModel(SignInManager<ApplicationUser> signInManager, ILogger<LoginModel> logger) : PageModel
+public class LoginModel(SignInManager<ApplicationUser> signInManager, ILogger<LoginModel> logger,
+    AdminTelemetryService telemetry) : PageModel
 {
     private readonly SignInManager<ApplicationUser> _signInManager = signInManager;
     private readonly ILogger<LoginModel> _logger = logger;
@@ -65,12 +67,16 @@ public class LoginModel(SignInManager<ApplicationUser> signInManager, ILogger<Lo
             var account = await _signInManager.UserManager.FindByEmailAsync(Input.Email.Trim());
             if (account != null && !account.DangHoatDong)
             {
+                await telemetry.RecordLoginAsync(account.Id, "LOCKED", Request.Headers.UserAgent.ToString());
                 ModelState.AddModelError(string.Empty, "Tài khoản đã tạm khóa. Vui lòng liên hệ quản trị viên.");
                 return Page();
             }
             // Form nhận email; tên đăng nhập có thể khác email (tài khoản do admin tạo).
             var result = account == null ? Microsoft.AspNetCore.Identity.SignInResult.Failed
                 : await _signInManager.PasswordSignInAsync(account, Input.Password, Input.RememberMe, lockoutOnFailure: true);
+            await telemetry.RecordLoginAsync(account?.Id,
+                result.Succeeded ? "SUCCESS" : result.RequiresTwoFactor ? "TWO_FACTOR"
+                : result.IsLockedOut ? "LOCKED" : "FAILED", Request.Headers.UserAgent.ToString());
             if (result.Succeeded)
             {
                 _logger.LogInformation("Người dùng {Email} đã đăng nhập thành công.", Input.Email);

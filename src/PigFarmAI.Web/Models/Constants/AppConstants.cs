@@ -39,7 +39,6 @@ public static class LoaiGhiNhanConstants
     public const string Cam = "CAM";
     public const string Chet = "CHET";
     public const string QuanSat = "QUAN_SAT";
-    public const string TiemPhong = "TIEM_PHONG";
     public const string CanMau = "CAN_MAU";
     public const string KiemDem = "KIEM_DEM";
     public const string XuatDan = "XUAT_DAN";

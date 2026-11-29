@@ -11,6 +11,8 @@
     var account = User.Identity?.IsAuthenticated == true ? await Users.GetUserAsync(User) : null;
     var name = string.IsNullOrWhiteSpace(account?.HoTen) ? account?.Email ?? "Người dùng" : account.HoTen;
     var admin = User.IsInRole(AppRoles.Admin);
+    var adminActivity = controller == "Admin" && action == "Activity";
+    var adminAiActivity = adminActivity && string.Equals(Context.Request.Query["kind"].ToString(), "ai", StringComparison.OrdinalIgnoreCase);
     var owner = User.IsInRole(AppRoles.ChuTrai);
     var manager = User.IsInRole(AppRoles.QuanLy);
     var staff = User.IsInRole(AppRoles.NhanVien);
@@ -85,6 +87,10 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @if (admin && controller == "Admin")
+    {
+        <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
+    }
 </head>
 <body class="farm-workspace" data-list-page="@(action == "Index" || action == "Users" || action == "PendingApproval" ? "true" : "false")">
 <a class="skip-link" href="#mainContent">Đến nội dung chính</a>
@@ -107,8 +113,10 @@
         {
             <div class="sidebar-group-title">QUẢN TRỊ HỆ THỐNG</div>
             <nav class="sidebar-nav">
-                <a class="nav-link @(controller == "Admin" && action == "Index" ? "active" : "")" asp-controller="Admin" asp-action="Index"><i class="bi bi-speedometer2"></i><span>Tổng quan hệ thống</span></a>
-                <a class="nav-link @(controller == "Admin" && action == "Users" ? "active" : "")" asp-controller="Admin" asp-action="Users"><i class="bi bi-people-fill"></i><span>Tài khoản & vai trò</span></a>
+                <a class="nav-link @(controller == "Admin" && action == "Index" ? "active" : "")" asp-controller="Admin" asp-action="Index"><partial name="_AdminIcon" model='@("overview")' /><span>Tổng quan hệ thống</span></a>
+                <a class="nav-link @(controller == "Admin" && action == "Users" ? "active" : "")" asp-controller="Admin" asp-action="Users"><partial name="_AdminIcon" model='@("users")' /><span>Tài khoản & vai trò</span></a>
+                <a class="nav-link @(adminActivity && !adminAiActivity ? "active" : "")" asp-controller="Admin" asp-action="Activity"><partial name="_AdminIcon" model='@("login")' /><span>Nhật ký đăng nhập</span></a>
+                <a class="nav-link @(adminAiActivity ? "active" : "")" asp-controller="Admin" asp-action="Activity" asp-route-kind="ai"><partial name="_AdminIcon" model='@("activity")' /><span>Thống kê AI</span></a>
             </nav>
         }
         else if (owner)

@@ -966,10 +966,13 @@ body {
 }
 
 .farm-workspace {
+  --workspace-green: #087842;
+  --workspace-green-dark: #056237;
+  --workspace-green-soft: #ddf7e8;
+  --workspace-form-label: #344a3e;
   background:
-    radial-gradient(1100px 420px at 88% -8%, rgba(168, 214, 142, 0.22), transparent 62%),
-    radial-gradient(840px 360px at 14% -4%, rgba(36, 116, 68, 0.06), transparent 60%),
-    #f5f7f3;
+    radial-gradient(1100px 420px at 88% -8%, rgba(145, 227, 176, 0.18), transparent 62%),
+    #f9faf7;
 }
 
 .farm-workspace .app-sidebar {
@@ -997,8 +1000,15 @@ body {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.farm-workspace .sidebar-nav .nav-link:hover {
+.farm-workspace .sidebar-nav .nav-link:is(:hover, :focus-visible) {
   transform: translateX(2px);
+  background: #effbf3;
+  color: var(--workspace-green-dark);
+}
+
+.farm-workspace .sidebar-nav .nav-link.active {
+  background: var(--workspace-green-soft);
+  color: var(--workspace-green-dark);
 }
 
 .farm-workspace .sidebar-nav .nav-link:hover i {
@@ -1013,7 +1023,7 @@ body {
   bottom: 9px;
   width: 3px;
   border-radius: 99px;
-  background: #247444;
+  background: var(--workspace-green);
 }
 
 .farm-workspace .app-header {
@@ -1071,9 +1081,14 @@ body {
   transition: background-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.farm-workspace .workflow-link:hover {
+.farm-workspace .workflow-link:is(:hover, :focus-visible) {
   background: #f3f7ef;
+  color: var(--workspace-green-dark);
   transform: translateX(3px);
+}
+
+.farm-workspace .workflow-link:is(:hover, :focus-visible) small {
+  color: #4c6155;
 }
 
 .farm-workspace .workflow-link > span {
@@ -1119,8 +1134,8 @@ body {
 .farm-workspace .btn-farm-primary,
 .farm-workspace .btn-primary,
 .farm-workspace .btn-success {
-  background: linear-gradient(135deg, #2b7c4b 0%, #1e6038 100%);
-  border-color: #1e6038;
+  background: var(--workspace-green);
+  border-color: var(--workspace-green);
   color: #fff;
   border-radius: 9px;
   font-weight: 600;
@@ -1131,8 +1146,9 @@ body {
 .farm-workspace .btn-primary:hover,
 .farm-workspace .btn-success:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 18px -8px rgba(30, 96, 56, 0.55);
-  filter: brightness(1.04);
+  background: var(--workspace-green-dark);
+  border-color: var(--workspace-green-dark);
+  box-shadow: 0 8px 18px -8px rgba(5, 98, 55, 0.48);
   color: #fff;
 }
 
@@ -1162,22 +1178,22 @@ body {
 }
 
 .farm-workspace .btn-farm-secondary {
-  border: 1px solid #dde3da;
-  background: #f8faf7;
-  color: #4a5a4e;
+  border: 1px solid #dce5e0;
+  background: #f8faf9;
+  color: var(--workspace-form-label);
   border-radius: 9px;
   font-weight: 600;
   transition: background-color 0.18s ease, transform 0.18s ease;
 }
 
 .farm-workspace .btn-farm-secondary:hover {
-  background: #eef2eb;
-  color: #25372b;
+  background: #eef3f0;
+  color: #24392e;
 }
 
 .farm-workspace .card-header-modern {
-  background: linear-gradient(180deg, #fcfdfb 0%, #f6f9f4 100%);
-  border-bottom: 1px solid #e7ede4;
+  background: #f5fcf7;
+  border-bottom: 1px solid #e0ede5;
   padding: 16px 22px;
   display: flex;
   align-items: center;
@@ -1197,6 +1213,18 @@ body {
 
 .farm-workspace .card-body-modern {
   padding: 22px;
+}
+
+.farm-workspace .form-label,
+.farm-workspace .form-check-label {
+  color: var(--workspace-form-label);
+  --bs-secondary-rgb: 52, 74, 62;
+}
+
+.farm-workspace .form-control:focus,
+.farm-workspace .form-select:focus {
+  border-color: var(--workspace-green);
+  box-shadow: 0 0 0 3px var(--workspace-green-soft);
 }
 
 .farm-workspace .form-section-box {
@@ -2078,12 +2106,14 @@ body {
   transition: background-color 0.15s ease;
 }
 
-.profile-dropdown-menu .dropdown-item:hover {
+.profile-dropdown-menu .dropdown-item:is(:hover, :focus-visible) {
   background-color: #f1f5f9;
+  color: #1e293b;
 }
 
-.profile-dropdown-menu .dropdown-item.text-danger:hover {
+.profile-dropdown-menu .dropdown-item.text-danger:is(:hover, :focus-visible) {
   background-color: #fef2f2;
+  --bs-danger-rgb: 153, 27, 27;
 }
 
 /* Card and Table Modernization */
@@ -2200,8 +2230,8 @@ body {
 
 /* Buttons */
 .btn-farm-primary {
-  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important;
-  border-color: #15803d !important;
+  background: var(--workspace-green, #15803d) !important;
+  border-color: var(--workspace-green, #15803d) !important;
   color: #ffffff !important;
   border-radius: 10px;
   padding: 0.5rem 1.1rem;
@@ -2210,9 +2240,9 @@ body {
   box-shadow: 0 2px 4px rgba(22, 163, 74, 0.22);
 }
 
-.btn-farm-primary:hover {
-  background: linear-gradient(135deg, #15803d 0%, #166534 100%) !important;
-  border-color: #166534 !important;
+.btn-farm-primary:is(:hover, :focus-visible, :active) {
+  background: var(--workspace-green-dark, #166534) !important;
+  border-color: var(--workspace-green-dark, #166534) !important;
   color: #ffffff !important;
   box-shadow: 0 4px 12px rgba(22, 163, 74, 0.32);
 }
@@ -2314,10 +2344,50 @@ body {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
 }
 
-.btn-farm-outline:hover {
-  background: #f8fafc !important;
-  border-color: #94a3b8 !important;
-  color: #0f172a !important;
+.btn-farm-outline:is(:hover, :focus-visible) {
+  background: #effbf3 !important;
+  border-color: #81a694 !important;
+  color: #17392a !important;
+}
+
+.farm-workspace .btn-outline-primary {
+  --bs-btn-color: #1e40af;
+  --bs-btn-hover-color: #1e3a8a;
+  --bs-btn-hover-bg: #dbeafe;
+}
+
+.farm-workspace .btn-outline-success {
+  --bs-btn-color: #056237;
+  --bs-btn-hover-color: #064e3b;
+  --bs-btn-hover-bg: #dcfce7;
+}
+
+.farm-workspace .btn-outline-danger {
+  --bs-btn-color: #991b1b;
+  --bs-btn-hover-color: #991b1b;
+  --bs-btn-hover-bg: #fee2e2;
+}
+
+.farm-workspace .btn-outline-warning {
+  --bs-btn-color: #854d0e;
+  --bs-btn-hover-color: #713f12;
+  --bs-btn-hover-bg: #fef3c7;
+}
+
+.farm-workspace .btn-outline-secondary {
+  --bs-btn-color: #475569;
+  --bs-btn-hover-color: #1e293b;
+  --bs-btn-hover-bg: #e2e8f0;
+}
+
+.farm-workspace :is(.table-code, .text-link, .metric-link):is(:hover, :focus-visible) {
+  color: var(--workspace-green-dark);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.farm-workspace :is(a, button, summary):focus-visible {
+  outline-color: var(--workspace-green);
 }
 
 /* Ẩn khung thông báo lỗi rỗng của ASP.NET Core Validation Summary khi chưa có lỗi */
@@ -2788,4 +2858,42 @@ body {
 
 .profile-avatar-controls input {
   max-width: 27rem;
+}
+
+.table-responsive-modern[role="region"],
+.period-lock-page .table-responsive {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.period-lock-page td {
+    overflow-wrap: anywhere;
+}
+
+.period-lock-page td form {
+    min-width: 13rem;
+}
+
+@media (max-width: 575.98px) {
+    .farm-mobile-filter > :not([type="hidden"]) {
+        width: 100%;
+        max-width: 100% !important;
+        min-width: 0;
+    }
+
+    .farm-mobile-filter .form-control,
+    .farm-mobile-filter .form-select,
+    .farm-mobile-filter .btn,
+    .period-lock-page .btn {
+        min-height: 44px;
+    }
+
+    .period-lock-page .table {
+        min-width: 30rem;
+    }
+
+    .period-lock-page form .form-control,
+    .period-lock-page form .form-select {
+        font-size: 1rem;
+    }
 }

@@ -89,7 +89,7 @@ Chưa kiểm thử trình duyệt hoặc OpenAI thật. Index mới chưa đư�
 
 ## 5. Việc tiếp theo
 
-- Hoàn thiện module tiêm phòng/điều trị và chứng từ có phân quyền.
+- Hoàn thiện chức năng đính kèm chứng từ có phân quyền.
 - Kiểm thử HTTP/giao diện 4 vai trò, nhất là form lỗi, trả lại/sửa lại, lịch sử chat và mobile.
 - Chạy OpenAI thật với key cấu hình riêng trên máy, dữ liệu mẫu được phép gửi và hạn mức phù hợp.
 - Kiểm thử Excel vào kỳ khóa/nhập trùng/đồng thời; tối ưu các truy vấn N+1 và kiểm tra kế hoạch truy vấn với dữ liệu lớn.

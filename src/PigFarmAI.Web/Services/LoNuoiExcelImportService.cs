@@ -16,10 +16,13 @@ public sealed class LoNuoiImportPreview
     public DateTime TaiLenLuc { get; init; } = DateTime.Now;
     public List<string> FileErrors { get; init; } = [];
     public List<LoNuoiImportRow> Rows { get; init; } = [];
+    public IReadOnlyDictionary<string, ChuongLookup> NewBarns { get; init; } = new Dictionary<string, ChuongLookup>();
 
     public int SoHopLe => Rows.Count(r => r.Status == LoNuoiImportStatus.HopLe);
     public int SoDaTonTai => Rows.Count(r => r.Status == LoNuoiImportStatus.DaTonTai);
     public int SoLoi => Rows.Count(r => r.Status == LoNuoiImportStatus.Loi);
+    public int SoChuongMoi => Rows.Where(r => r.Status == LoNuoiImportStatus.HopLe).Sum(r => r.NewBarns.Count);
+    public int SoLoChuaCoChuong => Rows.Count(r => r.Status == LoNuoiImportStatus.HopLe && !r.SucChua.HasValue);
     public int TongHeoHopLe => Rows.Where(r => r.Status == LoNuoiImportStatus.HopLe).Sum(r => r.SoLuongHeo ?? 0);
     public decimal TongKgHopLe => Rows.Where(r => r.Status == LoNuoiImportStatus.HopLe).Sum(r => r.TongKgGiong ?? 0m);
     public bool CanCommit => FileErrors.Count == 0 && SoHopLe > 0;
@@ -29,14 +32,19 @@ public sealed class LoNuoiImportResultItem
 {
     public int RowNumber { get; init; }
     public string MaLo { get; init; } = "";
-    public string MaChuong { get; init; } = "";
+    public string MaChuongDaGan { get; init; } = "";
     public long? LoId { get; init; }
     public long? PhieuId { get; init; }
     public string? MaPhieu { get; init; }
     public int SoLuongHeo { get; init; }
+    public bool DaGhiSo { get; init; }
+    internal byte[]? OpeningVersion { get; set; }
+    public IReadOnlyList<ImportedBarn> CreatedBarns { get; internal set; } = [];
     public LoNuoiImportStatus Status { get; init; }
     public string ThongDiep { get; init; } = "";
 }
+
+public sealed record ImportedBarn(long Id, string Code, string Name, int Capacity);
 
 public sealed class LoNuoiImportResult
 {
@@ -52,6 +60,8 @@ public sealed class LoNuoiImportResult
     public int SoBoQua => Items.Count(i => i.Status == LoNuoiImportStatus.DaTonTai);
     public int SoLoi => Items.Count(i => i.Status == LoNuoiImportStatus.Loi);
     public int TongHeoDaNhap => Items.Where(i => i.Status == LoNuoiImportStatus.HopLe).Sum(i => i.SoLuongHeo);
+    public int TongHeoDaGhiSo => Items.Where(i => i.DaGhiSo).Sum(i => i.SoLuongHeo);
+    public bool CanCancel => !XacNhanNgay && SoDaTao > 0;
 }
 
 public interface ILoNuoiExcelImportService
@@ -61,6 +71,7 @@ public interface ILoNuoiExcelImportService
     LoNuoiImportPreview? GetPreview(Guid token, string userId);
     Task<LoNuoiImportResult> CommitAsync(Guid token, string userId, bool xacNhanNgay, CancellationToken ct = default);
     LoNuoiImportResult? GetResult(Guid token, string userId);
+    Task<string?> CancelAsync(Guid token, string userId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -117,15 +128,15 @@ public sealed class LoNuoiExcelImportService(
         {
             new List<object?> { "Cột", "Bắt buộc", "Định dạng", "Ví dụ", "Ghi chú" },
             new List<object?> { "MaLo", "Có", $"Chữ không dấu, số, - _ . / (tối đa {LoNuoiExcelTemplate.MaxMaLoLength} ký tự)", "LO-2026-A1", "Khóa duy nhất. Nhập lại mã đã có sẽ được BỎ QUA (không tạo trùng)." },
-            new List<object?> { "MaChuong", "Có", "Các mã khớp sheet DanhMucChuong, phân cách bằng dấu phẩy", exampleBarn, "Chỉ chọn chuồng có cột CoTheNhapLoMoi = CÓ. Mỗi chuồng chỉ 1 lô/tệp." },
+            new List<object?> { "MaChuong", "Không", "Mã chuồng, phân cách bằng dấu phẩy", exampleBarn, "Mã chưa có sẽ được tạo. Dùng sheet ChuongMoi để chỉ định tên và sức chứa thực tế." },
             new List<object?> { "NgayNhapDan", "Có", "dd/MM/yyyy", DateTime.Today.ToString("dd/MM/yyyy"), "Không được ở tương lai. Cột đã định dạng Text để tránh Excel đảo ngày/tháng." },
-            new List<object?> { "SoLuongHeo", "Có", "Số nguyên > 0", 95, "Không vượt sức chứa chuồng." },
-            new List<object?> { "TongKgGiong", "Có", "Số thập phân > 0 (kg)", 2090.5m, "Hệ thống tự tính trọng lượng bình quân = TongKgGiong / SoLuongHeo." },
+            new List<object?> { "SoLuongHeo", "Có", $"Số nguyên từ 1 đến {LoNuoiExcelTemplate.MaxOpeningPigs} con/lô", 95, "Nếu có chuồng, số heo cũng phải nằm trong tổng sức chứa." },
+            new List<object?> { "TongKgGiong", "Có", "Từ 0,1 đến 1.000.000 kg, tối đa 3 chữ số thập phân", 2090.5m, "Hệ thống tự tính trọng lượng bình quân = TongKgGiong / SoLuongHeo." },
             new List<object?> { "NguonGiong", "Không", "Văn bản ≤ 200 ký tự", "Trại giống CP Củ Chi", "" },
             new List<object?> { "GhiChu", "Không", "Văn bản ≤ 900 ký tự", "Heo đều, đã tiêm vaccine úm", "" },
             new List<object?> { "", "", "", "", "" },
             new List<object?> { "QUY TRÌNH", "", "", "", "" },
-            new List<object?> { "1", "Điền dữ liệu vào sheet 2_KhoiTaoLoNuoi từ dòng 2 (không đổi tên cột).", "", "", "" },
+            new List<object?> { "1", "Điền lô trong sheet 2_KhoiTaoLoNuoi từ dòng 2. Có thể khai báo thông tin chuồng mới trong sheet ChuongMoi.", "", "", "" },
             new List<object?> { "2", "Tải tệp lên tại menu Nhập Excel lô nuôi → hệ thống hiển thị bảng xem trước.", "", "", "" },
             new List<object?> { "3", "Kiểm tra dòng Hợp lệ / Đã tồn tại / Lỗi → bấm Xác nhận nhập dữ liệu.", "", "", "" },
             new List<object?> { "4", "Mỗi dòng hợp lệ tạo: Hồ sơ lô + Phiếu mở đàn ML-{MaLo} (+ ghi Sổ phát sinh nếu duyệt ngay).", "", "", "" }
@@ -135,6 +146,8 @@ public sealed class LoNuoiExcelImportService(
         [
             new SimpleXlsxWriter.SheetSpec(LoNuoiExcelTemplate.DataSheetName, dataRows,
                 [18, 14, 16, 14, 16, 30, 40], TextColumns: [0, 1, 2]),
+            new SimpleXlsxWriter.SheetSpec(LoNuoiExcelTemplate.NewBarnSheetName,
+                [LoNuoiExcelTemplate.NewBarnHeaders.Cast<object?>().ToArray()], [18, 32, 14], TextColumns: [0, 1]),
             new SimpleXlsxWriter.SheetSpec(LoNuoiExcelTemplate.BarnSheetName, barnRows, [14, 32, 12, 26, 16]),
             new SimpleXlsxWriter.SheetSpec(LoNuoiExcelTemplate.GuideSheetName, guideRows, [16, 60, 40, 24, 70])
         ]);
@@ -145,6 +158,7 @@ public sealed class LoNuoiExcelImportService(
         var token = Guid.NewGuid();
         List<LoNuoiImportRow> rows = [];
         var fileErrors = new List<string>();
+        var newBarns = new Dictionary<string, ChuongLookup>(StringComparer.OrdinalIgnoreCase);
         string sheetName = "";
 
         try
@@ -152,6 +166,10 @@ public sealed class LoNuoiExcelImportService(
             var (name, sheetRows) = SimpleXlsxReader.ReadSheet(xlsx, LoNuoiExcelTemplate.DataSheetName, LoNuoiExcelTemplate.MaxDataRows);
             sheetName = name;
             (rows, fileErrors) = LoNuoiExcelParser.Parse(sheetRows);
+            xlsx.Position = 0;
+            var (_, barnRows) = SimpleXlsxReader.ReadSheet(xlsx, LoNuoiExcelTemplate.NewBarnSheetName,
+                LoNuoiExcelTemplate.MaxDataRows, optional: true);
+            newBarns = LoNuoiExcelParser.ParseNewBarns(barnRows, fileErrors);
         }
         catch (Exception ex) when (ex is InvalidDataException or System.Xml.XmlException)
         {
@@ -159,7 +177,7 @@ public sealed class LoNuoiExcelImportService(
         }
 
         if (fileErrors.Count == 0)
-            await ValidateAgainstDatabaseAsync(rows, ct);
+            await ValidateAgainstDatabaseAsync(rows, newBarns, ct);
 
         var preview = new LoNuoiImportPreview
         {
@@ -167,7 +185,8 @@ public sealed class LoNuoiExcelImportService(
             FileName = Path.GetFileName(fileName),
             SheetName = sheetName,
             FileErrors = fileErrors,
-            Rows = rows
+            Rows = rows,
+            NewBarns = newBarns
         };
 
         if (preview.CanCommit)
@@ -208,7 +227,7 @@ public sealed class LoNuoiExcelImportService(
                 items.Clear();
                 context.ChangeTracker.Clear();
 
-                await using var transaction = await context.Database.BeginTransactionAsync(ct);
+                await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
 
                 // Khóa các chuồng liên quan để tránh người khác tạo lô cùng lúc (BR-01)
                 var maChuongs = rows.SelectMany(r => r.BarnCodes.Append(r.MaChuong)).Where(code => code.Length > 0).Distinct().ToList();
@@ -220,7 +239,7 @@ public sealed class LoNuoiExcelImportService(
                 }
 
                 // Kiểm tra lại với dữ liệu mới nhất ngay trong transaction
-                await ValidateAgainstDatabaseAsync(rows, ct);
+                await ValidateAgainstDatabaseAsync(rows, preview.NewBarns, ct);
 
                 var now = DateTime.Now;
                 foreach (var row in rows)
@@ -242,9 +261,19 @@ public sealed class LoNuoiExcelImportService(
                         NgayTao = ngayNhap,
                         DangHoatDong = true
                     };
+                    foreach (var barn in row.NewBarns)
+                    {
+                        lo.Chuongs.Add(new Chuong
+                        {
+                            MaChuong = barn.MaChuong,
+                            TenChuong = barn.TenChuong,
+                            SucChua = barn.SucChua
+                        });
+                    }
                     context.LoNuois.Add(lo);
                     await context.SaveChangesAsync(ct);
 
+                    var ghiSoNgay = xacNhanNgay;
                     var phieu = new PhieuNghiepVu
                     {
                         MaPhieu = row.MaPhieu,
@@ -252,14 +281,14 @@ public sealed class LoNuoiExcelImportService(
                         NguoiLapId = userId,
                         LoaiPhieu = LoaiPhieuConstants.MoLo,
                         TaoLuc = now,
-                        TrangThai = xacNhanNgay ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan,
+                        TrangThai = ghiSoNgay ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan,
                         BenNhan = row.NguonGiong,
                         GhiChu = Truncate($"[Nhập Excel: {preview.FileName} – dòng {row.RowNumber}] {row.GhiChu}".Trim(), 1000),
                         SucChuaTaiMo = row.SucChua,
-                        MaNguonNgoai = Truncate($"EXCEL:{token:N}:R{row.RowNumber}", 200),
+                        MaNguonNgoai = $"{TicketSemantics.ExcelSourcePrefix}{token:N}:R{row.RowNumber}",
                         RequestKey = Guid.NewGuid(),
-                        NguoiXacNhanId = xacNhanNgay ? userId : null,
-                        XacNhanLuc = xacNhanNgay ? now : null
+                        NguoiXacNhanId = ghiSoNgay ? userId : null,
+                        XacNhanLuc = ghiSoNgay ? now : null
                     };
                     phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
                     {
@@ -277,20 +306,25 @@ public sealed class LoNuoiExcelImportService(
                     await context.SaveChangesAsync(ct);
 
                     await soPhatSinhService.AddAuditLogAsync(userId, phieu.PhieuId,
-                        xacNhanNgay ? LichSuHanhDongConstants.PheDuyet : LichSuHanhDongConstants.TaoMoi,
-                        xacNhanNgay
+                        ghiSoNgay ? LichSuHanhDongConstants.PheDuyet : LichSuHanhDongConstants.TaoMoi,
+                        ghiSoNgay
                             ? $"Nhập Excel: tạo lô {lo.MaLo} và xác nhận chính thức phiếu mở đàn {phieu.MaPhieu} ({row.SoLuongHeo} con)."
                             : $"Nhập Excel: tạo lô {lo.MaLo} và phiếu mở đàn {phieu.MaPhieu} ({row.SoLuongHeo} con), chờ Chủ trại xác nhận.");
 
-                    if (xacNhanNgay)
+                    if (ghiSoNgay)
                     {
                         var (ok, err) = await soPhatSinhService.PostApprovedPhieuAsync(phieu.PhieuId, userId);
                         if (!ok) throw new InvalidOperationException($"Dòng {row.RowNumber} ({row.MaLo}): {err}");
                     }
 
-                    items.Add(ToItem(row, lo.LoId, phieu.PhieuId, xacNhanNgay
+                    items.Add(ToItem(row, lo.LoId, phieu.PhieuId, ghiSoNgay
                         ? $"Đã tạo lô và ghi sổ +{row.SoLuongHeo} con."
-                        : "Đã tạo lô, phiếu mở đàn chờ phê duyệt."));
+                        : "Đã tạo lô, phiếu mở đàn chờ phê duyệt.", ghiSoNgay,
+                        string.Join(", ", lo.Chuongs.Select(c => c.MaChuong).OrderBy(code => code))));
+                    items[^1].OpeningVersion = phieu.RowVersion;
+                    var existingBarnIds = row.ChuongIds.ToHashSet();
+                    items[^1].CreatedBarns = lo.Chuongs.Where(c => !existingBarnIds.Contains(c.ChuongId))
+                        .Select(c => new ImportedBarn(c.ChuongId, c.MaChuong, c.TenChuong, c.SucChua)).ToArray();
                 }
 
                 var created = items.Count(i => i.Status == LoNuoiImportStatus.HopLe);
@@ -330,7 +364,73 @@ public sealed class LoNuoiExcelImportService(
         }
     }
 
-    private async Task ValidateAgainstDatabaseAsync(List<LoNuoiImportRow> rows, CancellationToken ct)
+    public async Task<string?> CancelAsync(Guid token, string userId, CancellationToken ct = default)
+    {
+        var key = ResultKey(token, userId);
+        if (!InFlight.TryAdd(key, 0)) return "Lần nhập đang được xử lý.";
+        try
+        {
+            var result = GetResult(token, userId);
+            if (result?.CanCancel != true) return "Lần nhập đã hết hạn hoặc không thể hủy.";
+            var items = result.Items.Where(i => i.LoId.HasValue && i.PhieuId.HasValue).OrderBy(i => i.LoId).ToList();
+            await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+            var batches = new List<LoNuoi>();
+            var tickets = new List<PhieuNghiepVu>();
+            foreach (var item in items)
+            {
+                var loId = item.LoId!.Value;
+                var ticketId = item.PhieuId!.Value;
+                await context.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}", ct);
+                var batch = await context.LoNuois.FindAsync([loId], ct);
+                var ticket = await context.PhieuNghiepVus.FindAsync([ticketId], ct);
+                if (batch == null || batch.MaLo != item.MaLo || !batch.DangHoatDong ||
+                    ticket == null || ticket.LoId != loId || ticket.NguoiLapId != userId ||
+                    !TicketSemantics.IsExcelOpening(ticket) ||
+                    ticket.MaNguonNgoai != $"{TicketSemantics.ExcelSourcePrefix}{token:N}:R{item.RowNumber}" ||
+                    ticket.TrangThai != TrangThaiPhieuConstants.ChoXacNhan ||
+                    item.OpeningVersion == null || ticket.RowVersion == null ||
+                    !item.OpeningVersion.SequenceEqual(ticket.RowVersion) ||
+                    await context.SoPhatSinhs.AnyAsync(s => s.PhieuCanCuId == ticketId, ct) ||
+                    await BatchDeletionGuard.HasActivityAsync(context, loId, ct, ticketId))
+                {
+                    return $"Không thể hủy vì lô {item.MaLo} hoặc phiếu mở đàn đã thay đổi hay có hồ sơ liên quan.";
+                }
+                batches.Add(batch);
+                tickets.Add(ticket);
+            }
+
+            context.PhieuNghiepVus.RemoveRange(tickets);
+            context.LoNuois.RemoveRange(batches);
+            await context.SaveChangesAsync(ct);
+
+            var removedBarns = 0;
+            foreach (var created in items.SelectMany(i => i.CreatedBarns).OrderBy(b => b.Id))
+            {
+                var barn = await context.Chuongs.SingleOrDefaultAsync(c =>
+                    c.ChuongId == created.Id && c.MaChuong == created.Code && c.TenChuong == created.Name &&
+                    c.SucChua == created.Capacity && c.DangHoatDong && !c.LoNuois.Any(), ct);
+                if (barn == null) continue;
+                context.Chuongs.Remove(barn);
+                removedBarns++;
+            }
+            await soPhatSinhService.AddAuditLogAsync(userId, null, "HUY_NHAP_EXCEL",
+                Truncate($"Hủy nhập Excel '{result.FileName}' ({token:N}): xóa {batches.Count} lô, {tickets.Count} phiếu chờ duyệt và {removedBarns} chuồng mới.", 1000));
+            await context.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            cache.Remove(key);
+            return null;
+        }
+        catch (Exception ex) when (ex is DbUpdateException or Microsoft.Data.SqlClient.SqlException or PeriodLockedException)
+        {
+            logger.LogWarning(ex, "Excel import cancellation failed for {Token}.", token);
+            return "Không thể hủy lần nhập vì dữ liệu đã thay đổi hoặc kỳ đã khóa.";
+        }
+        finally { InFlight.TryRemove(key, out _); }
+    }
+
+    private async Task ValidateAgainstDatabaseAsync(List<LoNuoiImportRow> rows,
+        IReadOnlyDictionary<string, ChuongLookup> newBarns, CancellationToken ct)
     {
         var chuongs = await context.Chuongs.AsNoTracking()
             .Select(c => new ChuongLookup(
@@ -344,6 +444,8 @@ public sealed class LoNuoiExcelImportService(
         var chuongMap = chuongs
             .GroupBy(c => c.MaChuong.Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        foreach (var (code, barn) in newBarns)
+            chuongMap.TryAdd(code, barn);
 
         var maLos = rows.Select(r => r.MaLo).Where(m => m.Length > 0).Distinct().ToList();
         var maPhieus = maLos.Select(LoNuoiExcelTemplate.BuildMaPhieu).ToList();
@@ -358,15 +460,17 @@ public sealed class LoNuoiExcelImportService(
         LoNuoiImportValidator.Validate(rows, chuongMap, existingMaLo, existingMaPhieu, DateTime.Now);
     }
 
-    private static LoNuoiImportResultItem ToItem(LoNuoiImportRow row, long? loId, long? phieuId, string message) => new()
+    private static LoNuoiImportResultItem ToItem(LoNuoiImportRow row, long? loId, long? phieuId, string message,
+        bool daGhiSo = false, string maChuongDaGan = "") => new()
     {
         RowNumber = row.RowNumber,
         MaLo = row.MaLo,
-        MaChuong = row.MaChuong,
+        MaChuongDaGan = maChuongDaGan,
         LoId = loId,
         PhieuId = phieuId,
         MaPhieu = phieuId.HasValue ? row.MaPhieu : null,
         SoLuongHeo = row.SoLuongHeo ?? 0,
+        DaGhiSo = daGhiSo,
         Status = row.Status,
         ThongDiep = message
     };

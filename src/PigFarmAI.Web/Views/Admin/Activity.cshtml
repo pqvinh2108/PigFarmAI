@@ -1,0 +1,155 @@
+@model PigFarmAI.Web.Models.ViewModels.AdminActivityViewModel
+@{
+    var kind = Model.IsAi ? "ai" : "login";
+    ViewData["Title"] = Model.IsAi ? "Thống kê sử dụng AI" : "Nhật ký đăng nhập";
+}
+
+<div class="page-container admin-page">
+    <header class="admin-page-heading">
+        <div>
+            <h1><partial name="_AdminIcon" model='@(Model.IsAi ? "activity" : "journal")' />@ViewData["Title"]</h1>
+            <p>@(Model.IsAi ? "Theo dõi lượt hỏi và token OpenAI ghi nhận theo tài khoản." : "Tra cứu các lần đăng nhập và thiết bị được ghi nhận.")</p>
+        </div>
+    </header>
+
+    <div class="admin-panel admin-query mb-3">
+    <form asp-action="Activity" method="get" class="row g-3 align-items-end">
+        <input type="hidden" name="kind" value="@kind" />
+        <div class="col-sm-6 col-lg-3">
+            <label for="userId" class="form-label">Tài khoản</label>
+            <select asp-for="UserId" id="userId" name="userId" asp-items="Model.Accounts" class="form-select">
+                <option value="">Tất cả tài khoản</option>
+            </select>
+        </div>
+        <div class="col-6 col-lg-2">
+            <label for="from" class="form-label">Từ ngày</label>
+            <input id="from" name="from" type="date" class="form-control" value="@Model.From?.ToString("yyyy-MM-dd")" required />
+        </div>
+        <div class="col-6 col-lg-2">
+            <label for="to" class="form-label">Đến ngày</label>
+            <input id="to" name="to" type="date" class="form-control" value="@Model.To?.ToString("yyyy-MM-dd")" required />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <label for="result" class="form-label">Kết quả</label>
+            <select asp-for="Result" id="result" name="result" class="form-select">
+                <option value="">Tất cả kết quả</option>
+                <option value="success">Thành công</option>
+                <option value="failed">Thất bại</option>
+                @if (!Model.IsAi)
+                {
+                    <option value="pending">Chờ xác minh</option>
+                }
+            </select>
+        </div>
+        <div class="col-auto"><button class="btn btn-farm-primary" type="submit">Áp dụng</button></div>
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <div asp-validation-summary="All" class="text-danger"></div>
+        }
+    </form>
+    </div>
+
+    <div class="admin-panel admin-summary mb-3">
+        <div class="admin-summary-values">
+            <span>Tổng lượt <strong>@Model.Count.ToString("N0")</strong></span>
+            <span>Thành công <strong>@Model.Succeeded.ToString("N0")</strong></span>
+            <span>Thất bại <strong>@Model.Failed.ToString("N0")</strong></span>
+            @if (Model.IsAi)
+            {
+                <span>Token đầu vào <strong>@(Model.ReportedUsage == 0 ? "—" : Model.InputTokens.ToString("N0"))</strong></span>
+                <span>Token đầu ra <strong>@(Model.ReportedUsage == 0 ? "—" : Model.OutputTokens.ToString("N0"))</strong></span>
+                <span>Tổng token <strong>@(Model.ReportedUsage == 0 ? "—" : Model.TotalTokens.ToString("N0"))</strong></span>
+            }
+            else
+            {
+                <span>Chờ xác minh <strong>@Model.Pending.ToString("N0")</strong></span>
+            }
+        </div>
+        <p class="text-muted small mb-0 mt-2">
+            @if (Model.IsAi)
+            {
+                <text>@Model.ReportedUsage / @Model.Count lượt có tổng token do API cung cấp. Dấu — biểu thị dữ liệu chưa được cung cấp.</text>
+            }
+            else
+            {
+                <text>Loại thiết bị, trình duyệt và hệ điều hành được ước lượng từ thông tin trình duyệt gửi lên.</text>
+            }
+        </p>
+    </div>
+
+    <div class="admin-panel">
+        <div class="table-responsive">
+            <table class="table-farm admin-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Thời gian (UTC+7)</th>
+                        <th scope="col">Tài khoản</th>
+                        <th scope="col">Kết quả</th>
+                        @if (Model.IsAi)
+                        {
+                            <th scope="col">Model</th>
+                            <th scope="col" class="text-end">Đầu vào</th>
+                            <th scope="col" class="text-end">Đầu ra</th>
+                            <th scope="col" class="text-end">Tổng token</th>
+                        }
+                        else
+                        {
+                            <th scope="col">Thiết bị</th>
+                            <th scope="col">Trình duyệt</th>
+                            <th scope="col">Hệ điều hành</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Rows.Count == 0)
+                    {
+                        <tr><td colspan="@(Model.IsAi ? 7 : 6)" class="text-center py-4">Không có dữ liệu phù hợp.</td></tr>
+                    }
+                    @foreach (var row in Model.Rows)
+                    {
+                        var outcome = row.Result switch
+                        {
+                            "SUCCESS" => "Thành công",
+                            "TWO_FACTOR" => "Chờ xác minh",
+                            "LOCKED" => "Tài khoản bị khóa",
+                            _ => "Thất bại"
+                        };
+                        <tr>
+                            <td class="text-nowrap">@row.OccurredUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss")</td>
+                            <td>@(row.Account ?? (row.UserId == null ? "Không xác định" : "Tài khoản không còn tồn tại"))</td>
+                            <td><span class="admin-tag @(row.Result == "SUCCESS" ? "admin-tag-ready" : row.Result == "TWO_FACTOR" ? "" : "admin-tag-error")">@outcome</span></td>
+                            @if (Model.IsAi)
+                            {
+                                <td>@(row.Model ?? "—")</td>
+                                <td class="text-end">@(row.InputTokens?.ToString("N0") ?? "—")</td>
+                                <td class="text-end">@(row.OutputTokens?.ToString("N0") ?? "—")</td>
+                                <td class="text-end">@(row.TotalTokens?.ToString("N0") ?? "—")</td>
+                            }
+                            else
+                            {
+                                <td>@row.Device</td>
+                                <td>@row.Browser</td>
+                                <td>@row.OperatingSystem</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @if (Model.PageCount > 1)
+    {
+        <nav class="d-flex flex-wrap gap-2 align-items-center mt-3" aria-label="Phân trang">
+            @foreach (var next in new[] { Model.Page - 1, Model.Page + 1 })
+            {
+                if (next < 1 || next > Model.PageCount) continue;
+                <a asp-action="Activity" asp-route-kind="@kind" asp-route-userId="@Model.UserId"
+                   asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-to="@Model.To?.ToString("yyyy-MM-dd")"
+                   asp-route-result="@Model.Result" asp-route-page="@next" class="btn btn-farm-outline">
+                    @(next < Model.Page ? "Trang trước" : "Trang sau")
+                </a>
+            }
+            <span>Trang @Model.Page / @Model.PageCount</span>
+        </nav>
+    }
+</div>

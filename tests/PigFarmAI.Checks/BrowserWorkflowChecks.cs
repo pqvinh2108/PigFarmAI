@@ -202,6 +202,29 @@ static class BrowserWorkflowChecks
                     await page.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-dashboard-desktop.png"), Animations = ScreenshotAnimations.Disabled });
                     Pass("owner dashboard renders metrics and chart fallback on desktop and mobile");
                 }
+                else if (role == "admin" && layoutOnly)
+                {
+                    await page.GotoAsync("/Admin");
+                    await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Tổng quan quản trị" })).ToBeVisibleAsync();
+                    await Expect(page.Locator(".admin-metrics .admin-metric")).ToHaveCountAsync(4);
+                    foreach (var (route, name, file) in new[]
+                    {
+                        ("/Admin", "Tổng quan quản trị", "admin-overview"),
+                        ("/Admin/Activity", "Nhật ký đăng nhập", "admin-logins"),
+                        ("/Admin/Activity?kind=ai", "Thống kê sử dụng AI", "admin-ai")
+                    })
+                    {
+                        await page.GotoAsync(route);
+                        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = name })).ToBeVisibleAsync();
+                        if (await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > window.innerWidth + 1"))
+                            throw new Exception(name + " overflows mobile viewport.");
+                        await page.ScreenshotAsync(new() { Path = Path.Combine(output, file + "-mobile.png"), Animations = ScreenshotAnimations.Disabled });
+                    }
+                    await page.SetViewportSizeAsync(1440, 960);
+                    await page.GotoAsync("/Admin");
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(output, "admin-overview-desktop.png"), Animations = ScreenshotAnimations.Disabled });
+                    Pass("admin overview, login audit and AI statistics fit the mobile viewport");
+                }
                 else if (role == "manager" && layoutOnly)
                 {
                     await page.GotoAsync("/");

@@ -1,5 +1,6 @@
 # Bàn giao PigFarmAI để làm tiếp
 
+dotnet watch --project .\src\PigFarmAI.Web\PigFarmAI.Web.csproj run -- --urls "https://localhost:7043;http://localhost:5000"
 Nhánh làm việc: `feature/frontend`. Xem commit mới nhất bằng `git log -1 --oneline`.
 
 ## Lấy bản mới
@@ -56,8 +57,8 @@ SQL/HTTP/browser checks tạo và dọn database GUID riêng trên `.\SQLEXPRESS
 ## Thứ tự làm tiếp
 
 1. [ĐÃ XONG] Làm bền kế hoạch cám: Đã chuyển sang bảng SQL `KeHoachCams` (Migration 8), có `RowVersion` chống ghi đè đồng thời, kiểm tra kỳ khóa tại `PeriodWriteGuard`, tự động chuyển dữ liệu cũ từ JSON và bổ sung kiểm thử SQL.
-2. Kiểm thử Excel vào kỳ khóa, dữ liệu lỗi/trùng, đồng thời và file lớn.
-3. Tiêm phòng/điều trị và chứng từ có quyền truy cập. Lưu file riêng tư ngoài `wwwroot`, đọc qua controller kiểm tra quyền.
+2. Kiểm thử nhập lô và mở đàn từ Excel với kỳ khóa, dữ liệu lỗi/trùng, nhập đồng thời và tệp lớn.
+3. Hoàn thiện chứng từ có quyền truy cập. Lưu tệp riêng tư ngoài `wwwroot`, đọc qua controller kiểm tra quyền.
 4. Nghiệp vụ nhập muộn/chốt ngày/mở lại lô và hiệu năng với dữ liệu lớn.
 5. Kiểm thử OpenAI thật bằng key riêng và dữ liệu mẫu được phép gửi, cùng OTP/giao diện/điện thoại thật còn thiếu.
 

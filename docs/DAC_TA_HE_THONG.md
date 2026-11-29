@@ -47,7 +47,7 @@ Hệ thống phục vụ 4 nhóm người dùng chính `[KẾ THỪA]`:
 - **Cân mẫu và Kiểm đếm**: Lập phiếu cân mẫu (tính trung bình toàn đợt cân), phiếu kiểm đếm thực tế (so sánh chênh lệch với số sổ sách, không tự ghi đè số dư).
 - **Xuất bán heo**: Lập phiếu xuất, chủ trại phê duyệt, kiểm soát giao dịch an toàn (Transaction Locking) chống xuất âm đàn khi thao tác đồng thời.
 - **Sổ phát sinh số đàn & Kiểm soát số liệu**: Tính số đàn lũy kế theo thời gian; xử lý nhập muộn; quy trình điều chỉnh số liệu bằng bút toán đảo và phiếu thay thế; khóa kỳ chăn nuôi theo tháng.
-- **Nhập/Xuất Excel & Chứng từ**: Nhập nhật ký từ file Excel chuẩn hóa; đính kèm tệp chứng từ (PDF, hình ảnh) vào phiếu.
+- **Nhập Excel & Chứng từ**: Nhập lô và dữ liệu mở đàn từ tệp Excel mẫu; đính kèm tệp chứng từ (PDF, hình ảnh) vào phiếu.
 - **Dashboard & Báo cáo**: Biểu đồ trực quan số đàn, lượng cám tiêu thụ, danh sách ngày thiếu nhật ký; xuất báo cáo theo lô và kỳ chăn nuôi.
 - **Trợ lý AI**: Hỏi đáp kiến thức kỹ thuật chăn nuôi; tra cứu số liệu trang trại theo quyền người dùng có trích dẫn nguồn cụ thể.
 
@@ -56,18 +56,6 @@ Hệ thống phục vụ 4 nhóm người dùng chính `[KẾ THỪA]`:
 - Không xây dựng phân hệ quản lý kho vật tư/thức ăn chuyên sâu (thẻ kho, kiểm kê tồn kho kho tổng, xuất nhập nguyên liệu sản xuất).
 - Không xây dựng phân hệ kế toán tài chính đầy đủ (sổ cái, công nợ chi tiết, dòng tiền, bảng cân đối kế toán, lãi lỗ tài chính).
 - Không tích hợp thiết bị phần cứng IoT, camera AI nhận diện khuôn mặt heo hoặc cảm biến nhiệt độ tự động.
-
-#### C. Làm rõ nghiệp vụ "Theo dõi sức khỏe & Điều trị/Tiêm phòng" `[BỔ SUNG ĐỀ XUẤT]`
-- **Thông tin theo dõi sức khỏe gồm những gì?**
-  - Ghi nhận triệu chứng lâm sàng quan sát được ở đàn/ô: ho khan, thở dốc, tiêu chảy, sốt đỏ da, co giật, bỏ ăn, đi khập khiễng, v.v.
-  - Số lượng cá thể ước lượng có biểu hiện (chỉ mang tính quan sát tại thời điểm, không cộng dồn thành số cá thể mắc bệnh tuyệt đối).
-  - Biện pháp xử lý bước đầu (cách ly ô riêng, giảm khẩu phần ăn, báo kỹ thuật).
-- **Có cần ghi nhận điều trị / tiêm phòng trong đồ án hay không?**
-  - *Đánh giá thực tế*: Trang trại heo thịt thương phẩm bắt buộc phải có lịch vắc-xin phòng bệnh (Dịch tả heo, Tai xanh PRRS, Lở mồm long móng) và ghi chép việc dùng thuốc trị bệnh để bảo đảm an toàn dịch tễ và kiểm soát thời gian ngừng thuốc trước khi xuất bán.
-  - *Giải pháp cho phiên bản đồ án (Vừa sức 2 sinh viên)*:
-    - **CÓ ghi nhận thông tin Tiêm phòng và Điều trị**, nhưng **ở mức độ ghi nhận nghiệp vụ nhật ký (Record-based Log)** gắn với lô heo hoặc tích hợp trong chi tiết phiếu chăm sóc / phiếu sức khỏe.
-    - **KHÔNG kết nối trừ kho thuốc hay tính tiền dược phẩm kế toán**.
-    - Các trường ghi nhận gồm: Loại vắc-xin / thuốc sử dụng, ngày tiêm/uống, liều lượng (ml hoặc g/con), mục đích (phòng bệnh định kỳ / điều trị triệu chứng), người thực hiện, ghi chú tình trạng sau tiêm.
 
 ---
 
@@ -95,7 +83,7 @@ Hệ thống phục vụ 4 nhóm người dùng chính `[KẾ THỪA]`:
 | **Yêu cầu điều chỉnh (DIEU_CHINH)** | - | **Phê duyệt** | Lập phiếu | - | Tạo bút toán đảo và công nhận phiếu thay thế; không sửa trực tiếp phiếu chính thức. |
 | **Khóa kỳ chăn nuôi (KyKhoa)** | - | **Khóa** | R | - | Khóa theo tháng; ngăn chặn xác nhận phiếu mới trực tiếp vào kỳ khóa. |
 | **Kết thúc / Mở lại lô** | - | **Phê duyệt** | Đề xuất | - | Kết thúc khi số đàn = 0 và hồ sơ hoàn tất; mở lại bằng quyết định mới. |
-| **Nhập file Excel nhật ký** | - | - | Thực hiện | Thực hiện | Kiểm tra định dạng, mã nguồn ổn định, chống trùng lặp dòng. |
+| **Nhập lô và mở đàn từ Excel** | - | Thực hiện | - | - | Kiểm tra định dạng, mã lô và dữ liệu chuồng; phát hiện dòng trùng. |
 | **Tải chứng từ đính kèm (Tệp)** | - | CRUD | CRUD | Upload (phiếu nháp) | Gắn với phiếu nghiệp vụ (PDF, JPG, PNG ≤ 10MB). |
 | **Xem Sổ phát sinh số đàn** | - | Toàn trại | Các lô phụ trách | Lô được phân công | Tính toán số đàn lũy kế theo thời gian thực. |
 | **Dashboard & Báo cáo** | - | Toàn trại | Các lô phụ trách | Lô được phân công | Lọc theo lô, khoảng thời gian; xuất Excel/PDF. |
@@ -131,8 +119,7 @@ flowchart TD
     subgraph M4["Module 4: Chăm sóc & Sức khỏe"]
         M4_1["Nhật ký Chăm sóc hằng ngày"]
         M4_2["Ghi nhận Cám, Chết, Quan sát"]
-        M4_3["Theo dõi Tiêm phòng / Điều trị"]
-        M4_4["Bảng kiểm tra chốt ngày"]
+        M4_3["Bảng kiểm tra chốt ngày"]
     end
 
     subgraph M5["Module 5: Cân mẫu & Kiểm đếm"]
@@ -152,7 +139,7 @@ flowchart TD
     end
 
     subgraph M8["Module 8: Excel & Chứng từ"]
-        M8_1["Nhập Excel nhật ký"]
+        M8_1["Nhập lô và mở đàn từ Excel"]
         M8_2["Quản lý Tệp đính kèm"]
     end
 
@@ -176,7 +163,7 @@ flowchart TD
 5. **Màn hình M2-03**: Lập & Duyệt phiếu Mở lô nuôi (nhập số lượng ban đầu, căn cứ).
 6. **Màn hình M3-01**: Bảng phân công nhân sự theo chuồng/lô; màn hình Bàn giao công việc.
 7. **Màn hình M4-01**: Bảng theo dõi nhật ký ngày theo lô (`NhatKyNgay` - cờ Cám, Chết, Quan sát, Chốt ngày).
-8. **Màn hình M4-02**: Nhập / Sửa phiếu Chăm sóc hằng ngày (Cám cấp, Chết, Biểu hiện sức khỏe & Tiêm phòng).
+8. **Màn hình M4-02**: Nhập / Sửa phiếu Chăm sóc hằng ngày (Cám cấp, Chết, Quan sát sức khỏe).
 9. **Màn hình M4-03**: Danh sách phiếu chờ duyệt dành cho Quản lý.
 10. **Màn hình M5-01**: Lập & Duyệt phiếu Cân mẫu (nhập các nhóm mẫu, tự động tính khối lượng trung bình).
 11. **Màn hình M5-02**: Lập & Duyệt phiếu Kiểm đếm (nhập số thực tế, hiển thị số sổ sách và chênh lệch).
@@ -185,7 +172,7 @@ flowchart TD
 14. **Màn hình M7-01**: Sổ phát sinh số đàn chi tiết (xem toàn bộ biến động tăng/giảm theo thứ tự thời gian).
 15. **Màn hình M7-02**: Lập & Duyệt yêu cầu Điều chỉnh số liệu (chọn phiếu gốc, nhập lý do, tạo phiếu thay thế).
 16. **Màn hình M7-03**: Quản lý Khóa kỳ theo tháng (Chủ trại khóa kỳ, xem trạng thái hồ sơ).
-17. **Màn hình M8-01**: Màn hình Nhập Excel nhật ký (tải mẫu, xem trước lỗi từng dòng, xác nhận nhập).
+17. **Màn hình M8-01**: Màn hình Nhập lô và mở đàn từ Excel (tải mẫu, xem trước lỗi từng dòng, xác nhận nhập).
 18. **Màn hình M8-02**: Quản lý tệp đính kèm chứng từ phiếu (xem trước PDF, ảnh).
 19. **Màn hình M9-01**: Dashboard tổng quan trang trại (Thẻ chỉ số KPI, biểu đồ số đàn, biểu đồ cám).
 20. **Màn hình M9-02**: Báo cáo tổng hợp số đàn & thức ăn theo lô (lọc theo ngày, xuất Excel/PDF).
@@ -217,7 +204,7 @@ stateDiagram-v2
 
 ### 4.2. Vòng đời Lô nuôi (`LoNuoi`) `[KẾ THỪA]`
 - **Khởi tạo & Mở lô**: Quản lý lập hồ sơ lô và phiếu `MO_LO`, Chủ trại duyệt. Hệ thống kiểm tra: Chuồng tại thời điểm đó chưa có lô nào đang hoạt động; Số lượng heo mở đàn không vượt quá sức chứa chuồng (`SucChuaTaiMo`).
-- **Giai đoạn nuôi**: Diễn ra các hoạt động chăm sóc, tiêm phòng, cấp cám, cân mẫu, kiểm đếm.
+- **Giai đoạn nuôi**: Diễn ra các hoạt động chăm sóc, cấp cám, cân mẫu, kiểm đếm.
 - **Xuất bán**: Giảm đàn dần qua các đợt xuất bán được Chủ trại duyệt.
 - **Kết thúc lô**: Quản lý đề xuất, Chủ trại duyệt khi thỏa mãn đồng thời:
   1. Số đàn hiện tại bằng `0`.
@@ -318,7 +305,7 @@ erDiagram
   - `Ngay` (date): Ngày theo dõi. `UNIQUE(LoId, Ngay)`.
   - `DaKiemTraCam` (bit): Đã kiểm tra lượng thức ăn cấp (1: Đã kiểm tra, 0: Chưa).
   - `DaKiemTraChet` (bit): Đã kiểm tra phát sinh heo chết.
-  - `DaKiemTraQuanSat` (bit): Đã kiểm tra quan sát sức khỏe / tiêm phòng.
+  - `DaKiemTraQuanSat` (bit): Đã kiểm tra quan sát sức khỏe.
   - `NguoiChotId` (nvarchar(450), FK → `NguoiDung`, Nullable): Quản lý chốt ngày.
   - `ChotLuc` (datetime2(3), Nullable): Thời điểm chốt ngày.
 - **Ý nghĩa**: Giúp phân biệt rõ ràng giữa "Ngày không có heo chết (chết = 0)" và "Ngày quên chưa nhập số liệu".
@@ -355,7 +342,6 @@ erDiagram
     - `CAM`: Lượng cám cấp (SoKg > 0).
     - `CHET`: Heo chết ghi giảm đàn (SoCon > 0).
     - `QUAN_SAT`: Quan sát sức khỏe / biểu hiện dịch bệnh.
-    - `TIEM_PHONG`: Ghi nhận tiêm phòng vắc-xin / dùng thuốc điều trị `[BỔ SUNG ĐỀ XUẤT]`.
     - `KIEM_DEM`: Số heo đếm thực tế (SoCon $\ge$ 0).
     - `XUAT_DAN`: Heo xuất bán ghi giảm đàn (SoCon > 0).
   - `PhatSinhLuc` (datetime2(3)): Thời điểm thực tế phát sinh sự việc.
@@ -401,7 +387,7 @@ erDiagram
   - `KhoaLuc` (datetime2(3)): Thời điểm khóa kỳ.
 
 ### 5.13. Bảng 13: `DotNhapExcel` (Theo dõi đợt nhập tệp Excel)
-- **Mục đích**: Quản lý lịch sử và trạng thái của các đợt tải lên tệp Excel nhật ký.
+- **Mục đích**: Quản lý lịch sử và trạng thái của các đợt tải lên tệp Excel nhập lô và mở đàn.
 - **Các trường chính**:
   - `DotNhapId` (bigint, PK, Identity).
   - `NguoiNhapId` (nvarchar(450), FK → `NguoiDung`).
@@ -533,7 +519,7 @@ Hệ thống sẽ được kiểm thử thông qua 12 ca kiểm thử kịch b�
 | **TC-02** | Mở lô với số lượng heo lớn hơn sức chứa của chuồng | **Từ chối**: Báo lỗi vượt quá sức chứa thiết kế của chuồng. |
 | **TC-03** | Bàn giao nhân viên chăm sóc giữa chừng | Dòng phân công cũ đóng `DenLuc = Now`; dòng mới được tạo với `TuLuc = Now`. |
 | **TC-04** | Nhập nhật ký có dòng heo chết nhưng không có cám | Hệ thống chấp nhận; đánh dấu cờ chết, cờ cám vẫn là 0 nếu chưa xác nhận kiểm tra. |
-| **TC-05** | Nhập cùng 1 file Excel nhật ký 2 lần liên tiếp | **Không nhân đôi dữ liệu**: Dựa vào `MaNguonNgoai` và `RequestKey` để phát hiện trùng lặp. |
+| **TC-05** | Nhập cùng 1 tệp Excel lô nuôi 2 lần liên tiếp | Phát hiện mã lô trùng và tránh tạo lại lô hoặc phiếu mở đàn. |
 | **TC-06** | Nhân viên tự phê duyệt phiếu do chính mình lập | **Chặn ở Backend**: Báo lỗi 403 Forbidden; chỉ Quản lý/Chủ trại mới có quyền duyệt. |
 | **TC-07** | Quản lý duyệt xuất bán heo vượt quá số lượng hiện có | **Từ chối**: Báo lỗi không đủ số đàn để xuất bán. |
 | **TC-08** | Hai người duyệt đồng thời 2 phiếu xuất (Tổng 2 phiếu > Số đàn còn lại) | **Transaction Isolation**: Phiếu thứ nhất thành công, phiếu thứ hai bị từ chối do số dư không đủ. |
@@ -571,7 +557,7 @@ flowchart LR
 | **Giai đoạn 1** | Tuần 1 – 3 *(Đã qua)* | Khảo sát bài toán trang trại heo thịt; chuẩn hóa 12 quy tắc nghiệp vụ (BR-01 → BR-12) & 6 KPI; thiết kế mô hình thực thể 17 bảng đạt chuẩn 3NF. | Báo cáo Tuần 1, 2, 3; Sơ đồ ERD; Thuyết minh 3NF. |
 | **Giai đoạn 2** *(Hiện tại)* | Tuần 4 *(02/11 – 08/11)* | Khởi tạo solution `PigFarmAI`, project `PigFarmAI.Web`, kết nối SQL Server qua User Secrets, vá lỗi bảo mật PKCS, lập đặc tả hệ thống hoàn chỉnh `DAC_TA_HE_THONG.md`. | Khung dự án MVC .NET 10, kết nối SQL Server thành công; Bản đặc tả hệ thống. |
 | **Giai đoạn 3** | Tuần 5 *(09/11 – 15/11)* | Triển khai Domain Entities, DbContext Fluent API, Migration SQL Server; Module xác thực ASP.NET Core Identity & phân quyền 4 vai trò; Màn hình Quản lý Chuồng trại, Lô nuôi, Mở lô và Phân công nhân viên. | Đăng nhập/phân quyền hoạt động; CRUD Chuồng, Lô, Mở lô và Phân công. |
-| **Giai đoạn 4** | Tuần 6 *(16/11 – 22/11)* | Xây dựng Module Chăm sóc hằng ngày (Cám, Chết, Quan sát, Tiêm phòng); Bảng theo dõi chốt nhật ký ngày (`NhatKyNgay`); Nhập nhật ký từ Excel; Luồng duyệt phiếu; Module Xuất bán heo với Transaction Locking chống âm đàn. | Nhật ký hoạt động đầy đủ; nhập Excel thành công; duyệt xuất bán an toàn. |
+| **Giai đoạn 4** | Tuần 6 *(16/11 – 22/11)* | Xây dựng Module Chăm sóc hằng ngày (Cám, Chết, Quan sát); Bảng theo dõi chốt nhật ký ngày (`NhatKyNgay`); Nhập lô và mở đàn từ Excel; Luồng duyệt phiếu; Module Xuất bán heo với Transaction Locking chống âm đàn. | Nhật ký hoạt động đầy đủ; nhập Excel thành công; duyệt xuất bán an toàn. |
 | **Giai đoạn 5** | Tuần 7 *(23/11 – 29/11)* | Xây dựng Sổ phát sinh số đàn (`SoPhatSinh`); Dashboard thống kê tổng quan; Báo cáo số đàn và tiêu thụ thức ăn; Tích hợp Trợ lý AI (Gemini API) với cơ chế phân quyền, Tool calling và trích dẫn nguồn. | Dashboard hiển thị; Trợ lý AI trả lời đúng quyền và có nguồn dẫn chứng. |
 | **Giai đoạn 6** | Tuần 8 *(30/11 – 06/12)* | Xử lý các ca nâng cao: Nhập muộn, Yêu cầu điều chỉnh số liệu (Bút toán đảo), Khóa kỳ chăn nuôi theo tháng; Kiểm thử tích hợp và kiểm thử đồng thời (Concurrency Test). | Nghiệp vụ điều chỉnh và khóa kỳ hoàn thiện; pass toàn bộ 12 test case. |
 | **Giai đoạn 7** | Tuần 9 – 10 *(07/12 – 20/12)* | Đo lường thực nghiệm 6 chỉ số KPI; tinh chỉnh giao diện UI/UX; hoàn thiện Báo cáo đồ án tốt nghiệp, quay video demo và slide bảo vệ trước Hội đồng. | Báo cáo chính thức, mã nguồn đóng gói, sẵn sàng bảo vệ đồ án. |

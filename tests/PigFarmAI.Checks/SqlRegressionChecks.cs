@@ -5,13 +5,16 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using PigFarmAI.Web.Controllers;
 using PigFarmAI.Web.Data;
 using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Constants;
 using PigFarmAI.Web.Models.Entities;
 using PigFarmAI.Web.Services;
+using PigFarmAI.Web.Services.Excel;
 
 static class SqlRegressionChecks
 {
@@ -30,6 +33,7 @@ static class SqlRegressionChecks
             .AddEntityFrameworkStores<ApplicationDbContext>();
         services.AddScoped<ILivestockAuthorizationService, LivestockAuthorizationService>();
         services.AddScoped<ISoPhatSinhService, SoPhatSinhService>();
+        services.AddScoped<AdminTelemetryService>();
         await using var provider = services.BuildServiceProvider();
         Console.WriteLine("SQL checks: isolated database " + dbName);
         try
@@ -123,7 +127,8 @@ static class SqlRegressionChecks
             Require((await auth.GetPermittedLoIdsAsync(unassigned)).Count == 0, "unassigned staff sees no farm data");
             Require(!await auth.CanManageLoAsync(admin, batches[0].LoId), "admin cannot manage livestock");
             var capture = new CapturingChat();
-            TroLyAIController Controller(ClaimsPrincipal principal) => new(capture, auth, new LivestockMetricService(), db)
+            TroLyAIController Controller(ClaimsPrincipal principal) => new(capture, auth, new LivestockMetricService(), db,
+                sp.GetRequiredService<AdminTelemetryService>())
             {
                 ControllerContext = new() { HttpContext = new DefaultHttpContext { User = principal } }
             };
@@ -215,6 +220,7 @@ static class SqlRegressionChecks
             Require(outcomes.Count(x => x) == 1, "only one competing correction may replace the original");
             Require(await ledger.GetCurrentStockAsync(loId) is 83 or 88, "competing correction does not double-reduce stock");
             await PrioritySqlChecks.RunAsync(provider, owner, manager, staff, loId);
+            await CheckExcelOpeningWithoutBarnAsync(provider);
             Console.WriteLine("PASS: SQL concurrent corrections only apply one replacement");            Console.WriteLine("PASS: SQL migrations, live authorization, AI scope/ADG and actual correction ledger/history/feed");
         }
         finally
@@ -229,6 +235,69 @@ static class SqlRegressionChecks
             Console.WriteLine("SQL checks: isolated database removed.");
         }
     }
+    private static async Task CheckExcelOpeningWithoutBarnAsync(IServiceProvider provider)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var ledger = scope.ServiceProvider.GetRequiredService<ISoPhatSinhService>();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var importer = new LoNuoiExcelImportService(db, ledger, cache, NullLogger<LoNuoiExcelImportService>.Instance);
+
+        foreach (var postImmediately in new[] { true, false })
+        {
+            var code = postImmediately ? "EXCEL-NO-BARN-NOW" : "EXCEL-NO-BARN-PENDING";
+            var sheet = new SimpleXlsxWriter.SheetSpec(LoNuoiExcelTemplate.DataSheetName,
+                [LoNuoiExcelTemplate.Headers.Cast<object?>().ToArray(),
+                    new object?[] { code, "", DateTime.Today.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture), 80, 1600 }],
+                [18, 18, 18, 18, 18]);
+            using var workbook = new MemoryStream(SimpleXlsxWriter.Build([sheet]));
+            var preview = await importer.PreviewAsync(workbook, "opening.xlsx", "owner");
+            Require(preview.CanCommit && preview.SoLoChuaCoChuong == 1, "preview accepts a batch without barns");
+            var result = await importer.CommitAsync(preview.Token, "owner", postImmediately);
+            Require(result.Success && result.SoDaTao == 1, result.ErrorMessage ?? "import creates the batch");
+            var ticket = await db.PhieuNghiepVus.SingleAsync(p => p.MaPhieu == $"ML-{code}");
+            if (!postImmediately)
+            {
+                Require(await ledger.GetCurrentStockAsync(ticket.LoId) == 0, "pending Excel opening has no ledger entries");
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                ticket.TrangThai = TrangThaiPhieuConstants.ChinhThuc;
+                ticket.NguoiXacNhanId = "owner";
+                ticket.XacNhanLuc = DateTime.Now;
+                await db.SaveChangesAsync();
+                var posted = await ledger.PostApprovedPhieuAsync(ticket.PhieuId, "owner");
+                Require(posted.Success, posted.ErrorMessage ?? "approve pending Excel opening without barns");
+                await transaction.CommitAsync();
+            }
+            Require(await ledger.GetCurrentStockAsync(ticket.LoId) == 80 && ticket.SucChuaTaiMo == null,
+                "Excel posts the opening without assigning a barn or inventing capacity");
+            Require(result.Items.Single().DaGhiSo == postImmediately && result.Items.Single().MaChuongDaGan == "",
+                "import result reflects posting mode and actual barn assignment");
+            workbook.Position = 0;
+            var repeated = await importer.PreviewAsync(workbook, "opening.xlsx", "owner");
+            Require(!repeated.CanCommit && repeated.SoDaTonTai == 1 && await ledger.GetCurrentStockAsync(ticket.LoId) == 80,
+                "reimport skips the existing batch without increasing stock");
+            Require(await importer.CancelAsync(preview.Token, "owner") != null,
+                "cancellation rejects both immediately posted and later approved Excel openings");
+        }
+
+        var cancelSheet = new SimpleXlsxWriter.SheetSpec(LoNuoiExcelTemplate.DataSheetName,
+            [LoNuoiExcelTemplate.Headers.Cast<object?>().ToArray(),
+                new object?[] { "EXCEL-CANCEL", "EXCEL-CANCEL-BARN", DateTime.Today.ToString("yyyy-MM-dd"), 80, 1600 }],
+            [18, 18, 18, 18, 18]);
+        using var cancelWorkbook = new MemoryStream(SimpleXlsxWriter.Build([cancelSheet]));
+        var pending = await importer.PreviewAsync(cancelWorkbook, "cancel.xlsx", "owner");
+        var imported = await importer.CommitAsync(pending.Token, "owner", false);
+        Require(imported.CanCancel && imported.Items.Single().CreatedBarns.Count == 1,
+            "pending import records the barn created by the import");
+        Require(await importer.CancelAsync(pending.Token, "manager") != null, "another account cannot cancel this import");
+        db.ChangeTracker.Clear();
+        Require(await importer.CancelAsync(pending.Token, "owner") == null, "owner can cancel an untouched pending import");
+        Require(!await db.LoNuois.AnyAsync(l => l.MaLo == "EXCEL-CANCEL") &&
+            !await db.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == "ML-EXCEL-CANCEL") &&
+            !await db.Chuongs.AnyAsync(c => c.MaChuong == "EXCEL-CANCEL-BARN"),
+            "cancellation removes the pending batch, opening ticket and auto-created barn");
+    }
+
     private static void Require(bool value, string message) { if (!value) throw new Exception("FAIL SQL: " + message); }
     private sealed class CapturingChat : IOpenAiChatService
     {

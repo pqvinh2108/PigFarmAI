@@ -46,7 +46,7 @@
     async Task RenderFilters()
     {
             <div class="filter-toolbar mb-3">
-                <form method="get" data-async-filter class="d-flex flex-wrap align-items-center gap-3 w-100">
+                <form method="get" data-async-filter class="farm-mobile-filter d-flex flex-wrap align-items-center gap-3 w-100">
                     <input type="hidden" name="tab" value="history" />
                     <div class="d-flex align-items-center gap-2">
                         <label class="small fw-semibold text-secondary mb-0">
@@ -81,7 +81,7 @@
                     </h5>
                     <span class="badge bg-light text-muted border">Tổng cộng: @Model.Count() ngày</span>
                 </div>
-                <div class="table-responsive-modern">
+                <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Sổ theo dõi lịch sử">
                     <table class="table-farm">
                         <thead>
                             <tr>
@@ -278,14 +278,14 @@
                                                 <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
                                                     @if (item.Ngay.Date < DateTime.Today)
                                                     {
-                                                        <form asp-action="ChotBuThuCong" asp-route-id="@item.NhatKyId" method="post" class="d-inline"
-                                                              onsubmit="var r = prompt('Nhập lý do chốt bù thủ công ngày @item.Ngay.ToString("dd/MM/yyyy"):', 'Ăn cám tồn máng / Quên chốt ca cũ'); if (r === null) return false; this.querySelector('input[name=lyDo]').value = r; return true;">
-                                                            @Html.AntiForgeryToken()
-                                                            <input type="hidden" name="lyDo" value="" />
-                                                            <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold" title="Chốt bù thủ công ngay cho ngày quá khứ">
-                                                                <i class="bi bi-calendar-check"></i> Chốt bù thủ công
-                                                            </button>
-                                                        </form>
+                                                        <details class="text-start">
+                                                            <summary class="btn btn-sm btn-warning text-dark fw-semibold">Chốt bù thủ công</summary>
+                                                            <form asp-action="ChotBuThuCong" asp-route-id="@item.NhatKyId" method="post" class="mt-2">
+                                                                <label for="catch-up-@item.NhatKyId" class="form-label">Lý do chốt bù</label>
+                                                                <textarea id="catch-up-@item.NhatKyId" name="lyDo" class="form-control mb-2" rows="2" maxlength="500" required></textarea>
+                                                                <button type="submit" class="btn btn-sm btn-farm-primary">Xác nhận chốt bù</button>
+                                                            </form>
+                                                        </details>
                                                     }
                                                     @if (du3Co)
                                                     {
@@ -484,7 +484,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="table-responsive-modern">
+                <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Công việc hôm nay">
                     <table class="table-farm mb-0">
                         <thead>
                             <tr>

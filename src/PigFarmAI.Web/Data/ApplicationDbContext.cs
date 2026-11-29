@@ -17,6 +17,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<SoPhatSinh> SoPhatSinhs => Set<SoPhatSinh>();
     public DbSet<NhatKyNgay> NhatKyNgays => Set<NhatKyNgay>();
     public DbSet<LichSuXuLy> LichSuXuLys => Set<LichSuXuLy>();
+    public DbSet<LoginAuditEvent> LoginAuditEvents => Set<LoginAuditEvent>();
+    public DbSet<AiUsageEvent> AiUsageEvents => Set<AiUsageEvent>();
 
     public DbSet<KyKhoa> KyKhoas => Set<KyKhoa>();
     public DbSet<KeHoachCam> KeHoachCams => Set<KeHoachCam>();

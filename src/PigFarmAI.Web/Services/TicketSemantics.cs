@@ -24,7 +24,13 @@ public static class TicketSemantics
         return LoaiPhieuConstants.ChamSoc;
     }
 
-    public static string? ValidateReplacement(PhieuNghiepVu original, PhieuNghiepVu replacement, int capacity)
+    public const string ExcelSourcePrefix = "EXCEL:";
+
+    public static bool IsExcelOpening(PhieuNghiepVu ticket) =>
+        ticket.LoaiPhieu == LoaiPhieuConstants.MoLo &&
+        ticket.MaNguonNgoai?.StartsWith(ExcelSourcePrefix, StringComparison.Ordinal) == true;
+
+    public static string? ValidateReplacement(PhieuNghiepVu original, PhieuNghiepVu replacement, int? capacity)
     {
         var kind = EffectiveKind(original);
         if (kind is not (LoaiPhieuConstants.MoLo or LoaiPhieuConstants.ChamSoc or LoaiPhieuConstants.CanMau or LoaiPhieuConstants.XuatBan or LoaiPhieuConstants.KiemDem))
@@ -40,7 +46,7 @@ public static class TicketSemantics
                 return "Số lượng, khối lượng hoặc nội dung không hợp lệ (kg tối đa 3 chữ số thập phân).";
             var allowed = kind switch
             {
-                LoaiPhieuConstants.MoLo => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan && d.SoCon > 0 && d.SoCon <= capacity && (!d.SoKg.HasValue || d.SoKg > 0),
+                LoaiPhieuConstants.MoLo => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan && d.SoCon > 0 && (!capacity.HasValue || d.SoCon <= capacity) && (!d.SoKg.HasValue || d.SoKg > 0),
                 LoaiPhieuConstants.XuatBan => d.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan && d.SoCon > 0 && d.SoKg > 0,
                 LoaiPhieuConstants.KiemDem => d.LoaiGhiNhan == LoaiGhiNhanConstants.KiemDem && d.SoCon.HasValue && !d.SoKg.HasValue,
                 LoaiPhieuConstants.CanMau => d.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau && d.SoCon > 0 && d.SoKg > 0,

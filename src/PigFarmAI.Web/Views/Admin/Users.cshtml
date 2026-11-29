@@ -7,28 +7,16 @@
     var currentFilter = (ViewBag.RoleFilter as string ?? "ALL").ToUpperInvariant();
 }
 
-<div class="page-container">
-    <!-- Header Page Toolbar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+<div class="page-container admin-page">
+    <header class="admin-page-heading">
         <div>
-            <div class="location-badge mb-2">
-                <span class="status-dot"></span>
-                QUẢN TRỊ HỆ THỐNG · ADMIN
-            </div>
-            <h1 class="header-title fs-2 mb-1">
-                Quản Lý Người Dùng & Phân Quyền<span class="text-success">.</span>
-            </h1>
-            <p class="text-muted small mb-0">Cấp phát 4 vai trò hệ thống: ADMIN, CHUTRAI, QUANLY, NHANVIEN và quản lý an toàn thông tin tài khoản.</p>
+            <h1>Tài khoản và vai trò</h1>
+            <p>Tạo tài khoản, cấp vai trò, đặt lại mật khẩu hoặc khóa truy cập.</p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <a asp-action="Index" class="btn btn-farm-outline">
-                <i class="bi bi-speedometer2 me-1"></i> Tổng quan hệ thống
-            </a>
-            <button type="button" class="btn btn-farm-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#createUserModal">
-                <i class="bi bi-person-plus-fill me-1"></i> Thêm người dùng mới
-            </button>
-        </div>
-    </div>
+        <button type="button" class="btn btn-farm-primary" data-bs-toggle="modal" data-bs-target="#createUserModal">
+            <partial name="_AdminIcon" model='@("add")' />Thêm tài khoản
+        </button>
+    </header>
 
     <!-- Alert Security Guideline -->
     @if (pendingRoleCount > 0 && currentFilter != "PENDING")
@@ -36,7 +24,7 @@
         <div class="alert alert-warning border shadow-sm rounded-3 p-3 mb-4 d-flex align-items-center justify-content-between gap-3">
             <div class="d-flex align-items-center gap-3">
                 <div class="rounded-circle bg-warning text-dark d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
-                    <i class="bi bi-person-exclamation fs-5"></i>
+                    <partial name="_AdminIcon" model='@("shield")' />
                 </div>
                 <div>
                     <div class="fw-bold text-dark">Có @pendingRoleCount tài khoản mới đăng ký đang chờ cấp vai trò:</div>
@@ -44,13 +32,13 @@
                 </div>
             </div>
             <a asp-action="Users" asp-route-roleFilter="PENDING" class="btn btn-sm btn-dark text-nowrap">
-                Lọc xem danh sách <i class="bi bi-arrow-right ms-1"></i>
+                Lọc xem danh sách <partial name="_AdminIcon" model='@("arrow")' />
             </a>
         </div>
     }
 
     <!-- Quick Role Filter Pills -->
-    <div class="d-flex flex-wrap gap-2 mb-3">
+    <nav class="admin-filters d-flex flex-wrap gap-2 mb-3" aria-label="Lọc theo vai trò hoặc trạng thái">
         <a asp-action="Users" asp-route-roleFilter="ALL" class="btn btn-sm @(currentFilter == "ALL" ? "btn-dark" : "btn-light border")">
             Tất cả
         </a>
@@ -76,13 +64,13 @@
         <a asp-action="Users" asp-route-roleFilter="LOCKED" class="btn btn-sm @(currentFilter == "LOCKED" ? "btn-danger" : "btn-light border")">
             Bị khóa
         </a>
-    </div>
+    </nav>
 
     <!-- Search & Filter Bar -->
     <div class="filter-toolbar mb-3">
         <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
-            <i class="bi bi-search"></i>
-            <input type="text" class="form-control" placeholder="Tìm theo tên đăng nhập, họ tên, email..." data-table-search="tableUsers">
+            <partial name="_AdminIcon" model='@("search")' />
+            <input type="search" class="form-control" aria-label="Tìm tài khoản" placeholder="Tìm theo tên hoặc email" data-table-search="tableUsers">
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="text-muted small">Hiển thị: <strong>@Model.Count()</strong> tài khoản</span>
@@ -90,16 +78,16 @@
     </div>
 
     <!-- Modern Data Table -->
-    <div class="card-modern">
+    <div class="admin-panel">
         <div class="table-responsive-modern">
-            <table class="table-farm" id="tableUsers">
+            <table class="table-farm admin-table" id="tableUsers">
                 <thead>
                     <tr>
                         <th>TÊN ĐĂNG NHẬP / EMAIL</th>
                         <th>HỌ VÀ TÊN</th>
                         <th class="text-center">TRẠNG THÁI</th>
                         <th>VAI TRÒ HIỆN TẠI</th>
-                        <th class="text-end">CẤP PHÁT / ĐẶT LẠI MẬT KHẨU / KHÓA</th>
+                        <th class="text-end">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -119,6 +107,11 @@
                                 <td>
                                     <div class="fw-bold text-dark">@user.UserName</div>
                                     <small class="text-muted">@user.Email</small>
+                                    <div class="small mt-1">
+                                        <a asp-action="Activity" asp-route-userId="@user.UserId">
+                                            Lần đăng nhập cuối: @(user.LastLoginUtc?.AddHours(7).ToString("dd/MM/yyyy HH:mm") ?? "Chưa ghi nhận")
+                                        </a>
+                                    </div>
                                 </td>
                                 <td>
                                     <span class="fw-semibold">@user.HoTen</span>
@@ -127,13 +120,13 @@
                                     @if (user.DangHoatDong)
                                     {
                                         <span class="badge-status active">
-                                            <i class="bi bi-check-circle-fill"></i> Hoạt động
+                                            <partial name="_AdminIcon" model='@("check")' /> Hoạt động
                                         </span>
                                     }
                                     else
                                     {
                                         <span class="badge-status rejected">
-                                            <i class="bi bi-lock-fill"></i> Tạm khóa
+                                            <partial name="_AdminIcon" model='@("lock")' /> Tạm khóa
                                         </span>
                                     }
                                 </td>
@@ -171,15 +164,16 @@
                                                 }
                                             </select>
                                             <button type="submit" class="btn btn-sm btn-light border text-primary" title="Lưu vai trò">
-                                                <i class="bi bi-check-lg"></i> Gán
+                                                <partial name="_AdminIcon" model='@("check")' /> Gán
                                             </button>
                                         </form>
 
                                         <!-- Nút mở modal Đặt lại mật khẩu -->
                                         <button type="button" class="btn btn-sm btn-light border text-warning" 
                                                 title="Đặt lại mật khẩu cho người dùng này"
+                                                aria-label="Đặt lại mật khẩu"
                                                 onclick="openResetPasswordModal('@user.UserId', '@user.UserName', '@user.HoTen')">
-                                            <i class="bi bi-key-fill"></i>
+                                            <partial name="_AdminIcon" model='@("key")' />
                                         </button>
 
                                         <!-- Form Khóa / Mở khóa -->
@@ -188,8 +182,9 @@
                                             <input type="hidden" name="userId" value="@user.UserId" />
                                             <button type="submit" class="btn btn-sm btn-light border @(user.DangHoatDong ? "text-danger" : "text-success")" 
                                                     title="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
+                                                    aria-label="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
                                                     onclick="return confirm('Bạn có chắc chắn muốn thay đổi trạng thái hoạt động của tài khoản @user.UserName?');">
-                                                <i class="bi @(user.DangHoatDong ? "bi-lock" : "bi-unlock")"></i>
+                                                <partial name="_AdminIcon" model='@(user.DangHoatDong ? "lock" : "unlock")' />
                                             </button>
                                         </form>
                                     </div>
@@ -211,7 +206,7 @@
                 @Html.AntiForgeryToken()
                 <div class="modal-header bg-light">
                     <h5 class="modal-title fw-bold text-dark" id="createUserModalLabel">
-                        <i class="bi bi-person-plus-fill text-success me-2"></i>Thêm Tài Khoản Người Dùng Mới
+                        <partial name="_AdminIcon" model='@("add")' />Thêm Tài Khoản Người Dùng Mới
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -248,7 +243,7 @@
                 <div class="modal-footer bg-light">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
                     <button type="submit" class="btn btn-farm-primary shadow-sm">
-                        <i class="bi bi-check2-circle me-1"></i> Tạo tài khoản
+                        <partial name="_AdminIcon" model='@("check")' /> Tạo tài khoản
                     </button>
                 </div>
             </form>
@@ -265,21 +260,21 @@
                 <input type="hidden" id="resetUserId" name="UserId" value="" />
                 <div class="modal-header bg-light">
                     <h5 class="modal-title fw-bold text-dark" id="resetPasswordModalLabel">
-                        <i class="bi bi-key-fill text-warning me-2"></i>Đặt Lại Mật Khẩu Người Dùng
+                        <partial name="_AdminIcon" model='@("key")' />Đặt Lại Mật Khẩu Người Dùng
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-4">
                     <div class="alert alert-light border rounded-3 p-3 mb-3">
                         <div class="text-muted small">Đang đặt lại mật khẩu cho tài khoản:</div>
-                        <div class="fw-bold fs-6 text-dark" id="resetUserDisplay">nguyenvanan (Nguyễn Văn An)</div>
+                        <div class="fw-bold fs-6 text-dark" id="resetUserDisplay"></div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Mật khẩu mới <span class="text-danger">*</span></label>
                         <div class="input-group">
                             <input type="password" id="resetNewPassword" name="NewPassword" class="form-control" placeholder="Tối thiểu 6 ký tự" required minlength="6" />
-                            <button class="btn btn-outline-secondary" type="button" onclick="togglePasswordVisibility('resetNewPassword')">
-                                <i class="bi bi-eye"></i>
+                            <button class="btn btn-outline-secondary" type="button" aria-label="Hiện hoặc ẩn mật khẩu" onclick="togglePasswordVisibility('resetNewPassword')">
+                                <partial name="_AdminIcon" model='@("eye")' />
                             </button>
                         </div>
                         <div class="form-text">Mật khẩu mới có hiệu lực ngay sau khi lưu. Người dùng sẽ dùng mật khẩu này để đăng nhập lại.</div>
@@ -288,7 +283,7 @@
                 <div class="modal-footer bg-light">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
                     <button type="submit" class="btn btn-warning text-dark fw-bold shadow-sm">
-                        <i class="bi bi-check2 me-1"></i> Cập nhật mật khẩu
+                        <partial name="_AdminIcon" model='@("check")' /> Cập nhật mật khẩu
                     </button>
                 </div>
             </form>

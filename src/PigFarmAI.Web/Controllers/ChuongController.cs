@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Data;
 using PigFarmAI.Web.Models;
@@ -63,7 +64,8 @@ public class ChuongController : Controller
                 TenChuong = c.TenChuong,
                 SucChua = c.SucChua,
                 DangHoatDong = c.DangHoatDong,
-                SoLoDangNuoi = c.LoNuois.Count(l => l.DangHoatDong)
+                SoLoDangNuoi = c.LoNuois.Count(l => l.DangHoatDong),
+                CoHoSoLo = c.LoNuois.Any()
             });
         }
 
@@ -113,6 +115,7 @@ public class ChuongController : Controller
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
 
+        await LoadActiveBatchOptionsAsync();
         return View(new ChuongViewModel { DangHoatDong = true, SucChua = 50 });
     }
 
@@ -126,28 +129,76 @@ public class ChuongController : Controller
 
         if (ModelState.IsValid)
         {
-            var exists = await _context.Chuongs.AnyAsync(c => c.MaChuong.ToUpper() == model.MaChuong.Trim().ToUpper());
+            var code = model.MaChuong.Trim().ToUpperInvariant();
+            var exists = await _context.Chuongs.AnyAsync(c => c.MaChuong.ToUpper() == code);
             if (exists)
             {
-                ModelState.AddModelError("MaChuong", $"Mã chuồng '{model.MaChuong}' đã tồn tại trong hệ thống.");
-                return View(model);
+                ModelState.AddModelError(nameof(model.MaChuong), $"Mã chuồng '{model.MaChuong}' đã tồn tại trong hệ thống.");
             }
-
-            var chuong = new Chuong
+            else
             {
-                MaChuong = model.MaChuong.Trim().ToUpper(),
-                TenChuong = model.TenChuong.Trim(),
-                SucChua = model.SucChua,
-                DangHoatDong = model.DangHoatDong
-            };
+                try
+                {
+                    await using var transaction = model.LoId.HasValue ? await _context.Database.BeginTransactionAsync() : null;
+                    LoNuoi? batch = null;
+                    if (model.LoId is long loId)
+                    {
+                        if (!model.DangHoatDong)
+                        {
+                            ModelState.AddModelError(nameof(model.LoId), "Chuồng phải đang hoạt động để gắn vào lô.");
+                        }
+                        else
+                        {
+                            await _context.Database.ExecuteSqlInterpolatedAsync(
+                                $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}");
+                            batch = await _context.LoNuois.Include(l => l.Chuongs)
+                                .SingleOrDefaultAsync(l => l.LoId == loId && l.DangHoatDong);
+                            if (batch == null)
+                            {
+                                ModelState.AddModelError(nameof(model.LoId), "Lô đã kết thúc hoặc không còn tồn tại. Vui lòng chọn lại.");
+                            }
+                            else if (batch.Chuongs.Count == 0 && model.SucChua < await _soPhatSinhService.GetCurrentStockAsync(loId))
+                            {
+                                ModelState.AddModelError(nameof(model.SucChua), "Sức chứa của chuồng đầu tiên phải đủ cho tồn đàn hiện tại của lô.");
+                            }
+                        }
+                    }
 
-            _context.Chuongs.Add(chuong);
-            await _context.SaveChangesAsync();
-            TempData["SuccessMessage"] = $"Đã tạo thành công chuồng {chuong.MaChuong} ({chuong.TenChuong}).";
-            return RedirectToAction(nameof(Index));
+                    if (ModelState.IsValid)
+                    {
+                        var chuong = new Chuong
+                        {
+                            MaChuong = code,
+                            TenChuong = model.TenChuong.Trim(),
+                            SucChua = model.SucChua,
+                            DangHoatDong = model.DangHoatDong
+                        };
+                        if (batch != null) chuong.LoNuois.Add(batch);
+                        _context.Chuongs.Add(chuong);
+                        await _context.SaveChangesAsync();
+                        if (transaction != null) await transaction.CommitAsync();
+                        TempData["SuccessMessage"] = batch == null
+                            ? $"Đã tạo chuồng {chuong.MaChuong}."
+                            : $"Đã tạo chuồng {chuong.MaChuong} và gắn vào lô {batch.MaLo}.";
+                        return RedirectToAction(nameof(Index));
+                    }
+                }
+                catch (Exception ex) when (ex is DbUpdateException or Microsoft.Data.SqlClient.SqlException)
+                {
+                    ModelState.AddModelError("", "Không thể lưu chuồng. Vui lòng kiểm tra mã chuồng và lô đã chọn rồi thử lại.");
+                }
+            }
         }
 
+        await LoadActiveBatchOptionsAsync();
         return View(model);
+    }
+
+    private async Task LoadActiveBatchOptionsAsync()
+    {
+        var batches = await _context.LoNuois.AsNoTracking().Where(l => l.DangHoatDong)
+            .OrderBy(l => l.MaLo).Select(l => new { l.LoId, l.MaLo }).ToListAsync();
+        ViewBag.BatchOptions = new SelectList(batches, "LoId", "MaLo");
     }
 
     // GET: Chuong/Edit/5
@@ -240,6 +291,40 @@ public class ChuongController : Controller
         }
 
         return View(model);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = AppRoles.ChuTrai)]
+    public async Task<IActionResult> Delete(long id, CancellationToken ct)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User) || !await _authService.CanManageBarnsAndBatchesAsync(User))
+            return Forbid();
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        try
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {id}", ct);
+            var barn = await _context.Chuongs.FindAsync([id], ct);
+            if (barn == null) return NotFound();
+            if (await _context.Chuongs.AnyAsync(c => c.ChuongId == id && c.LoNuois.Any(), ct))
+            {
+                TempData["ErrorMessage"] = "Chuồng còn liên kết với hồ sơ lô. Khi chuồng trống, bạn có thể chuyển sang ngưng hoạt động.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            _context.Chuongs.Remove(barn);
+            await _soPhatSinhService.AddAuditLogAsync(user.Id, null, "XOA_CHUONG", $"Xóa chuồng {barn.MaChuong} (#{id}).");
+            await _context.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            TempData["SuccessMessage"] = $"Đã xóa chuồng {barn.MaChuong}.";
+        }
+        catch (Exception ex) when (ex is DbUpdateException or Microsoft.Data.SqlClient.SqlException)
+        {
+            TempData["ErrorMessage"] = "Không thể xóa chuồng vì dữ liệu đã thay đổi hoặc còn lô liên quan.";
+        }
+        return RedirectToAction(nameof(Index));
     }
 
     // POST: Chuong/ToggleStatus/5

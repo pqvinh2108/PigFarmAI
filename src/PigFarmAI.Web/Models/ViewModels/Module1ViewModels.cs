@@ -6,6 +6,9 @@ public class ChuongViewModel
 {
     public long ChuongId { get; set; }
 
+    [Display(Name = "Mã lô (không bắt buộc)")]
+    public long? LoId { get; set; }
+
     [Required(ErrorMessage = "Mã chuồng là bắt buộc")]
     [MaxLength(50, ErrorMessage = "Mã chuồng tối đa 50 ký tự")]
     [Display(Name = "Mã chuồng")]
@@ -25,6 +28,7 @@ public class ChuongViewModel
     public bool DangHoatDong { get; set; } = true;
 
     public int SoLoDangNuoi { get; set; }
+    public bool CoHoSoLo { get; set; }
 
     [Display(Name = "Số heo hiện tại")]
     public int SoHeoHienTai { get; set; }
@@ -101,6 +105,7 @@ public class PhanCongViewModel
 
 public class UserRoleViewModel
 {
+    public DateTime? LastLoginUtc { get; set; }
     public string UserId { get; set; } = string.Empty;
     public string UserName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
@@ -188,6 +193,10 @@ public class AdminResetPasswordViewModel
 
 public class AdminDashboardViewModel
 {
+    public int SuccessfulLogins { get; set; }
+    public int FailedLogins { get; set; }
+    public int AiRequests { get; set; }
+    public long? AiTokens { get; set; }
     public int TongSoUsers { get; set; }
     public int SoAdmin { get; set; }
     public int SoChuTrai { get; set; }

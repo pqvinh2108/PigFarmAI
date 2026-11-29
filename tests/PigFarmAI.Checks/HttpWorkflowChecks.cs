@@ -159,7 +159,8 @@ static class HttpWorkflowChecks
             using (var result = await owner.GetAsync(profile + "?handler=Avatar"))
                 Check(result.StatusCode == HttpStatusCode.NotFound, "removed avatar returns to the initial fallback");
 
-            foreach (var (client, path) in new[] { (owner, "/LoNuoi"), (manager, "/PhieuNghiepVu"), (staff, "/KiemDem"), (admin, "/Admin/Users") })
+            foreach (var (client, path) in new[] { (owner, "/LoNuoi"), (manager, "/PhieuNghiepVu"), (staff, "/KiemDem"),
+                (admin, "/Admin/Users"), (admin, "/Admin") })
             {
                 using var result = await client.GetAsync(path);
                 Check(result.StatusCode == HttpStatusCode.OK, "authorized page renders: " + path);
@@ -194,6 +195,23 @@ static class HttpWorkflowChecks
             using (var asset = await owner.GetAsync("/css/site.css"))
                 Check(asset.StatusCode == HttpStatusCode.OK && !asset.Headers.Contains("Set-Cookie"), "public static asset does not renew or validate identity cookie");
             using (var result = await staff.GetAsync("/Admin/Users")) Check(Denied(result), "staff cannot access admin users");
+            using (var result = await staff.GetAsync("/Admin/Activity?kind=ai")) Check(Denied(result), "staff cannot access AI usage");
+            using (var result = await staff.GetAsync("/Admin/Activity")) Check(Denied(result), "staff cannot access login audit");
+            Check(await db.LoginAuditEvents.AnyAsync(e => e.UserId == "owner" && e.Succeeded)
+                && await db.LoginAuditEvents.AnyAsync(e => !e.Succeeded),
+                "login audit records successful and failed attempts");
+            using (var result = await admin.GetAsync("/Admin/Activity?userId=owner&result=success"))
+                Check(result.IsSuccessStatusCode && (await result.Content.ReadAsStringAsync()).Contains("Nhật ký đăng nhập"),
+                    "admin login audit renders with account and success filters");
+            db.AiUsageEvents.Add(new AiUsageEvent
+            {
+                UserId = "owner", OccurredUtc = DateTime.UtcNow, StatusCode = 200,
+                Model = "http-check-model", InputTokens = 12, OutputTokens = 5, TotalTokens = 17
+            });
+            await db.SaveChangesAsync();
+            using (var result = await admin.GetAsync("/Admin/Activity?kind=ai&userId=owner&result=success"))
+                Check(result.IsSuccessStatusCode && (await result.Content.ReadAsStringAsync()).Contains("http-check-model"),
+                    "admin AI usage renders reported tokens with account and success filters");
             using (var result = await admin.GetAsync("/KiemDem")) Check(Denied(result), "admin cannot access livestock counts");
             foreach (var route in new[] { "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateChamSoc", "/PhieuNghiepVu/CreateCanMau", "/PhieuNghiepVu/CreateXuatBan", "/KiemDem/Create" })
             {

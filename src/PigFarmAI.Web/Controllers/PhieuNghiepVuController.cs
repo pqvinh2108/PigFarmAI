@@ -1873,7 +1873,8 @@ public class PhieuNghiepVuController : Controller
             ModelState.AddModelError("PhatSinhLuc", "Thời điểm mở đàn không được ở tương lai.");
         if (model.SoLuongHeo <= 0)
             ModelState.AddModelError("SoLuongHeo", "Số lượng heo mở đàn phải lớn hơn 0.");
-        else if (phieu.LoNuoi != null && model.SoLuongHeo > phieu.LoNuoi.TongSucChua)
+        else if (phieu.LoNuoi != null && model.SoLuongHeo > phieu.LoNuoi.TongSucChua
+            && (phieu.LoNuoi.Chuongs.Count > 0 || !TicketSemantics.IsExcelOpening(phieu)))
             ModelState.AddModelError("SoLuongHeo", $"Số lượng nhập đàn ({model.SoLuongHeo} con) vượt quá tổng sức chứa của lô ({phieu.LoNuoi.TongSucChua} con).");
 
         var maPhieuNormalized = model.MaPhieu.Trim().ToUpper();
@@ -1892,7 +1893,7 @@ public class PhieuNghiepVuController : Controller
                 phieu.MaPhieu = maPhieuNormalized;
                 phieu.BenNhan = model.NguonGiong?.Trim();
                 phieu.GhiChu = model.GhiChu?.Trim();
-                phieu.SucChuaTaiMo = phieu.LoNuoi?.TongSucChua;
+                phieu.SucChuaTaiMo = phieu.LoNuoi?.Chuongs.Count > 0 ? phieu.LoNuoi.TongSucChua : null;
                 if (sendNow)
                 {
                     phieu.TrangThai = TrangThaiPhieuConstants.ChoXacNhan;
@@ -2611,7 +2612,7 @@ public class PhieuNghiepVuController : Controller
 
                 var correctionBatch = await _context.LoNuois.Include(l => l.Chuongs).SingleAsync(l => l.LoId == phieuGoc.LoId);
                 var correctionError = TicketSemantics.ValidateReplacement(phieuGoc, phieu,
-                    phieuGoc.SucChuaTaiMo ?? correctionBatch.TongSucChua);
+                    phieuGoc.SucChuaTaiMo ?? (correctionBatch.Chuongs.Count > 0 ? correctionBatch.TongSucChua : null));
                 if (correctionError != null) throw new InvalidOperationException(correctionError);                _context.PhieuNghiepVus.Add(phieu);
                 await _context.SaveChangesAsync();
 

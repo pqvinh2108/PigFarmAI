@@ -238,6 +238,12 @@ static class OpenAiChecks
         var service = Create(handler, "test-key-not-real");
         var reply = await service.AskAsync("Câu hỏi kiểm tra", [new AiTurn("user", "Lượt trước")], default);
         Check(reply.Answer != null && reply.StatusCode == 200, "Successful provider response reaches caller");
+        const string incompleteUsage = """{"status":"incomplete","model":"test-model","usage":{"input_tokens":12,"output_tokens":5,"total_tokens":17},"output":[]}""";
+        var incomplete = await Create(new FakeOpenAiHandler(System.Net.HttpStatusCode.OK, incompleteUsage),
+            "test-key-not-real").AskAsync("test", [], default);
+        Check(incomplete.StatusCode == 502 && incomplete.Model == "test-model" &&
+            incomplete.Usage == new AiTokenUsage(12, 5, 17) && reply.Usage == null,
+            "Keeps reported token usage for an incomplete answer and leaves absent usage unknown");
         using (var body = System.Text.Json.JsonDocument.Parse(handler.Body!))
         {
             Check(handler.Endpoint == "https://api.openai.com/v1/responses" && handler.Authorization == "Bearer test-key-not-real" &&
@@ -620,6 +626,72 @@ static class ExcelImportChecks
             throw new Exception("FAIL: Duplicate MaLo in same file was not rejected");
         Console.WriteLine("PASS: Validator rejects duplicate MaLo within the same Excel file");
 
+        var newBarnSheet = new PigFarmAI.Web.Services.Excel.SimpleXlsxWriter.SheetSpec(
+            "ChuongMoi", [new object?[] { "MaChuong", "TenChuong", "SucChua" },
+                new object?[] { "ch-new", "Chuồng mới", 75 }], [18, 32, 14]);
+        using var newBarnFile = new MemoryStream(PigFarmAI.Web.Services.Excel.SimpleXlsxWriter.Build([newBarnSheet]));
+        var (_, newBarnRows) = PigFarmAI.Web.Services.Excel.SimpleXlsxReader.ReadSheet(newBarnFile, "ChuongMoi", 500, optional: true);
+        var barnErrors = new List<string>();
+        var newBarns = PigFarmAI.Web.Services.Excel.LoNuoiExcelParser.ParseNewBarns(newBarnRows, barnErrors);
+        if (barnErrors.Count != 0 || !newBarns.TryGetValue("CH-NEW", out var newBarn))
+            throw new Exception("FAIL: ChuongMoi must read a new barn with its declared capacity.");
+
+        var mixedRow = validRow.CloneForRevalidation();
+        mixedRow.MaChuong = "CH-A1, CH-NEW";
+        mixedRow.SoLuongHeo = 175;
+        var conflictingRow = mixedRow.CloneForRevalidation();
+        conflictingRow.MaLo = "LO-NEW-2";
+        conflictingRow.MaChuong = "CH-NEW";
+        conflictingRow.SoLuongHeo = 75;
+        knownChuongs.Add(newBarn.MaChuong, newBarn);
+        PigFarmAI.Web.Services.Excel.LoNuoiImportValidator.Validate(
+            [mixedRow, conflictingRow], knownChuongs, new HashSet<string>(), new HashSet<string>(), DateTime.Now);
+        if (mixedRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.HopLe
+            || mixedRow.SucChua != 175 || mixedRow.NewBarns.Count != 1 || !mixedRow.ChuongIds.SequenceEqual(new long[] { 1 })
+            || conflictingRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.Loi)
+            throw new Exception("FAIL: Excel must combine new and existing barns and prevent reusing a new barn for another batch.");
+        Console.WriteLine("PASS: Excel accepts declared new barns and prevents duplicate barn allocation.");
+
+        var unassignedRow = validRow.CloneForRevalidation();
+        var unknownBarnRow = validRow.CloneForRevalidation();
+        unassignedRow.MaLo = "LO-NO-BARN";
+        unassignedRow.MaChuong = "";
+        unknownBarnRow.MaLo = "LO-UNKNOWN-BARN";
+        unknownBarnRow.MaChuong = "TEST - A1";
+        PigFarmAI.Web.Services.Excel.LoNuoiImportValidator.Validate(
+            [unassignedRow, unknownBarnRow], knownChuongs, new HashSet<string>(), new HashSet<string>(), DateTime.Now);
+        if (unassignedRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.HopLe
+            || unassignedRow.SucChua.HasValue || unassignedRow.NewBarns.Count != 0
+            || unknownBarnRow.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.HopLe
+            || unknownBarnRow.SucChua != unknownBarnRow.SoLuongHeo
+            || unknownBarnRow.NewBarns.Single().MaChuong != "TEST - A1")
+            throw new Exception("FAIL: Excel must create unknown barn codes and keep blank codes optional.");
+        var mixedAuto = validRow.CloneForRevalidation();
+        mixedAuto.MaChuong = "CH-A1, TEST-AUTO-1, TEST-AUTO-2";
+        mixedAuto.SoLuongHeo = 145;
+        PigFarmAI.Web.Services.Excel.LoNuoiImportValidator.Validate(
+            [mixedAuto], knownChuongs, new HashSet<string>(), new HashSet<string>(), DateTime.Now);
+        if (mixedAuto.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.HopLe ||
+            mixedAuto.SucChua != 145 || !mixedAuto.NewBarns.Select(b => b.SucChua).SequenceEqual([23, 22]))
+            throw new Exception("FAIL: Excel must distribute remaining capacity among new barns.");
+        Console.WriteLine("PASS: Excel plans new barns and derives their initial capacity.");
+
+        var atLimit = unassignedRow.CloneForRevalidation();
+        atLimit.SoLuongHeo = 500;
+        atLimit.TongKgGiong = 10000.125m;
+        var overLimit = atLimit.CloneForRevalidation();
+        overLimit.MaLo = "LO-OVER-LIMIT";
+        overLimit.SoLuongHeo = 501;
+        var excessPrecision = atLimit.CloneForRevalidation();
+        excessPrecision.MaLo = "LO-EXCESS-PRECISION";
+        excessPrecision.TongKgGiong = 10000.1234m;
+        PigFarmAI.Web.Services.Excel.LoNuoiImportValidator.Validate(
+            [atLimit, overLimit, excessPrecision], knownChuongs, new HashSet<string>(), new HashSet<string>(), DateTime.Now);
+        if (atLimit.Status != PigFarmAI.Web.Services.Excel.LoNuoiImportStatus.HopLe
+            || !overLimit.Errors.Any(e => e.Contains("500"))
+            || !excessPrecision.Errors.Any(e => e.Contains("3 chữ số thập phân")))
+            throw new Exception("FAIL: Excel must enforce 500 pigs per batch and three decimal places for weight.");
+        Console.WriteLine("PASS: Excel validates the opening limit and weight precision.");
         Console.WriteLine("All Excel Import & Parsing checks passed.");
 
         // ============================================================

@@ -259,6 +259,7 @@ public class LoNuoiController : Controller
         ViewBag.HasOtherActiveBatchInBarn = await _context.Chuongs.AnyAsync(c => barnIds.Contains(c.ChuongId) &&
             c.LoNuois.Any(l => l.LoId != id && l.DangHoatDong));
 
+        ViewBag.CanDeleteBatch = isChuTrai && !await BatchDeletionGuard.HasActivityAsync(_context, loNuoi.LoId, HttpContext.RequestAborted);
         return View(loNuoi);
     }
 
@@ -393,6 +394,11 @@ public class LoNuoiController : Controller
             }
 
             var barns = await ValidateBarnsAsync(model.ChuongIds, id, model.DangHoatDong);
+            if (id.HasValue && batch.Chuongs.Count == 0 && barns.Count > 0 &&
+                barns.Sum(c => (long)c.SucChua) < await _soPhatSinhService.GetCurrentStockAsync(id.Value))
+            {
+                ModelState.AddModelError(nameof(model.ChuongIds), "Tổng sức chứa của các chuồng đã chọn thấp hơn tồn đàn hiện tại.");
+            }
             var code = model.MaLo.Trim().ToUpperInvariant();
             if (await _context.LoNuois.AnyAsync(l => l.LoId != id && l.MaLo == code))
                 ModelState.AddModelError(nameof(model.MaLo), $"Mã lô '{code}' đã được sử dụng.");
@@ -468,6 +474,41 @@ public class LoNuoiController : Controller
         }
 
         return barns;
+    }
+
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = AppRoles.ChuTrai)]
+    public async Task<IActionResult> Delete(long id, CancellationToken ct)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User) || !await _authService.CanManageBarnsAndBatchesAsync(User))
+            return Forbid();
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        try
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id}", ct);
+            var batch = await _context.LoNuois.FindAsync([id], ct);
+            if (batch == null) return NotFound();
+            if (await BatchDeletionGuard.HasActivityAsync(_context, id, ct))
+            {
+                TempData["ErrorMessage"] = "Lô đã có hồ sơ nghiệp vụ. Hãy giữ lô để tra cứu hoặc dùng chức năng kết thúc lô.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            _context.LoNuois.Remove(batch);
+            await _soPhatSinhService.AddAuditLogAsync(user.Id, null, "XOA_LO", $"Xóa lô chưa có nghiệp vụ {batch.MaLo} (#{id}).");
+            await _context.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            TempData["SuccessMessage"] = $"Đã xóa lô {batch.MaLo}.";
+            return RedirectToAction(nameof(Index));
+        }
+        catch (Exception ex) when (ex is DbUpdateException or Microsoft.Data.SqlClient.SqlException)
+        {
+            TempData["ErrorMessage"] = "Không thể xóa lô vì dữ liệu đã thay đổi hoặc còn hồ sơ liên quan.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
     }
 
     // POST: LoNuoi/CloseBatch/5 (Kết thúc lô nuôi có kiểm soát)
@@ -686,6 +727,24 @@ public class LoNuoiController : Controller
         }
 
         return RedirectToAction(nameof(KetQuaNhapExcel), new { token });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = AppRoles.ChuTrai)]
+    public async Task<IActionResult> CancelExcelImport(Guid token, CancellationToken ct)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User) || !await _authService.CanManageBarnsAndBatchesAsync(User))
+            return Forbid();
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var error = await _excelImportService.CancelAsync(token, user.Id, ct);
+        if (error != null)
+        {
+            TempData["ErrorMessage"] = error;
+            return RedirectToAction(nameof(KetQuaNhapExcel), new { token });
+        }
+        TempData["SuccessMessage"] = "Đã hủy lần nhập Excel.";
+        return RedirectToAction(nameof(NhapExcel));
     }
 
     // GET: LoNuoi/KetQuaNhapExcel

@@ -295,18 +295,27 @@ public class SoPhatSinhService : ISoPhatSinhService
 
         if (phieu.LoaiPhieu == LoaiPhieuConstants.MoLo)
         {
-            var capacity = await _context.LoNuois
-                .Where(l => l.LoId == phieu.LoId && l.DangHoatDong && l.Chuongs.Any() && l.Chuongs.All(c => c.DangHoatDong))
-                .Select(l => (long?)l.Chuongs.Sum(c => (long)c.SucChua))
+            var placement = await _context.LoNuois
+                .Where(l => l.LoId == phieu.LoId && l.DangHoatDong)
+                .Select(l => new
+                {
+                    HasBarns = l.Chuongs.Any(),
+                    HasInactiveBarn = l.Chuongs.Any(c => !c.DangHoatDong),
+                    Capacity = l.Chuongs.Sum(c => (long)c.SucChua)
+                })
                 .SingleOrDefaultAsync();
-            if (!capacity.HasValue)
-                return (false, "Lô và chuồng phải đang hoạt động khi xác nhận mở đàn.");
+            if (placement == null || placement.HasInactiveBarn)
+                return (false, "Lô và các chuồng đã gắn phải đang hoạt động khi xác nhận mở đàn.");
+            if (!placement.HasBarns && !TicketSemantics.IsExcelOpening(phieu))
+                return (false, "Cần gắn chuồng đang hoạt động trước khi xác nhận phiếu mở đàn lập thủ công.");
 
             var openingCount = eligibleDetails.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)
                 .Sum(d => d.SoCon ?? 0);
-            if (openingCount <= 0 || openingCount > capacity.Value)
-                return (false, $"Số heo mở đàn phải từ 1 đến {capacity.Value} con theo sức chứa hiện tại của chuồng.");
-            phieu.SucChuaTaiMo = (int)Math.Min(capacity.Value, int.MaxValue);
+            if (openingCount <= 0)
+                return (false, "Số heo mở đàn phải lớn hơn 0.");
+            if (placement.HasBarns && openingCount > placement.Capacity)
+                return (false, $"Số heo mở đàn phải từ 1 đến {placement.Capacity} con theo sức chứa hiện tại của chuồng.");
+            phieu.SucChuaTaiMo = placement.HasBarns ? (int)Math.Min(placement.Capacity, int.MaxValue) : null;
         }
 
         var history = await GetLedgerHistoryAsync(phieu.LoId);
@@ -378,7 +387,7 @@ public class SoPhatSinhService : ISoPhatSinhService
         var batch = await _context.LoNuois.Include(l => l.Chuongs).SingleAsync(l => l.LoId == phieuGoc.LoId);
         if (!batch.DangHoatDong) return (false, "Lô đã kết thúc; cần mở lại trước khi điều chỉnh.");
         var validationError = TicketSemantics.ValidateReplacement(phieuGoc, phieuDieuChinh,
-            phieuGoc.SucChuaTaiMo ?? batch.TongSucChua);
+            phieuGoc.SucChuaTaiMo ?? (batch.Chuongs.Count > 0 ? batch.TongSucChua : null));
         if (validationError != null) return (false, validationError);
         var affectedDays = phieuGoc.ChiTietGhiNhans.Concat(phieuDieuChinh.ChiTietGhiNhans)
             .Select(d => d.PhatSinhLuc.Date).Distinct().ToList();

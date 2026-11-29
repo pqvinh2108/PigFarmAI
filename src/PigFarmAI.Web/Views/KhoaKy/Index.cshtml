@@ -1,6 +1,6 @@
 @model PigFarmAI.Web.Models.ViewModels.PeriodLockViewModel
 @{ ViewData["Title"] = "Khóa kỳ theo tháng"; }
-<div class="page-container">
+<div class="page-container period-lock-page">
     <h1 class="h3">Khóa kỳ theo tháng</h1>
     <p>Khóa từng lô theo tháng đã kết thúc để bảo vệ số liệu. Các phiếu còn dở và nhật ký chưa chốt phải được xử lý trước.</p>
     <div class="alert alert-info">Kỳ đã khóa không được nhập, sửa, duyệt hay điều chỉnh số liệu. Khi cần sửa sai, Chủ trại mở lại kỳ kèm lý do, xử lý hồ sơ rồi khóa lại. Mọi lần khóa/mở kỳ đều có nhật ký.</div>
@@ -16,7 +16,20 @@
             </div>
         </form>
     }
-    <div class="table-responsive surface-panel"><table class="table"><caption>200 kỳ khóa gần nhất trong phạm vi được xem</caption><thead><tr><th scope="col">Lô / tháng</th><th scope="col">Người khóa</th><th scope="col">Thời điểm / lý do</th>@if (Model.IsOwner) { <th scope="col">Mở lại kỳ</th> }</tr></thead><tbody>
+    <form asp-action="Index" method="get" class="surface-panel d-flex flex-wrap align-items-end gap-2 mb-3 farm-mobile-filter">
+        <div>
+            <label for="filter-lock-batch" class="form-label">Lọc theo lô</label>
+            <select id="filter-lock-batch" name="loId" class="form-select">
+                <option value="">Tất cả lô</option>
+                @foreach (var batch in Model.Batches)
+                {
+                    <option value="@batch.LoId" selected="@(Model.LoId == batch.LoId)">@batch.MaLo</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="btn btn-outline-secondary">Lọc</button>
+    </form>
+    <div class="table-responsive surface-panel" tabindex="0" role="region" aria-label="Danh sách kỳ đang khóa"><table class="table"><caption>Danh sách kỳ đang khóa</caption><thead><tr><th scope="col">Lô / tháng</th><th scope="col">Người khóa</th><th scope="col">Thời điểm / lý do</th>@if (Model.IsOwner) { <th scope="col">Mở lại kỳ</th> }</tr></thead><tbody>
     @foreach (var k in Model.Locks)
     {
         <tr><td>@k.LoNuoi?.MaLo<br />@k.Thang.ToString("MM/yyyy")</td><td>@(k.NguoiKhoa?.HoTen ?? k.NguoiKhoa?.UserName)</td><td>@k.KhoaLuc.ToString("dd/MM/yyyy HH:mm")<br />@k.LyDo</td>
@@ -28,4 +41,18 @@
     }
     @if (Model.Locks.Count == 0) { <tr><td colspan="@(Model.IsOwner ? 4 : 3)">Chưa có kỳ bị khóa trong phạm vi của bạn.</td></tr> }
     </tbody></table></div>
+    @if (Model.TotalPages > 1)
+    {
+        <nav class="d-flex flex-wrap align-items-center gap-2 mt-3" aria-label="Phân trang kỳ đang khóa">
+            @if (Model.Page > 1)
+            {
+                <a asp-action="Index" asp-route-loId="@Model.LoId" asp-route-page="@(Model.Page - 1)" class="btn btn-outline-secondary">Trang trước</a>
+            }
+            <span>Trang @Model.Page / @Model.TotalPages</span>
+            @if (Model.Page < Model.TotalPages)
+            {
+                <a asp-action="Index" asp-route-loId="@Model.LoId" asp-route-page="@(Model.Page + 1)" class="btn btn-outline-secondary">Trang sau</a>
+            }
+        </nav>
+    }
 </div>

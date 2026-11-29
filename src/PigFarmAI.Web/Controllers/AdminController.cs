@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Constants;
@@ -40,12 +41,32 @@ public class AdminController : Controller
     public async Task<IActionResult> Index()
     {
         var users = await _userManager.Users.ToListAsync();
+        var recentFrom = DateTime.UtcNow.AddHours(7).Date.AddDays(-29).AddHours(-7);
+        var loginSummary = await _context.LoginAuditEvents.AsNoTracking()
+            .Where(e => e.OccurredUtc >= recentFrom)
+            .GroupBy(_ => 1).Select(g => new
+            {
+                Success = g.Count(e => e.Succeeded),
+                Failed = g.Count(e => !e.Succeeded && e.Result != "TWO_FACTOR")
+            }).SingleOrDefaultAsync();
+        var aiSummary = await _context.AiUsageEvents.AsNoTracking()
+            .Where(e => e.OccurredUtc >= recentFrom)
+            .GroupBy(_ => 1).Select(g => new
+            {
+                Count = g.Count(),
+                Tokens = g.Sum(e => (long?)e.TotalTokens) ?? 0,
+                Reported = g.Count(e => e.TotalTokens.HasValue)
+            }).SingleOrDefaultAsync();
         var model = new AdminDashboardViewModel
         {
             TongSoUsers = users.Count,
             SoBiKhoa = users.Count(u => !u.DangHoatDong),
             OpenAiConfigured = _chatService.IsConfigured,
             OpenAiModel = _openAiOptions.Model,
+            SuccessfulLogins = loginSummary?.Success ?? 0,
+            FailedLogins = loginSummary?.Failed ?? 0,
+            AiRequests = aiSummary?.Count ?? 0,
+            AiTokens = aiSummary is { Reported: > 0 } ? aiSummary.Tokens : null,
             TongSoChuong = await _context.Chuongs.CountAsync(),
             TongSoLo = await _context.LoNuois.CountAsync()
         };
@@ -88,6 +109,100 @@ public class AdminController : Controller
         }).ToList();
 
         return View(model);
+    }
+
+    [Authorize(Roles = AppRoles.Admin)]
+    [HttpGet]
+    public async Task<IActionResult> Activity(string? kind, string? userId, DateOnly? from, DateOnly? to,
+        string? result, int page = 1, CancellationToken cancellationToken = default)
+    {
+        const int pageSize = 50;
+        var isAi = string.Equals(kind, "ai", StringComparison.OrdinalIgnoreCase);
+        var localToday = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        from ??= localToday.AddDays(-29);
+        to ??= localToday;
+        if (from > to || from.Value.Year < 2)
+            ModelState.AddModelError("", "Khoảng ngày không hợp lệ.");
+
+        var accounts = await _context.Users.AsNoTracking().OrderBy(u => u.UserName)
+            .Select(u => new SelectListItem(u.UserName ?? u.Id, u.Id)).ToListAsync(cancellationToken);
+        if (!ModelState.IsValid)
+            return View(new AdminActivityViewModel
+            {
+                IsAi = isAi, UserId = userId, From = from, To = to, Result = result, Accounts = accounts
+            });
+
+        var startUtc = from.Value.ToDateTime(TimeOnly.MinValue).AddHours(-7);
+        var endUtc = to.Value.ToDateTime(TimeOnly.MaxValue).AddHours(-7);
+        IQueryable<AdminActivityRow> rows;
+        int succeeded, failed, pending = 0, count, reportedUsage = 0;
+        long input = 0, output = 0, total = 0;
+        if (isAi)
+        {
+            var events = _context.AiUsageEvents.AsNoTracking()
+                .Where(e => e.OccurredUtc >= startUtc && e.OccurredUtc <= endUtc);
+            if (!string.IsNullOrEmpty(userId)) events = events.Where(e => e.UserId == userId);
+            if (result == "success") events = events.Where(e => e.StatusCode >= 200 && e.StatusCode < 300);
+            if (result == "failed") events = events.Where(e => e.StatusCode < 200 || e.StatusCode >= 300);
+            var stats = await events.GroupBy(_ => 1).Select(g => new
+            {
+                Count = g.Count(),
+                Failed = g.Count(e => e.StatusCode < 200 || e.StatusCode >= 300),
+                Input = g.Sum(e => (long?)e.InputTokens) ?? 0,
+                Output = g.Sum(e => (long?)e.OutputTokens) ?? 0,
+                Total = g.Sum(e => (long?)e.TotalTokens) ?? 0,
+                Reported = g.Count(e => e.TotalTokens != null)
+            }).SingleOrDefaultAsync(cancellationToken);
+            count = stats?.Count ?? 0;
+            failed = stats?.Failed ?? 0;
+            succeeded = count - failed;
+            input = stats?.Input ?? 0;
+            output = stats?.Output ?? 0;
+            total = stats?.Total ?? 0;
+            reportedUsage = stats?.Reported ?? 0;
+            rows = from e in events
+                   join u in _context.Users.AsNoTracking() on e.UserId equals u.Id into accountsById
+                   from u in accountsById.DefaultIfEmpty()
+                   orderby e.OccurredUtc descending, e.Id descending
+                   select new AdminActivityRow(e.OccurredUtc, e.UserId, u == null ? null : u.UserName,
+                       e.StatusCode >= 200 && e.StatusCode < 300 ? "SUCCESS" : "FAILED",
+                       null, null, null, e.Model, e.InputTokens, e.OutputTokens, e.TotalTokens);
+        }
+        else
+        {
+            var events = _context.LoginAuditEvents.AsNoTracking()
+                .Where(e => e.OccurredUtc >= startUtc && e.OccurredUtc <= endUtc);
+            if (!string.IsNullOrEmpty(userId)) events = events.Where(e => e.UserId == userId);
+            if (result == "success") events = events.Where(e => e.Succeeded);
+            if (result == "failed") events = events.Where(e => !e.Succeeded && e.Result != "TWO_FACTOR");
+            if (result == "pending") events = events.Where(e => e.Result == "TWO_FACTOR");
+            var stats = await events.GroupBy(_ => 1).Select(g => new
+            {
+                Count = g.Count(),
+                Success = g.Count(e => e.Succeeded),
+                Pending = g.Count(e => e.Result == "TWO_FACTOR")
+            }).SingleOrDefaultAsync(cancellationToken);
+            count = stats?.Count ?? 0;
+            succeeded = stats?.Success ?? 0;
+            pending = stats?.Pending ?? 0;
+            failed = count - succeeded - pending;
+            rows = from e in events
+                   join u in _context.Users.AsNoTracking() on e.UserId equals u.Id into accountsById
+                   from u in accountsById.DefaultIfEmpty()
+                   orderby e.OccurredUtc descending, e.Id descending
+                   select new AdminActivityRow(e.OccurredUtc, e.UserId, u == null ? null : u.UserName,
+                       e.Result, e.Device, e.Browser, e.OperatingSystem, null, null, null, null);
+        }
+
+        var pageCount = Math.Max(1, (int)Math.Ceiling(count / (double)pageSize));
+        page = Math.Clamp(page, 1, pageCount);
+        return View(new AdminActivityViewModel
+        {
+            IsAi = isAi, UserId = userId, From = from, To = to, Result = result, Page = page,
+            PageCount = pageCount, Count = count, Succeeded = succeeded, Failed = failed, Pending = pending,
+            InputTokens = input, OutputTokens = output, TotalTokens = total, ReportedUsage = reportedUsage,
+            Accounts = accounts, Rows = await rows.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken)
+        });
     }
 
     // GET: Admin/FirstTimeSetup
@@ -186,6 +301,11 @@ public class AdminController : Controller
                                      .ToListAsync();
         var rolesByUserId = userRolesLookup.GroupBy(x => x.UserId)
                                            .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName ?? "").ToList());
+        var lastLogins = await _context.LoginAuditEvents.AsNoTracking()
+            .Where(e => e.UserId != null && e.Succeeded)
+            .GroupBy(e => e.UserId!)
+            .Select(g => new { UserId = g.Key, LastLoginUtc = g.Max(e => e.OccurredUtc) })
+            .ToDictionaryAsync(e => e.UserId, e => e.LastLoginUtc);
 
         foreach (var u in users)
         {
@@ -212,6 +332,7 @@ public class AdminController : Controller
                     Email = u.Email ?? string.Empty,
                     HoTen = u.HoTen,
                     DangHoatDong = u.DangHoatDong,
+                    LastLoginUtc = lastLogins.TryGetValue(u.Id, out var lastLogin) ? lastLogin : null,
                     Roles = roles,
                     SelectedRole = primaryRole
                 });

@@ -14,7 +14,12 @@ public sealed class OpenAiOptions
 }
 
 public sealed record AiTurn(string Role, string Content);
-public sealed record AiResult(string? Answer, string? Error, int StatusCode = 200);
+public sealed record AiTokenUsage(int? InputTokens, int? OutputTokens, int? TotalTokens);
+public sealed record AiResult(string? Answer, string? Error, int StatusCode = 200)
+{
+    public string? Model { get; init; }
+    public AiTokenUsage? Usage { get; init; }
+}
 
 public sealed class AiQuestion
 {
@@ -41,6 +46,13 @@ public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> o
     public async Task<AiResult> AskAsync(string message, IReadOnlyList<AiTurn> history, CancellationToken cancellationToken, string? systemContext = null)
     {
         if (!IsConfigured) return new(null, "Chưa cấu hình OpenAI API key. Vui lòng liên hệ quản trị viên để kích hoạt trợ lý.", 503);
+        var result = await SendAsync(message, history, cancellationToken, systemContext);
+        return result with { Model = result.Model ?? settings.Model };
+    }
+
+    private async Task<AiResult> SendAsync(string message, IReadOnlyList<AiTurn> history,
+        CancellationToken cancellationToken, string? systemContext)
+    {
         var messages = history.Select(t => new { role = t.Role, content = t.Content }).ToList();
         messages.Add(new { role = "user", content = message });
 
@@ -91,10 +103,11 @@ public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> o
                 };
             }
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            var answer = OpenAiResponseReader.Read(json);
-            return string.IsNullOrWhiteSpace(answer)
+            var answer = OpenAiResponseReader.Read(json, out var model, out var usage);
+            AiResult result = string.IsNullOrWhiteSpace(answer)
                 ? new(null, "AI chưa trả về câu trả lời hoàn chỉnh. Vui lòng thử hỏi ngắn hơn.", 502)
                 : new(answer, null);
+            return result with { Model = model, Usage = usage };
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -115,11 +128,22 @@ public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> o
 
 public static class OpenAiResponseReader
 {
-    public static string? Read(string json)
+    public static string? Read(string json) => Read(json, out _, out _);
+
+    public static string? Read(string json, out string? model, out AiTokenUsage? usage)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        if (!root.TryGetProperty("status", out var status) || status.GetString() != "completed") return null;
+        model = null;
+        usage = null;
+        if (root.ValueKind != JsonValueKind.Object) return null;
+        if (root.TryGetProperty("model", out var modelValue) && modelValue.ValueKind == JsonValueKind.String)
+            model = modelValue.GetString();
+        if (root.TryGetProperty("usage", out var usageValue) && usageValue.ValueKind == JsonValueKind.Object)
+            usage = new(ReadTokenCount(usageValue, "input_tokens"), ReadTokenCount(usageValue, "output_tokens"),
+                ReadTokenCount(usageValue, "total_tokens"));
+        if (!root.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.String ||
+            status.GetString() != "completed") return null;
         if (!root.TryGetProperty("output", out var output) || output.ValueKind != JsonValueKind.Array) return null;
         var parts = new List<string>();
         foreach (var item in output.EnumerateArray())
@@ -135,4 +159,8 @@ public static class OpenAiResponseReader
         }
         return string.Join("\n", parts).Trim();
     }
+
+    private static int? ReadTokenCount(JsonElement usage, string name) =>
+        usage.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+        value.TryGetInt32(out var count) && count >= 0 ? count : null;
 }

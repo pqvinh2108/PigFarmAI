@@ -19,8 +19,11 @@ public static class LoNuoiExcelTemplate
     public const string DataSheetName = "2_KhoiTaoLoNuoi";
     public const string GuideSheetName = "HuongDan";
     public const string BarnSheetName = "DanhMucChuong";
+    public const string NewBarnSheetName = "ChuongMoi";
+    public static readonly string[] NewBarnHeaders = ["MaChuong", "TenChuong", "SucChua"];
 
     public const int MaxDataRows = 500;
+    public const int MaxOpeningPigs = 500;
     public const int MaxMaLoLength = 47;          // "ML-" + MaLo <= 50 ký tự (giới hạn cột MaPhieu)
     public const string MaPhieuPrefix = "ML-";
     public const decimal MinAvgKg = 3m;           // Ngưỡng cảnh báo trọng lượng giống bình quân
@@ -30,7 +33,7 @@ public static class LoNuoiExcelTemplate
         ["MaLo", "MaChuong", "NgayNhapDan", "SoLuongHeo", "TongKgGiong", "NguonGiong", "GhiChu"];
 
     public static readonly string[] RequiredHeaders =
-        ["MaLo", "MaChuong", "NgayNhapDan", "SoLuongHeo", "TongKgGiong"];
+        ["MaLo", "NgayNhapDan", "SoLuongHeo", "TongKgGiong"];
 
     public static string BuildMaPhieu(string maLo) => MaPhieuPrefix + maLo;
 }
@@ -59,7 +62,8 @@ public static class SimpleXlsxReader
     private static readonly XNamespace RelNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace PkgRel = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-    public static (string SheetName, List<XlsxRow> Rows) ReadSheet(Stream xlsx, string preferredSheetName, int maxRows)
+    public static (string SheetName, List<XlsxRow> Rows) ReadSheet(Stream xlsx, string preferredSheetName, int maxRows,
+        bool optional = false)
     {
         ZipArchive zip;
         try
@@ -83,8 +87,9 @@ public static class SimpleXlsxReader
                 .ToList() ?? [];
             if (sheets.Count == 0) throw new InvalidDataException("Tệp Excel không có sheet nào.");
 
-            var chosen = sheets.FirstOrDefault(s => string.Equals(s.Name.Trim(), preferredSheetName, StringComparison.OrdinalIgnoreCase))
-                         ?? sheets[0];
+            var chosen = sheets.FirstOrDefault(s => string.Equals(s.Name.Trim(), preferredSheetName, StringComparison.OrdinalIgnoreCase));
+            if (chosen == null && optional) return ("", []);
+            chosen ??= sheets[0];
 
             var target = rels.Root!.Elements(PkgRel + "Relationship")
                 .FirstOrDefault(r => (string?)r.Attribute("Id") == chosen.RelId)?.Attribute("Target")?.Value
@@ -382,6 +387,7 @@ public sealed class LoNuoiImportRow
 
     // Kết quả đối chiếu với hệ thống
     public List<long> ChuongIds { get; } = [];
+    public List<ChuongLookup> NewBarns { get; } = [];
     public string[] BarnCodes => MaChuong.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
     public string? TenChuong { get; set; }
     public int? SucChua { get; set; }
@@ -425,6 +431,40 @@ public sealed record ChuongLookup(
 
 public static class LoNuoiExcelParser
 {
+    public static Dictionary<string, ChuongLookup> ParseNewBarns(
+        IReadOnlyList<XlsxRow> rows, List<string> errors)
+    {
+        var barns = new Dictionary<string, ChuongLookup>(StringComparer.OrdinalIgnoreCase);
+        var nonBlank = rows.Where(r => !r.IsBlank).ToList();
+        if (nonBlank.Count == 0) return barns;
+
+        var columns = LoNuoiExcelTemplate.NewBarnHeaders.Select(header =>
+            nonBlank[0].Cells.Where(c => string.Equals(c.Value.Value.Trim(), header, StringComparison.OrdinalIgnoreCase))
+                .Select(c => c.Key).DefaultIfEmpty(-1).First()).ToArray();
+        if (columns.Contains(-1))
+        {
+            errors.Add("Sheet ChuongMoi cần các cột MaChuong, TenChuong và SucChua.");
+            return barns;
+        }
+
+        foreach (var row in nonBlank.Skip(1))
+        {
+            var code = row[columns[0]].Value.Trim().ToUpperInvariant();
+            var name = row[columns[1]].Value.Trim();
+            if (code.Length is 0 or > 50 || code.Contains(',') || name.Length is 0 or > 150 ||
+                !int.TryParse(row[columns[2]].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var capacity) ||
+                capacity <= 0)
+            {
+                errors.Add($"Sheet ChuongMoi, dòng {row.RowNumber}: cần mã chuồng tối đa 50 ký tự, tên tối đa 150 ký tự và sức chứa nguyên dương.");
+                continue;
+            }
+
+            if (!barns.TryAdd(code, new ChuongLookup(0, code, name, capacity, true, null)))
+                errors.Add($"Sheet ChuongMoi, dòng {row.RowNumber}: mã chuồng {code} bị lặp.");
+        }
+        return barns;
+    }
+
     private static readonly string[] DateFormats =
     [
         "dd/MM/yyyy", "d/M/yyyy", "dd-MM-yyyy", "d-M-yyyy", "dd.MM.yyyy", "d.M.yyyy",
@@ -600,22 +640,42 @@ public static class LoNuoiImportValidator
             var barns = new List<ChuongLookup>();
             var codes = chuongs.ContainsKey(row.MaChuong) ? new[] { row.MaChuong } : row.BarnCodes;
             row.ChuongIds.Clear();
+            row.NewBarns.Clear();
             row.TenChuong = null;
             row.SucChua = null;
-            if (codes.Length == 0)
-                row.Errors.Add("Thiếu Mã chuồng (MaChuong).");
-
+            var undeclaredCodes = new List<string>();
             foreach (var code in codes.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (!chuongs.TryGetValue(code, out var barn))
                 {
-                    row.Errors.Add($"Mã chuồng '{code}' chưa có trong hệ thống. Hãy tạo chuồng trước.");
+                    if (code.Length > 50 || code.Any(char.IsControl))
+                        row.Errors.Add($"Mã chuồng '{code}' phải có tối đa 50 ký tự và không chứa ký tự điều khiển.");
+                    else
+                        undeclaredCodes.Add(code);
                     continue;
                 }
                 barns.Add(barn);
-                row.ChuongIds.Add(barn.ChuongId);
                 if (!barn.DangHoatDong)
                     row.Errors.Add($"Chuồng {barn.MaChuong} đang ngưng hoạt động.");
+            }
+            if (undeclaredCodes.Count > 0 && row.SoLuongHeo is > 0 and <= LoNuoiExcelTemplate.MaxOpeningPigs)
+            {
+                var knownCapacity = barns.Sum(c => (long)c.SucChua);
+                var missingCapacity = Math.Max(row.SoLuongHeo.Value - knownCapacity, undeclaredCodes.Count);
+                var perBarn = missingCapacity / undeclaredCodes.Count;
+                var remainder = missingCapacity % undeclaredCodes.Count;
+                for (var i = 0; i < undeclaredCodes.Count; i++)
+                {
+                    var code = undeclaredCodes[i];
+                    var capacity = (int)(perBarn + (i < remainder ? 1 : 0));
+                    barns.Add(new ChuongLookup(0, code, code, capacity, true, null));
+                }
+                row.Warnings.Add("Chuồng mới chưa khai báo sức chứa sẽ dùng số heo của lô để tính sức chứa ban đầu.");
+            }
+            foreach (var barn in barns)
+            {
+                if (barn.ChuongId == 0) row.NewBarns.Add(barn);
+                else row.ChuongIds.Add(barn.ChuongId);
             }
             if (barns.Count > 0)
             {
@@ -641,6 +701,8 @@ public static class LoNuoiImportValidator
                     : $"Số lượng heo '{row.RawSoLuongHeo}' phải là số nguyên.");
             else if (row.SoLuongHeo <= 0)
                 row.Errors.Add("Số lượng heo phải lớn hơn 0.");
+            else if (row.SoLuongHeo > LoNuoiExcelTemplate.MaxOpeningPigs)
+                row.Errors.Add($"Mỗi lô chỉ được mở đàn tối đa {LoNuoiExcelTemplate.MaxOpeningPigs} con khi nhập Excel.");
             else if (row.SucChua.HasValue && row.SoLuongHeo > row.SucChua)
                 row.Errors.Add($"Số lượng ({row.SoLuongHeo} con) vượt sức chứa của lô ({row.SucChua} con).");
 
@@ -649,10 +711,12 @@ public static class LoNuoiImportValidator
                 row.Errors.Add(string.IsNullOrWhiteSpace(row.RawTongKgGiong)
                     ? "Thiếu Tổng kg giống."
                     : $"Tổng kg giống '{row.RawTongKgGiong}' không phải số hợp lệ.");
-            else if (row.TongKgGiong <= 0)
-                row.Errors.Add("Tổng kg giống phải lớn hơn 0.");
+            else if (row.TongKgGiong < 0.1m)
+                row.Errors.Add("Tổng kg giống phải từ 0,1 kg trở lên.");
             else if (row.TongKgGiong > 1_000_000m)
                 row.Errors.Add("Tổng kg giống vượt giới hạn cho phép.");
+            else if (decimal.Round(row.TongKgGiong.Value, 3) != row.TongKgGiong.Value)
+                row.Errors.Add("Tổng kg giống chỉ được có tối đa 3 chữ số thập phân.");
             else if (row.TrongLuongBinhQuan is { } avg && (avg < LoNuoiExcelTemplate.MinAvgKg || avg > LoNuoiExcelTemplate.MaxAvgKg))
                 row.Warnings.Add($"Trọng lượng bình quân {avg:N2} kg/con bất thường (thường {LoNuoiExcelTemplate.MinAvgKg:0}–{LoNuoiExcelTemplate.MaxAvgKg:0} kg). Kiểm tra lại đơn vị kg.");
 
@@ -687,6 +751,10 @@ public static class LoNuoiImportValidator
             row.Status = row.Errors.Count > 0 ? LoNuoiImportStatus.Loi : LoNuoiImportStatus.HopLe;
             if (row.Status == LoNuoiImportStatus.HopLe)
             {
+                if (barns.Count == 0)
+                    row.Warnings.Add("Sẽ tạo lô chưa gắn chuồng. Có thể ghi sổ ngay và gắn chuồng sau.");
+                foreach (var barn in row.NewBarns)
+                    row.Warnings.Add($"Sẽ tạo chuồng {barn.MaChuong} – {barn.TenChuong}, sức chứa {barn.SucChua} con.");
                 foreach (var barn in barns)
                     seenChuong[barn.MaChuong] = row.RowNumber;
             }

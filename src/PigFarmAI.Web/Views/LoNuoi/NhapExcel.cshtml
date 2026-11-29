@@ -21,7 +21,7 @@
                 Nhập Lô Nuôi & Khởi Tạo Đàn Hàng Loạt
             </h3>
             <p class="text-muted small mb-0">
-                Đọc dữ liệu từ <strong>Sheet 2 (2_KhoiTaoLoNuoi)</strong>, tự động kiểm tra quy tắc chuồng, chống nhập trùng và lập phiếu Mở đàn vào hệ thống.
+                Nhập lô từ sheet <strong>2_KhoiTaoLoNuoi</strong>. Mã chuồng chưa có sẽ được tạo và gắn vào lô khi xác nhận nhập.
             </p>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -73,7 +73,7 @@
                             <i class="bi bi-file-earmark-excel fs-2"></i>
                         </div>
                         <h6 class="fw-bold text-dark mb-1">Chọn hoặc kéo thả tệp Excel vào đây</h6>
-                        <p class="text-muted small mb-3">Hệ thống sẽ đọc Sheet <strong>2_KhoiTaoLoNuoi</strong> để kiểm tra dữ liệu trước khi lưu</p>
+                        <p class="text-muted small mb-3">Hệ thống kiểm tra dữ liệu lô và chuồng mới trước khi lưu.</p>
                         
                         <div class="d-inline-block">
                             <input type="file" name="file" id="excelFileInput" accept=".xlsx" class="d-none" onchange="updateFileName(this)" />
@@ -114,11 +114,12 @@
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check2-circle text-success mt-1"></i>
-                        <div><strong>Sức chứa thiết kế:</strong> Số heo nhập đàn không được vượt quá tổng sức chứa các chuồng đã chọn.</div>
+                        <div><strong>Chuồng mới:</strong> Hệ thống dùng mã làm tên và tính sức chứa ban đầu theo số heo nhập. Để dùng tên và sức chứa thực tế, khai báo mã đó trong sheet <strong>ChuongMoi</strong>.</div>
+                        <div><strong>Số lượng và khối lượng:</strong> Tối đa @LoNuoiExcelTemplate.MaxOpeningPigs con mỗi lô. Tổng kg có tối đa 3 chữ số thập phân.</div>
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check2-circle text-success mt-1"></i>
-                        <div><strong>Khởi tạo đồng bộ:</strong> Mỗi dòng hợp lệ tự động sinh hồ sơ lô + phiếu mở đàn chính thức (`ML-{MaLo}`) ghi vào Sổ phát sinh.</div>
+                        <div><strong>Khởi tạo đồng bộ:</strong> Mỗi dòng hợp lệ tạo hồ sơ lô và phiếu mở đàn. Phiếu được ghi vào Sổ phát sinh khi được duyệt.</div>
                     </li>
                 </ul>
             </div>
@@ -192,7 +193,7 @@
                                     <div class="text-muted small" style="font-size: 0.72rem;">Phiếu: @row.MaPhieu</div>
                                 </td>
                                 <td>
-                                    <span class="fw-semibold text-primary">@row.MaChuong</span>
+                                    <span class="fw-semibold text-primary">@(string.IsNullOrWhiteSpace(row.MaChuong) ? "Chưa gắn chuồng" : row.MaChuong)</span>
                                     @if (!string.IsNullOrEmpty(row.TenChuong))
                                     {
                                         <div class="text-muted small">@row.TenChuong</div>
@@ -261,6 +262,14 @@
                 <input type="hidden" name="token" value="@Model.Token" />
 
                 <p class="small mb-2"><strong>@Model.SoHopLe lô hợp lệ</strong> · Tổng số heo nhập <strong>@Model.TongHeoHopLe.ToString("N0") con</strong></p>
+                @if (Model.SoChuongMoi > 0)
+                {
+                    <p class="small mb-2">Sẽ tạo <strong>@Model.SoChuongMoi chuồng mới</strong> khi xác nhận nhập.</p>
+                }
+                @if (Model.SoLoChuaCoChuong > 0)
+                {
+                    <p class="small mb-2">@Model.SoLoChuaCoChuong lô chưa gắn chuồng. Có thể ghi sổ ngay và bổ sung chuồng sau trong danh mục lô.</p>
+                }
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         <a asp-action="NhapExcel" class="btn btn-outline-secondary px-3">
                             <i class="bi bi-x-lg me-1"></i> Tải lại tệp khác

@@ -16,7 +16,8 @@ public class TroLyAIController(
     IOpenAiChatService chat,
     ILivestockAuthorizationService authService,
     ILivestockMetricService metricService,
-    ApplicationDbContext context) : Controller
+    ApplicationDbContext context,
+    AdminTelemetryService telemetry) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index()
@@ -71,6 +72,8 @@ public class TroLyAIController(
         string? systemContext = await BuildSystemContextAsync(User, question.Scope, question.LoId, cancellationToken);
 
         var result = await chat.AskAsync(question.Message.Trim(), history, cancellationToken, systemContext);
+        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId)
+            await telemetry.RecordAiAsync(userId, result);
         return StatusCode(result.StatusCode, new { answer = result.Answer, error = result.Error });
     }
 

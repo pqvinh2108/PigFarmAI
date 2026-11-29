@@ -63,7 +63,7 @@
     async Task RenderFilters()
     {
     <div class="filter-toolbar mb-4">
-        <form asp-action="Index" method="get" data-async-filter class="d-flex flex-wrap align-items-center gap-3 w-100">
+        <form asp-action="Index" method="get" data-async-filter class="farm-mobile-filter d-flex flex-wrap align-items-center gap-3 w-100">
             <div class="search-input-wrapper flex-grow-1" style="max-width: 320px;">
                 <i class="bi bi-search"></i>
                 <input type="text" class="form-control" placeholder="Tìm mã lô, tên chuồng..." data-table-search="tableBaoCaoLo">
@@ -91,7 +91,7 @@
     <div id="report-results" data-filter-region>
     <!-- Bảng Báo Cáo Kỹ Thuật Tổng Hợp -->
     <div class="card-modern">
-        <div class="table-responsive-modern">
+        <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Báo cáo theo lô">
             <table class="table-farm mb-0" id="tableBaoCaoLo">
                 <thead>
                     <tr>

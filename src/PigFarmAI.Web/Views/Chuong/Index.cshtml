@@ -76,6 +76,10 @@
                                         <i class="bi bi-dot"></i> @item.SoLoDangNuoi lô đang nuôi
                                     </span>
                                 }
+                                else if (item.CoHoSoLo)
+                                {
+                                    <span class="badge-status draft">Lô đã kết thúc</span>
+                                }
                                 else
                                 {
                                     <span class="badge-status draft">
@@ -115,6 +119,13 @@
                                                 <i class="bi @(item.DangHoatDong ? "bi-toggle-on text-success" : "bi-toggle-off text-muted")"></i>
                                             </button>
                                         </form>
+                                        @if (!item.CoHoSoLo)
+                                        {
+                                            <form asp-action="Delete" asp-route-id="@item.ChuongId" method="post" class="d-inline">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                        data-review-message="Xóa chuồng @item.MaChuong?">Xóa</button>
+                                            </form>
+                                        }
                                     }
                                 </div>
                             </td>

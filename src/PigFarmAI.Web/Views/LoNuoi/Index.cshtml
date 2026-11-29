@@ -28,7 +28,7 @@
         }
     </div>
 
-    <form asp-action="Index" method="get" class="filter-toolbar d-flex flex-wrap align-items-center gap-2">
+    <form asp-action="Index" method="get" class="filter-toolbar farm-mobile-filter d-flex flex-wrap align-items-center gap-2">
         <input type="search" name="q" value="@Model.Query" class="form-control flex-grow-1"
                style="max-width: 360px;" aria-label="Tìm lô nuôi" placeholder="Tìm mã lô, mã hoặc tên chuồng…" />
         <select name="status" class="form-select w-auto" aria-label="Trạng thái lô nuôi">
@@ -42,7 +42,7 @@
 
     <!-- Modern Data Table -->
     <div class="card-modern">
-        <div class="table-responsive-modern">
+        <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Danh sách lô nuôi">
             <table class="table-farm" id="tableLoNuoi" data-server-pagination>
                 <thead>
                     <tr>

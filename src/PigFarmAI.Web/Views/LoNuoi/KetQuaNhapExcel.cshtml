@@ -22,7 +22,7 @@
                 <div class="border rounded-3 p-3 bg-light">
                     <div class="text-muted small fw-semibold">LÔ ĐÃ TẠO MỚI</div>
                     <div class="fs-2 fw-bold text-success font-monospace">@Model.SoDaTao</div>
-                    <small class="text-muted">+@Model.TongHeoDaNhap.ToString("N0") con giống</small>
+                    <small class="text-muted">Đã ghi sổ @Model.TongHeoDaGhiSo.ToString("N0") / @Model.TongHeoDaNhap.ToString("N0") con</small>
                 </div>
             </div>
             <div class="col-sm-4">
@@ -58,6 +58,32 @@
         </div>
     </div>
 
+    @if (Model.CanCancel)
+    {
+        <details class="card card-modern p-3 mb-3">
+            <summary class="fw-semibold text-danger">Hủy lần nhập Excel</summary>
+            <p class="mt-2 mb-2">Hủy sẽ xóa các lô và phiếu trong danh sách dưới đây nếu toàn bộ phiếu vẫn chờ duyệt và các lô chưa có nghiệp vụ khác.</p>
+            <ul>
+                @foreach (var item in Model.Items.Where(i => i.PhieuId.HasValue))
+                {
+                    <li>
+                        @item.MaLo / @item.MaPhieu
+                        @if (item.CreatedBarns.Count > 0)
+                        {
+                            <span>· Chuồng mới có thể xóa nếu còn nguyên và chưa được lô khác sử dụng
+                                @string.Join(", ", item.CreatedBarns.Select(b => b.Code))</span>
+                        }
+                    </li>
+                }
+            </ul>
+            <form asp-action="CancelExcelImport" method="post">
+                <input type="hidden" name="token" value="@Model.Token" />
+                <button type="submit" class="btn btn-outline-danger"
+                        data-review-message="Xác nhận hủy lần nhập Excel và xóa các hồ sơ đủ điều kiện?">Xác nhận hủy lần nhập</button>
+            </form>
+        </details>
+    }
+
     <!-- Chi tiết từng lô đã xử lý -->
     @if (Model.Items.Count > 0)
     {
@@ -69,7 +95,7 @@
                         <tr>
                             <th class="text-center" style="width: 60px;">Dòng</th>
                             <th>Mã Lô</th>
-                            <th>Mã Chuồng</th>
+                            <th>Chuồng đã gắn</th>
                             <th class="text-end">Số Heo</th>
                             <th>Mã Phiếu Mở Đàn</th>
                             <th>Trạng Thái</th>
@@ -93,7 +119,9 @@
                                         @item.MaLo
                                     }
                                 </td>
-                                <td class="fw-semibold text-primary">@item.MaChuong</td>
+                                <td class="fw-semibold">
+                                    @(item.LoId == null ? "—" : string.IsNullOrEmpty(item.MaChuongDaGan) ? "Chưa gắn chuồng" : item.MaChuongDaGan)
+                                </td>
                                 <td class="text-end font-monospace">@item.SoLuongHeo.ToString("N0") con</td>
                                 <td class="font-monospace">
                                     @if (item.PhieuId.HasValue)
@@ -110,8 +138,8 @@
                                 <td>
                                     @if (item.Status == LoNuoiImportStatus.HopLe)
                                     {
-                                        <span class="badge bg-success text-white px-2 py-1 rounded-pill small">
-                                            <i class="bi bi-check-circle-fill"></i> Đã tạo mới
+                                        <span class="badge @(item.DaGhiSo ? "bg-success text-white" : "bg-warning text-dark") px-2 py-1 rounded-pill small">
+                                            @(item.DaGhiSo ? "Đã ghi sổ" : "Chờ duyệt")
                                         </span>
                                     }
                                     else if (item.Status == LoNuoiImportStatus.DaTonTai)

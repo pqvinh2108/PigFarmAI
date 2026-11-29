@@ -14,15 +14,21 @@ public sealed class KhoaKyController(ApplicationDbContext db, ILivestockAuthoriz
     PeriodLockService periods, ILogger<KhoaKyController> logger) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index(CancellationToken ct)
+    public async Task<IActionResult> Index(CancellationToken ct, long? loId = null, int page = 1)
     {
         if (await auth.IsAdminRestrictedAsync(User)) return Forbid();
         var ids = await auth.GetPermittedLoIdsAsync(User);
         var batches = await db.LoNuois.AsNoTracking().Where(l => ids.Contains(l.LoId)).OrderBy(l => l.MaLo)
             .Select(l => new PeriodLockBatch(l.LoId, l.MaLo)).ToListAsync(ct);
-        var locks = await db.KyKhoas.AsNoTracking().Include(k => k.LoNuoi).Include(k => k.NguoiKhoa)
-            .Where(k => ids.Contains(k.LoId)).OrderByDescending(k => k.Thang).ThenBy(k => k.LoId).Take(200).ToListAsync(ct);
-        return View(new PeriodLockViewModel(batches, locks, await auth.CanManageBarnsAndBatchesAsync(User)));
+        var query = db.KyKhoas.AsNoTracking().Where(k => ids.Contains(k.LoId));
+        if (loId.HasValue) query = query.Where(k => k.LoId == loId.Value);
+        const int pageSize = 10;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(await query.CountAsync(ct) / (double)pageSize));
+        page = Math.Clamp(page, 1, totalPages);
+        var locks = await query.Include(k => k.LoNuoi).Include(k => k.NguoiKhoa)
+            .OrderByDescending(k => k.Thang).ThenBy(k => k.LoId)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        return View(new PeriodLockViewModel(batches, locks, await auth.CanManageBarnsAndBatchesAsync(User), loId, page, totalPages));
     }
 
     [Authorize(Roles = AppRoles.ChuTrai)]
@@ -46,6 +52,6 @@ public sealed class KhoaKyController(ApplicationDbContext db, ILivestockAuthoriz
             logger.LogWarning(ex, "Period lock change failed for batch {BatchId}", loId);
             TempData["ErrorMessage"] = "Có thay đổi đồng thời hoặc lỗi lưu dữ liệu; vui lòng tải lại.";
         }
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Index), new { loId });
     }
 }

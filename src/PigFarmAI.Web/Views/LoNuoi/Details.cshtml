@@ -84,6 +84,13 @@
                 <a asp-action="Edit" asp-route-id="@Model.LoId" class="btn btn-farm-secondary">
                     <i class="bi bi-pencil-square"></i> Sửa hồ sơ
                 </a>
+                @if (ViewBag.CanDeleteBatch == true)
+                {
+                    <form asp-action="Delete" asp-route-id="@Model.LoId" method="post">
+                        <button type="submit" class="btn btn-outline-danger"
+                                data-review-message="Xóa hồ sơ lô @Model.MaLo? Các chuồng được giữ lại trong danh mục.">Xóa lô</button>
+                    </form>
+                }
             }
         </div>
     </div>
