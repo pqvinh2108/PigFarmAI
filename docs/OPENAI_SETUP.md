@@ -21,6 +21,20 @@ Máy chủ production dùng biến môi trường `OpenAI__ApiKey` và `OpenAI__
 
 API key phải có quyền gọi model và tài khoản API có hạn mức. Cấu hình key chưa có nghĩa đã kết nối thành công. Trang chat sẽ báo lỗi xác thực, hạn mức, model hoặc kết nối theo phản hồi thực.
 
+## Kiểm tra kết nối thật (tùy chọn)
+
+Để gửi một câu hỏi mẫu không chứa dữ liệu trang trại qua Responses API, đặt key trong biến môi trường của Terminal hiện tại rồi chạy:
+
+```powershell
+$env:OPENAI_API_KEY = "<key-cua-ban>"
+$env:OPENAI_MODEL = "gpt-4.1-mini"
+dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --openai-live
+Remove-Item Env:OPENAI_API_KEY
+Remove-Item Env:OPENAI_MODEL
+```
+
+Lệnh gọi API thật có thể phát sinh phí. Bộ kiểm tra chỉ báo thành công và độ dài câu trả lời; không in câu trả lời hoặc API key. Không nhập dữ liệu thật của trại vào phép thử này.
+
 ## Phạm vi
 - Backend dùng HttpClient gọi https://api.openai.com/v1/responses; không đưa key xuống trình duyệt.
 - Hỏi đáp kiến thức chung, tối đa 2000 ký tự/câu, tối đa 6 lượt lịch sử và 12000 ký tự lịch sử.

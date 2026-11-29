@@ -56,6 +56,15 @@ static class BrowserWorkflowChecks
                 await page.Locator(".auth-panel-signin button[type=submit]").ClickAsync();
                 await page.WaitForURLAsync(url => !url.Contains("/Identity/Account/Login", StringComparison.Ordinal), new() { Timeout = 20000 });
                 Pass(role + " signs in through browser");
+                if (role == "owner")
+                {
+                    await page.GotoAsync("/Identity/Account/Manage/VerifyOtp");
+                    await Expect(page.GetByLabel("Mã OTP")).ToBeVisibleAsync();
+                    await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Xác thực" })).ToBeVisibleAsync();
+                    await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Gửi mã OTP" })).ToBeVisibleAsync();
+                    await Expect(page.Locator("input[autocomplete='one-time-code'][inputmode='numeric'][maxlength='6']")).ToHaveCountAsync(1);
+                    Pass("OTP verification form renders with mobile one-time-code input and resend action");
+                }
                 if (role == "admin")
                 {
                     await page.GotoAsync("/");
@@ -71,8 +80,15 @@ static class BrowserWorkflowChecks
                 await Fill(owner, "SoLuongHeo", "100");
                 await Fill(owner, "TongKhoiLuongKg", "2000");
                 await Fill(owner, "PhatSinhLuc", Time(at));
-                await owner.Locator("input[type=checkbox][name=XacNhanNgay]").CheckAsync();
-                await Submit(owner, "CreateMoLo", "button[value=send]");
+                await owner.GetByRole(AriaRole.Button, new() { Name = "Xác nhận mở đàn" }).ClickAsync();
+                if (await owner.Locator("#openingReview").IsHiddenAsync())
+                {
+                    var validation = await owner.EvaluateAsync<string>("""() => JSON.stringify({ native: document.querySelector('#openingForm').checkValidity(), jquery: window.jQuery?.('#openingForm').valid(), invalid: [...document.querySelectorAll('#openingForm :invalid')].map(e => ({name:e.name, value:e.value, message:e.validationMessage})) })""");
+                    throw new InvalidOperationException("Opening review did not open. Validation state: " + validation);
+                }
+                await Expect(owner.Locator("#openingReview")).ToBeVisibleAsync();
+                await owner.Locator("#openingReview").GetByRole(AriaRole.Button, new() { Name = "Xác nhận và ghi sổ" }).ClickAsync();
+                await owner.WaitForLoadStateAsync();
                 await State(db, "BROWSER-OPEN", "CHINH_THUC");
                 await Expect(owner.GetByText("Tồn đàn hiện tại: 100 con (8 ngày tuổi)", new() { Exact = true })).ToBeVisibleAsync();
                 await owner.GotoAsync("/");
@@ -133,8 +149,7 @@ static class BrowserWorkflowChecks
                 var correctionCode = await owner.Locator("[name=MaPhieu]").InputValueAsync();
                 await Fill(owner, "SoConMoi", "1");
                 await Fill(owner, "LyDoDieuChinh", "Verified one pig instead of two");
-                await owner.Locator("input[type=checkbox][name=XacNhanNgay]").CheckAsync();
-                await Submit(owner, "CreateDieuChinh");
+                await SubmitWithConfirmation(owner, "CreateDieuChinh", "button[name='XacNhanNgay'][value='true']");
                 await State(db, correctionCode, "CHINH_THUC");
                 if (await new SoPhatSinhService(db).GetCurrentStockAsync(loId) != 99) throw new Exception("Browser correction stock is incorrect.");
 
@@ -155,8 +170,7 @@ static class BrowserWorkflowChecks
                 await Fill(owner, "MaPhieu", "BROWSER-SALE");
                 await Fill(owner, "PhatSinhLuc", Time(at.AddDays(4)));
                 await Fill(owner, "SoLuongXuat", "99"); await Fill(owner, "TongKhoiLuongKg", "9900");
-                await owner.Locator("input[type=checkbox][name=XacNhanNgay]").CheckAsync();
-                await Submit(owner, "CreateXuatBan");
+                await SubmitWithConfirmation(owner, "CreateXuatBan", "button[name='XacNhanNgay'][value='true']");
                 await State(db, "BROWSER-SALE", "CHINH_THUC");
                 if (await new SoPhatSinhService(db).GetCurrentStockAsync(loId) != 0) throw new Exception("Browser sale stock is not zero.");
                 await owner.GotoAsync("/LoNuoi/Details/" + loId);
@@ -246,6 +260,7 @@ static class BrowserWorkflowChecks
         catch (Exception error)
         {
             Console.Error.WriteLine("Browser workflow failed before capture: " + error);
+            if (errors.Count > 0) Console.Error.WriteLine("Browser page errors:\n" + string.Join("\n", errors));
             foreach (var (role, page) in pages)
                 if (!page.IsClosed)
                 {
@@ -264,6 +279,12 @@ static class BrowserWorkflowChecks
     {
         await page.Locator($"form[action*='{action}'] {button}:visible").First.ClickAsync();
         await page.WaitForLoadStateAsync();
+    }
+    private static async Task SubmitWithConfirmation(IPage page, string action, string button)
+    {
+        page.Dialog += AcceptDialog;
+        try { await Submit(page, action, button); }
+        finally { page.Dialog -= AcceptDialog; }
     }
     private static async Task Approve(IPage page, long id)
     {

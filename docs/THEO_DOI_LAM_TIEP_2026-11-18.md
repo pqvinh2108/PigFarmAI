@@ -8,13 +8,36 @@ Bàn giao hiện tại: xem `docs/BAN_GIAO_LAM_TIEP.md`. Những ghi chú "chưa
 
 | Thứ tự | Nội dung | Trạng thái đợt này |
 |---|---|---|
-| 1 | Kiểm tra HTTP và giao diện 4 vai trò, toàn luồng phiếu | HTTP và Edge đã đạt luồng mẫu; kiểm tra responsive/menu 4 vai trò đạt. Chưa thử điện thoại thật/OTP giao diện/mọi màn hình |
+| 1 | Kiểm tra HTTP và giao diện 4 vai trò, toàn luồng phiếu | HTTP/Edge, OTP form và responsive 4 vai trò đã chạy đạt trong fixture; chưa thử OTP SMTP, điện thoại thật hoặc mọi màn hình |
 | 2 | Tiêm phòng/điều trị và chứng từ có phân quyền | Chưa triển khai trong đợt này |
-| 3 | OpenAI thật và lịch sử chat theo tài khoản/phạm vi | Chưa gọi API thật |
-| 4 | Excel vào kỳ khóa, dữ liệu lỗi/trùng/đồng thời | Chưa thêm kiểm thử HTTP Excel trong đợt này |
+| 3 | OpenAI thật và lịch sử chat theo tài khoản/phạm vi | Adapter giả lập đạt; lệnh gọi API thật đã thêm nhưng chưa chạy vì chưa cấu hình key được phép dùng |
+| 4 | Excel vào kỳ khóa, dữ liệu lỗi/trùng/đồng thời | HTTP đã kiểm tra preview/confirm, bản ghi trùng, dòng quá sức chứa, file sai định dạng/quá 10 MB và confirm lặp; chưa kiểm tra cạnh tranh đồng thời hoặc kỳ khóa |
 | 5 | Độ bền và đồng thời dữ liệu kế hoạch cám JSON | Đã chuyển sang bảng SQL KeHoachCams (Migration 8), có RowVersion chống ghi đè đồng thời, kiểm tra kỳ khóa tại PeriodWriteGuard, tự động migrate dữ liệu JSON cũ và bổ sung kiểm thử SQL concurrency |
-| 6 | Hiệu năng, truy vấn N+1, benchmark/index | Chưa đo dữ liệu lớn |
-| 7 | Nhập muộn, chốt ngày, màn hình phụ và tài liệu | SQL regression đã chạy lại; chưa coi là bao phủ toàn bộ chính sách |
+| 6 | Hiệu năng, truy vấn N+1, benchmark/index | Hai trang đầu của 101 lô đo 168–172 ms qua HTTP trên máy này; chỉ là phép đo fixture nhỏ, chưa benchmark dữ liệu lớn/N+1 |
+| 7 | Nhập muộn, chốt ngày, màn hình phụ và tài liệu | Nhập muộn, chốt ngày, mở lại sau 48 giờ và kiểm toán đạt trong HTTP; SQL regression đạt; chưa bao phủ toàn bộ chính sách |
+
+## Đợt 4 — Mở rộng kiểm tra quy trình (đang làm)
+
+Trên nhánh `feature/quality-hardening-1-3-4`, bộ kiểm tra đang được mở rộng để bao phủ thêm các điểm còn thiếu:
+
+- HTTP Excel: xem trước phân loại lô hợp lệ/đã tồn tại/lỗi, xác nhận nhập, chống xác nhận lặp, từ chối phần mở rộng sai và tệp quá 10 MB.
+- Trình duyệt: kiểm tra biểu mẫu OTP, bao gồm thuộc tính nhập mã phù hợp với bàn phím di động và thao tác gửi lại mã. Đây chỉ là kiểm tra hiển thị, chưa xác nhận gửi/nhận OTP qua SMTP.
+- Nhập muộn: đối chiếu ngày phát sinh với thời điểm ghi sổ trên bút toán.
+- Chốt ngày: kiểm tra thiếu xác nhận, chốt đủ điều kiện, giới hạn mở lại sau 48 giờ và ghi nhật ký kiểm toán.
+- Danh sách lô: tạo 101 hồ sơ để quan sát thời gian tải hai trang đầu. Đây là số đo ghi log trong một fixture nhỏ, chưa phải benchmark hay kết luận hiệu năng dữ liệu lớn.
+- OpenAI: thêm lệnh `--openai-live` tùy chọn; chỉ gọi khi người vận hành tự cung cấp key trong shell. Không chạy API thật trong lần cập nhật mã này.
+
+### Kết quả chạy ngày 28/11/2026
+
+- `dotnet build PigFarmAI.slnx`: đạt, 0 cảnh báo, 0 lỗi.
+- `dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --http`: đạt toàn bộ kiểm tra độc lập và HTTP; database kiểm tra GUID được dọn sau khi chạy.
+- `dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --browser-only`: đạt luồng Edge, OTP form, các thao tác mở đàn/chăm sóc/cân mẫu/điều chỉnh/kiểm đếm/xuất bán/kết thúc lô, responsive 4 vai trò và không có lỗi JavaScript; database kiểm tra GUID được dọn.
+- Chạy kết hợp `dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --browser`: đạt toàn bộ HTTP + Edge sau các sửa lỗi; database kiểm tra GUID được dọn.
+- `dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --sql`: đạt các hồi quy phân quyền, sổ đàn, rollback, chỉnh phiếu, ngày chốt, khóa kỳ, đồng thời và báo cáo; database kiểm tra GUID được dọn.
+- Browser check phát hiện jQuery Validate ném lỗi với `step="any"` trên `datetime-local`; bỏ thuộc tính này vẫn cần căn giá trị khởi tạo theo phút để tránh step mismatch của trình duyệt. Đã sửa giá trị mặc định phiếu mở đàn về đầu phút và cập nhật ca Edge theo hộp thoại xác nhận hiện hành.
+- API OpenAI thật không được gọi. Lệnh này có thể phát sinh phí và cần key riêng do người vận hành cấu hình trong shell.
+
+Các kết quả trên xác nhận các ca đã nêu, không đánh dấu hoàn tất toàn bộ Excel đồng thời/kỳ khóa, OTP qua SMTP, benchmark dữ liệu lớn, hay mọi chính sách nhập muộn/chốt ngày.
 
 ## Đợt 1 — HTTP, đăng nhập và phân quyền
 
