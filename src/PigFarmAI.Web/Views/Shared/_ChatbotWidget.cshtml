@@ -1,7 +1,9 @@
 @inject PigFarmAI.Web.Services.IOpenAiChatService AiChat
+@inject PigFarmAI.Web.Services.AiRuntimeSettings AiSettings
 @using PigFarmAI.Web.Models.Constants
 @{
-    bool configured = AiChat.IsConfigured;
+    bool enabled = (await AiSettings.GetAsync(Context.RequestAborted)).Enabled;
+    bool configured = enabled && AiChat.IsConfigured;
     bool isChuTrai = User.IsInRole(AppRoles.ChuTrai);
     bool isQuanLy = User.IsInRole(AppRoles.QuanLy);
     bool isNhanVien = User.IsInRole(AppRoles.NhanVien);
@@ -34,12 +36,12 @@
                     <strong>PigFarm Copilot</strong>
                     <small>
                         <span class="ai-fab-dot @(configured ? "online" : "offline")"></span>
-                        @(configured ? $"Đã cấu hình · {roleName}" : "Chưa cấu hình OpenAI key")
+                        @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? $"Đã cấu hình · {roleName}" : "Chưa cấu hình OpenAI key")
                     </small>
                 </div>
             </div>
             <div class="ai-chatbot-actions">
-                <button type="button" class="ai-icon-btn js-ai-reset" title="Cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới">
+                <button type="button" class="ai-icon-btn js-ai-reset" title="Xóa lịch sử chat" aria-label="Xóa lịch sử chat">
                     <i class="bi bi-arrow-counterclockwise"></i>
                 </button>
                 <a asp-controller="TroLyAI" asp-action="Index" class="ai-icon-btn" title="Mở trang đầy đủ & phân tích lô" aria-label="Mở trang Trợ lý AI">
@@ -51,7 +53,9 @@
             </div>
         </header>
 
-        <div class="ai-chatbot-body" data-ai-root="widget" data-configured="@configured.ToString().ToLowerInvariant()" data-ai-user="@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)">
+        <div class="ai-chatbot-body" data-ai-root="widget" data-configured="@configured.ToString().ToLowerInvariant()"
+             data-history-url="@Url.Action("History", "TroLyAI")" data-clear-url="@Url.Action("ClearHistory", "TroLyAI")"
+             data-ticket-url="@Url.Action("Details", "PhieuNghiepVu", new { id = "" })" data-ledger-url="@Url.Action("Index", "SoPhatSinh")">
             <!-- Chọn chế độ Hỏi đáp chung hoặc Dữ liệu trại -->
             <div class="d-flex align-items-center justify-content-between px-3 py-1 bg-light border-bottom small">
                 <span class="text-muted" style="font-size: 0.75rem;"><i class="bi bi-funnel me-1"></i>Chế độ:</span>
@@ -68,7 +72,7 @@
             {
                 <div class="ai-widget-notice">
                     <i class="bi bi-key"></i>
-                    <span>Chưa cấu hình OpenAI API key trên máy chủ. Liên hệ Quản trị kỹ thuật để kích hoạt.</span>
+                    <span>@(enabled ? "Chưa cấu hình OpenAI API key trên máy chủ." : "Quản trị viên đã tắt hỏi đáp AI. Bạn vẫn có thể xem lịch sử.")</span>
                 </div>
             }
 

@@ -188,7 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     location.assign(response.url);
                     return;
                 }
-                if (!response.ok || response.headers.get('X-PigFarm-Fragment') !== 'filters') {
+                if ((!response.ok && response.status !== 400) || response.headers.get('X-PigFarm-Fragment') !== 'filters') {
                     throw new Error('Filter request failed');
                 }
                 const page = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -207,6 +207,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         select.value = Array.from(select.options).some(option => option.value === savedValue)
                             ? savedValue : select.options[0]?.value ?? '';
                     }
+                }
+                for (const date of filterForm.querySelectorAll('input[type="date"][name]')) {
+                    date.value = nextForm?.elements.namedItem(date.name)?.value ?? url.searchParams.get(date.name) ?? '';
                 }
                 regions.forEach((region, index) => {
                     region.replaceChildren(...replacements[index].childNodes);

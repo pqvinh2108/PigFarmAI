@@ -64,7 +64,7 @@ public sealed class AccountAvatarStore(IWebHostEnvironment environment)
         return Path.Combine(_directory, $"{key}.avatar");
     }
 
-    private static string? GetContentType(ReadOnlySpan<byte> bytes)
+    internal static string? GetContentType(ReadOnlySpan<byte> bytes)
     {
         ReadOnlySpan<byte> pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
         if (bytes.Length >= 45 && bytes.StartsWith(pngSignature) &&

@@ -1,0 +1,64 @@
+@using PigFarmAI.Web.Controllers
+@model long
+@{
+    bool canUpload = ViewBag.CanUploadAttachment == true;
+    bool canRead = ViewBag.CanReadAttachments == true;
+    bool canDelete = ViewBag.CanDeleteAttachment == true;
+    var attachments = ViewBag.Attachments as IReadOnlyList<PhieuNghiepVuController.AttachmentItem> ?? [];
+}
+
+@if (canUpload || canRead)
+{
+    <section id="attachments" class="card-modern mb-4" aria-labelledby="attachmentsHeading">
+        <div class="card-header-modern">
+            <h2 id="attachmentsHeading" class="card-title-modern h6">Chứng từ đính kèm</h2>
+        </div>
+        <div class="card-body-modern">
+            @if (canRead && attachments.Count == 0)
+            {
+                <p class="small text-muted mb-2">Phiếu chưa có chứng từ.</p>
+            }
+            @if (attachments.Count > 0)
+            {
+                <ul class="list-group list-group-flush mb-3">
+                    @foreach (var attachment in attachments)
+                    {
+                        <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="text-break">
+                                <strong>@attachment.Name</strong>
+                                <div class="small text-muted">@((attachment.Size / 1024m).ToString("0.0")) KB · @attachment.UploadedAt.ToString("dd/MM/yyyy HH:mm")</div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <a asp-action="ReadAttachment" asp-route-id="@Model" asp-route-tepId="@attachment.Id"
+                                   target="_blank" rel="noopener" class="btn btn-sm btn-farm-outline"
+                                   aria-label="Xem @attachment.Name trong tab mới">Xem</a>
+                                <a asp-action="ReadAttachment" asp-route-id="@Model" asp-route-tepId="@attachment.Id" asp-route-download="true"
+                                   class="btn btn-sm btn-farm-outline" aria-label="Tải xuống @attachment.Name">Tải xuống</a>
+                                @if (canDelete)
+                                {
+                                    <form asp-action="DeleteAttachment" asp-route-id="@Model" method="post"
+                                          onsubmit="return confirm('Xóa chứng từ này khỏi phiếu?');">
+                                        <input type="hidden" name="tepId" value="@attachment.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Xóa @attachment.Name">Xóa</button>
+                                    </form>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (canUpload)
+            {
+                <form asp-action="UploadAttachment" asp-route-id="@Model" method="post" enctype="multipart/form-data">
+                    <label class="form-label" for="attachmentFile">Tệp chứng từ</label>
+                    <div id="attachmentHelp" class="form-text mt-0 mb-2">PDF, JPG hoặc PNG, tối đa 10 MB.</div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <input id="attachmentFile" name="file" type="file" required class="form-control w-auto mw-100"
+                               accept=".pdf,.jpg,.jpeg,.png" aria-describedby="attachmentHelp" />
+                        <button type="submit" class="btn btn-farm-outline">Đính kèm</button>
+                    </div>
+                </form>
+            }
+        </div>
+    </section>
+}

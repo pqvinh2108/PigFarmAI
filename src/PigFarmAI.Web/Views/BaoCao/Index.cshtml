@@ -7,10 +7,20 @@
 @{
     async Task RenderExport()
     {
-        <div id="report-export" data-filter-region class="d-flex gap-2">
-            <a asp-action="ExportCsv" asp-route-trangThai="@Model.TrangThaiFilter" class="btn btn-farm-primary shadow-sm">
-                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Xuất Excel (.csv)
-            </a>
+        <div id="report-export" data-filter-region class="d-flex flex-wrap gap-2">
+            @if (ViewData.ModelState.IsValid)
+            {
+                <a asp-action="ExportExcel" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
+                   asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
+                   class="btn btn-farm-primary shadow-sm">
+                    <i class="bi bi-file-earmark-spreadsheet me-1"></i> Xuất Excel
+                </a>
+                <a asp-action="ExportPdf" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
+                   asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
+                   class="btn btn-farm-outline">
+                    <i class="bi bi-file-earmark-pdf me-1"></i> Xuất PDF
+                </a>
+            }
         </div>
     }
 
@@ -18,7 +28,7 @@
     {
     <div id="report-metrics" data-filter-region class="metric-grid mb-4">
         <article class="metric-card metric-featured">
-            <div class="metric-label">Tồn đàn hiện tại <i class="bi bi-collection"></i></div>
+            <div class="metric-label">@(Model.HasDateFilter ? "Tồn đàn cuối kỳ" : "Tồn đàn hiện tại") <i class="bi bi-collection"></i></div>
             <div class="metric-value">@Model.TongTonHienTai.ToString("N0")<span>con</span></div>
             <div class="metric-caption">Trong @Model.TongSoLo lô | Tỉ lệ sống: <strong>@Model.TyLeSongChung.ToString("0.0")%</strong></div>
         </article>
@@ -70,18 +80,47 @@
             </div>
 
             <div class="d-flex align-items-center gap-2">
-                <label class="small fw-semibold text-secondary mb-0">Trạng thái lô:</label>
-                <select name="trangThai" class="form-select form-select-sm" style="width: 190px;">
+                <label for="reportStatus" class="small fw-semibold text-secondary mb-0">Trạng thái lô</label>
+                <select id="reportStatus" name="trangThai" class="form-select form-select-sm" style="width: 160px;">
                     <option value="all" selected="@(Model.TrangThaiFilter == "all")">Tất cả lô nuôi</option>
                     <option value="active" selected="@(Model.TrangThaiFilter == "active")">Đang nuôi</option>
                     <option value="closed" selected="@(Model.TrangThaiFilter == "closed")">Đã kết thúc</option>
                 </select>
             </div>
 
-            <div id="report-count" data-filter-region class="ms-auto text-muted small">
-                Hiển thị <strong>@Model.Items.Count</strong> lô nuôi
+            <div class="d-flex align-items-center gap-2">
+                <label for="reportBatch" class="small fw-semibold text-secondary mb-0">Lô</label>
+                <select id="reportBatch" name="loId" class="form-select form-select-sm" style="width: 150px;">
+                    <option value="">Tất cả lô</option>
+                    @foreach (var batch in Model.LoOptions)
+                    {
+                        <option value="@batch.Id" selected="@(Model.LoIdFilter == batch.Id)">@batch.Code</option>
+                    }
+                </select>
             </div>
-            <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Áp dụng</button></noscript>
+            <div class="d-flex align-items-center gap-2">
+                <label for="reportFrom" class="small fw-semibold text-secondary mb-0 text-nowrap">Từ ngày</label>
+                <input id="reportFrom" name="tuNgay" type="date" class="form-control form-control-sm"
+                       value="@Model.TuNgay?.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <label for="reportTo" class="small fw-semibold text-secondary mb-0 text-nowrap">Đến ngày</label>
+                <input id="reportTo" name="denNgay" type="date" class="form-control form-control-sm"
+                       value="@Model.DenNgay?.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
+            <button type="submit" class="btn btn-sm btn-farm-primary">Áp dụng</button>
+            <a asp-action="Index" data-filter-reset class="btn btn-sm btn-farm-outline">Xóa bộ lọc</a>
+
+            <div id="report-count" data-filter-region class="ms-auto text-muted small">
+                @if (ViewData.ModelState.IsValid)
+                {
+                    <span>Hiển thị <strong>@Model.Items.Count</strong> lô nuôi</span>
+                }
+                else
+                {
+                    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+                }
+            </div>
         </form>
     </div>
     }
@@ -89,6 +128,10 @@
     async Task RenderResults()
     {
     <div id="report-results" data-filter-region>
+    @if (Model.HasDateFilter)
+    {
+        <p class="text-muted small">Mở đàn, chết, xuất bán và lượng cám tính trong khoảng đã chọn. Tồn đàn, tỷ lệ sống, ADG và FCR tính lũy kế đến cuối kỳ. Trạng thái lô là trạng thái hiện tại.</p>
+    }
     <!-- Bảng Báo Cáo Kỹ Thuật Tổng Hợp -->
     <div class="card-modern">
         <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Báo cáo theo lô">
@@ -162,6 +205,10 @@
                             </td>
                             <td class="text-end fw-bold text-dark fs-6">
                                 @item.TonHienTai.ToString("N0")
+                                @if (Model.HasDateFilter)
+                                {
+                                    <small class="d-block text-muted">Đầu kỳ @item.TonDauKy.ToString("N0")</small>
+                                }
                             </td>
                             <td class="text-end">
                                 <span class="text-danger fw-semibold">@item.SoChet.ToString("N0")</span>
@@ -228,7 +275,8 @@
         </div>
     </div>
 
-    <!-- BÁO CÁO ĐỐI SOÁT CÁM TUẦN & HẠN MỨC THÁNG (BƯỚC 3) -->
+    @if (!Model.HasDateFilter)
+    {
     <div class="card-modern mt-4">
         <div class="card-header-modern py-3 d-flex justify-content-between align-items-center">
             <h6 class="card-title-modern mb-0">
@@ -360,6 +408,7 @@
             </table>
         </div>
     </div>
+    }
 </div>
     }
 

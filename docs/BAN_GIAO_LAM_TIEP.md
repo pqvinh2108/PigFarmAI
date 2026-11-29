@@ -58,8 +58,9 @@ SQL/HTTP/browser checks tạo và dọn database GUID riêng trên `.\SQLEXPRESS
 
 1. [ĐÃ XONG] Làm bền kế hoạch cám: Đã chuyển sang bảng SQL `KeHoachCams` (Migration 8), có `RowVersion` chống ghi đè đồng thời, kiểm tra kỳ khóa tại `PeriodWriteGuard`, tự động chuyển dữ liệu cũ từ JSON và bổ sung kiểm thử SQL.
 2. Kiểm thử nhập lô và mở đàn từ Excel với kỳ khóa, dữ liệu lỗi/trùng, nhập đồng thời và tệp lớn.
-3. Hoàn thiện chứng từ có quyền truy cập. Lưu tệp riêng tư ngoài `wwwroot`, đọc qua controller kiểm tra quyền.
+3. Chứng từ theo quyền đã có trên trang chi tiết phiếu. Áp dụng migration `AddTicketAttachments` để tạo bảng lưu chứng từ riêng tư trong SQL Server.
 4. Nghiệp vụ nhập muộn/chốt ngày/mở lại lô và hiệu năng với dữ liệu lớn.
-5. Kiểm thử OpenAI thật bằng key riêng và dữ liệu mẫu được phép gửi, cùng OTP/giao diện/điện thoại thật còn thiếu.
+5. Áp dụng migration `AddAiConversationHistory` để lưu lịch sử hỏi đáp và nguồn số liệu. Kiểm thử OpenAI thật bằng key riêng và dữ liệu mẫu được phép gửi.
+6. Áp dụng migration `AddAdminSystemSettings` để dùng cấu hình hỏi đáp AI trong mục **Cấu hình hệ thống** của Admin.
 
 Giữ các nguyên tắc: số đàn từ sổ phát sinh; phiếu chính thức sửa bằng điều chỉnh; kiểm đếm không ghi đè tồn; quyền kiểm tra ở backend; kỳ khóa cần Chủ trại mở có lý do. Mỗi đợt sửa cần chạy kiểm tra liên quan và cập nhật tiến độ, không đánh dấu mọi tình huống đã được bao phủ chỉ vì một luồng mẫu đạt.

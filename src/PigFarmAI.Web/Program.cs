@@ -1,7 +1,4 @@
 
-using System.Net;
-using System.Net.Mail;
-using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
@@ -63,21 +60,7 @@ builder.Services
 
 
 // ==========================================
-// 3. GMAIL SMTP - EMAIL SENDER
-// ==========================================
-
-// Đăng ký dịch vụ gửi email cho ASP.NET Identity.
-// Nếu dự án đã có IEmailSender riêng,
-// cần chọn một implementation phù hợp,
-// tránh đăng ký trùng không chủ ý.
-
-builder.Services.AddTransient<
-    Microsoft.AspNetCore.Identity.UI.Services.IEmailSender,
-    GmailIdentityEmailSender>();
-
-
-// ==========================================
-// 4. MVC, RAZOR PAGES VÀ MEMORY CACHE
+// 3–4. MVC, RAZOR PAGES, EMAIL VÀ OTP
 // ==========================================
 
 builder.Services.AddControllersWithViews(options => options.Filters.Add<PeriodLockedExceptionFilter>());
@@ -90,8 +73,9 @@ builder.Services.AddAntiforgery(options =>
 // -----------------------------------------------------
 // Email & OTP services (real OTP)
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
-builder.Services.AddTransient<IAppEmailSender, EmailSender>();   // MailKit email sender
-builder.Services.AddTransient<IOtpService, OtpService>();    // OTP generator + validator
+builder.Services.AddTransient<IAppEmailSender, EmailSender>();
+builder.Services.AddTransient<IEmailSender, EmailSender>();
+builder.Services.AddTransient<IOtpService, OtpService>();
 // -----------------------------------------------------
 
 // ==========================================
@@ -161,6 +145,7 @@ builder.Services.AddScoped<
 
 builder.Services.AddScoped<PeriodLockService>();
 builder.Services.AddScoped<AdminTelemetryService>();
+builder.Services.AddScoped<AiRuntimeSettings>();
 builder.Services.AddSingleton<AccountAvatarStore>();
 
 builder.Services.Configure<OpenAiOptions>(
@@ -306,75 +291,3 @@ app.MapRazorPages()
 // ==========================================
 
 app.Run();
-
-
-// ==========================================
-// 14. GMAIL SMTP EMAIL SENDER
-// ==========================================
-
-// Sử dụng cho ASP.NET Core Identity.
-// Không tự tạo hoặc xác minh OTP.
-
-public sealed class GmailIdentityEmailSender : IEmailSender
-{
-    private readonly IConfiguration _configuration;
-
-    public GmailIdentityEmailSender(
-        IConfiguration configuration)
-    {
-        _configuration = configuration;
-    }
-
-    public async Task SendEmailAsync(
-        string email,
-        string subject,
-        string htmlMessage)
-    {
-        var smtp = _configuration.GetSection("Smtp");
-
-        var host = smtp["Host"];
-        var username = smtp["Username"];
-        var password = smtp["Password"];
-        var fromEmail = smtp["FromEmail"];
-        var fromName = smtp["FromName"] ?? "PigFarmAI";
-
-        var port = smtp.GetValue<int>("Port", 587);
-        var enableSsl = smtp.GetValue<bool>(
-            "EnableSsl", true);
-
-        if (string.IsNullOrWhiteSpace(host) ||
-            string.IsNullOrWhiteSpace(username) ||
-            string.IsNullOrWhiteSpace(password) ||
-            string.IsNullOrWhiteSpace(fromEmail))
-        {
-            throw new InvalidOperationException(
-                "Cấu hình SMTP chưa đầy đủ. " +
-                "Kiểm tra Smtp trong appsettings " +
-                "và Smtp:Password trong User Secrets.");
-        }
-
-        using var message = new MailMessage
-        {
-            From = new MailAddress(
-                fromEmail, fromName),
-            Subject = subject,
-            Body = htmlMessage,
-            IsBodyHtml = true,
-            SubjectEncoding = Encoding.UTF8,
-            BodyEncoding = Encoding.UTF8
-        };
-
-        message.To.Add(email);
-
-        using var client = new SmtpClient(host, port)
-        {
-            EnableSsl = enableSsl,
-            Credentials = new NetworkCredential(
-                username, password),
-            DeliveryMethod = SmtpDeliveryMethod.Network,
-            Timeout = 30000
-        };
-
-        await client.SendMailAsync(message);
-    }
-}

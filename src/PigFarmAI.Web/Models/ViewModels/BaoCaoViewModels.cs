@@ -3,6 +3,11 @@ namespace PigFarmAI.Web.Models.ViewModels;
 public class BaoCaoTongHopViewModel
 {
     public string TrangThaiFilter { get; set; } = "all";
+    public long? LoIdFilter { get; set; }
+    public DateOnly? TuNgay { get; set; }
+    public DateOnly? DenNgay { get; set; }
+    public bool HasDateFilter => TuNgay.HasValue || DenNgay.HasValue;
+    public List<(long Id, string Code)> LoOptions { get; set; } = [];
     public int TongSoLo { get; set; }
     public int TongMoDan { get; set; }
     public int TongChet { get; set; }
@@ -10,7 +15,15 @@ public class BaoCaoTongHopViewModel
     public int TongTonHienTai { get; set; }
     public decimal TongCamKg { get; set; }
     public decimal TongKgXuatBan { get; set; }
-    public double TyLeSongChung => TongMoDan > 0 ? Math.Round(100d * (TongTonHienTai + TongXuatBan) / TongMoDan, 1) : 0;
+    public double TyLeSongChung
+    {
+        get
+        {
+            var opened = HasDateFilter ? Items.Sum(i => i.SoMoDanLuyKe ?? i.SoMoDan) : TongMoDan;
+            var sold = HasDateFilter ? Items.Sum(i => i.SoXuatBanLuyKe ?? i.SoXuatBan) : TongXuatBan;
+            return opened > 0 ? Math.Round(100d * (TongTonHienTai + sold) / opened, 1) : 0;
+        }
+    }
     
     // Chỉ số hiệu suất toàn trại (Giai đoạn 4)
     public decimal? AdgBinhQuanToanTrai { get; set; }
@@ -34,12 +47,16 @@ public class BaoCaoLoItemViewModel
     public DateTime? NgayMoDan { get; set; }
     public int SoNgayNuoi { get; set; }
     public int SoMoDan { get; set; }
+    public int? SoMoDanLuyKe { get; set; }
+    public int? SoXuatBanLuyKe { get; set; }
     public int SoChet { get; set; }
     public int SoXuatBan { get; set; }
     public int TonHienTai { get; set; }
+    public int TonDauKy { get; set; }
     public decimal TongCamKg { get; set; }
     public decimal TongKgXuatBan { get; set; }
-    public double TyLeSong => SoMoDan > 0 ? Math.Round(100d * (TonHienTai + SoXuatBan) / SoMoDan, 1) : 0;
+    public double TyLeSong => (SoMoDanLuyKe ?? SoMoDan) > 0
+        ? Math.Round(100d * (TonHienTai + (SoXuatBanLuyKe ?? SoXuatBan)) / (SoMoDanLuyKe ?? SoMoDan), 1) : 0;
     public decimal TrongLuongBinhQuanXuat => SoXuatBan > 0 ? Math.Round(TongKgXuatBan / SoXuatBan, 1) : 0;
 
     // Bổ sung các chỉ số chuyên sâu (Mục 18 - Giai đoạn 4)

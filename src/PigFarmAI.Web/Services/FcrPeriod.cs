@@ -14,14 +14,23 @@ public static class FcrPeriod
         => context.SoPhatSinhs.AsNoTracking().Include(s => s.ChiTietNguon)
             .Where(s => s.PhieuCanCu!.LoId == loId).ToListAsync(cancellationToken);
 
+    internal static List<ChiTietGhiNhan> GetEffectiveLedgerDetails(IReadOnlyCollection<SoPhatSinh> ledger)
+    {
+        var reversals = ledger.Where(s => s.DaoButToanId.HasValue).Select(s => s.DaoButToanId!.Value).ToHashSet();
+        return ledger.Where(s => s.ChiTietNguon != null && !reversals.Contains(s.ButToanId))
+            .Select(s => s.ChiTietNguon!).ToList();
+    }
+
     public static FcrReading? Calculate(
         bool active, IEnumerable<SoPhatSinh> ledger, IEnumerable<(DateTime At, decimal Kg)> feed,
         ChiTietGhiNhan? sample)
-    {
-        var reversals = ledger.Where(s => s.DaoButToanId.HasValue).Select(s => s.DaoButToanId!.Value).ToHashSet();
-        var effective = ledger.Where(s => s.ChiTietNguon != null && !reversals.Contains(s.ButToanId))
-            .Select(s => s.ChiTietNguon!).ToList();
+        => CalculateFromEffectiveDetails(active, GetEffectiveLedgerDetails(ledger as IReadOnlyCollection<SoPhatSinh>
+            ?? ledger.ToList()), feed, sample);
 
+    internal static FcrReading? CalculateFromEffectiveDetails(
+        bool active, IReadOnlyList<ChiTietGhiNhan> effective, IEnumerable<(DateTime At, decimal Kg)> feed,
+        ChiTietGhiNhan? sample)
+    {
         var opening = effective.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).ToList();
         if (opening.Count == 0 || opening.Any(d => d.SoCon is not > 0 || d.SoKg is not > 0))
             return null;

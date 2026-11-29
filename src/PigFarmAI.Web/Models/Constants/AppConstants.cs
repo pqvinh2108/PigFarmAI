@@ -21,7 +21,9 @@ public static class LoaiPhieuConstants
     public const string KetThucLo = "KET_THUC_LO";
     public const string MoLaiLo = "MO_LAI_LO";
 
-    public static bool RequiresIndividualReview(string type) => type is MoLo or XuatBan or DieuChinh;
+    public static bool IsLifecycle(string type) => type is KetThucLo or MoLaiLo;
+
+    public static bool RequiresIndividualReview(string type) => type is MoLo or XuatBan or DieuChinh || IsLifecycle(type);
 }
 
 public static class TrangThaiPhieuConstants

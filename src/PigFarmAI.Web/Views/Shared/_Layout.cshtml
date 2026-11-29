@@ -114,9 +114,10 @@
             <div class="sidebar-group-title">QUẢN TRỊ HỆ THỐNG</div>
             <nav class="sidebar-nav">
                 <a class="nav-link @(controller == "Admin" && action == "Index" ? "active" : "")" asp-controller="Admin" asp-action="Index"><partial name="_AdminIcon" model='@("overview")' /><span>Tổng quan hệ thống</span></a>
-                <a class="nav-link @(controller == "Admin" && action == "Users" ? "active" : "")" asp-controller="Admin" asp-action="Users"><partial name="_AdminIcon" model='@("users")' /><span>Tài khoản & vai trò</span></a>
+                <a class="nav-link @(controller == "Admin" && (action is "Users" or "EditUser" or "DeleteUser") ? "active" : "")" asp-controller="Admin" asp-action="Users"><partial name="_AdminIcon" model='@("users")' /><span>Tài khoản & vai trò</span></a>
                 <a class="nav-link @(adminActivity && !adminAiActivity ? "active" : "")" asp-controller="Admin" asp-action="Activity"><partial name="_AdminIcon" model='@("login")' /><span>Nhật ký đăng nhập</span></a>
                 <a class="nav-link @(adminAiActivity ? "active" : "")" asp-controller="Admin" asp-action="Activity" asp-route-kind="ai"><partial name="_AdminIcon" model='@("activity")' /><span>Thống kê AI</span></a>
+                <a class="nav-link @(controller == "Admin" && action == "Settings" ? "active" : "")" asp-controller="Admin" asp-action="Settings"><partial name="_AdminIcon" model='@("chip")' /><span>Cấu hình hệ thống</span></a>
             </nav>
         }
         else if (owner)

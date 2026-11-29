@@ -1,0 +1,26 @@
+@model PigFarmAI.Web.Models.ViewModels.AdminDeleteUserViewModel
+@{
+    ViewData["Title"] = "Xóa tài khoản";
+}
+
+<div class="page-container admin-page">
+    <header class="admin-page-heading">
+        <div><h1>Xóa tài khoản</h1><p>@Model.UserName · @Model.HoTen</p></div>
+        <a asp-action="Users" class="btn btn-farm-outline">Danh sách tài khoản</a>
+    </header>
+    <section class="admin-panel p-4 col-lg-7" aria-label="Xác nhận xóa tài khoản">
+        @if (Model.BlockReason is { } reason)
+        {
+            <p class="alert alert-warning mb-0" role="alert">@reason</p>
+        }
+        else
+        {
+            <p>Thao tác này sẽ xóa vĩnh viễn tài khoản <strong>@Model.UserName</strong>.</p>
+            <form asp-action="DeleteUser" method="post" class="d-flex flex-wrap gap-2">
+                <input type="hidden" name="userId" value="@Model.UserId" />
+                <a asp-action="Users" class="btn btn-farm-outline">Hủy</a>
+                <button type="submit" name="confirm" value="true" class="btn btn-danger">Xác nhận xóa tài khoản</button>
+            </form>
+        }
+    </section>
+</div>

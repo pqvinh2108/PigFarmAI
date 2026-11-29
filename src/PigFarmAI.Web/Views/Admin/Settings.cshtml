@@ -1,0 +1,29 @@
+@model PigFarmAI.Web.Models.ViewModels.AdminSettingsViewModel
+@{
+    ViewData["Title"] = "Cấu hình hệ thống";
+}
+
+<div class="page-container admin-page">
+    <header class="admin-page-heading">
+        <div><h1>Cấu hình hệ thống</h1><p>Quản lý trạng thái hỏi đáp và mô hình trợ lý AI.</p></div>
+        <a asp-action="Index" class="btn btn-farm-outline">Tổng quan quản trị</a>
+    </header>
+    <form asp-action="Settings" method="post" class="admin-panel p-4 col-lg-7">
+        <input asp-for="Revision" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-2" role="alert"></div>
+        <div class="mb-4 form-check form-switch">
+            <input asp-for="AiEnabled" class="form-check-input" aria-describedby="aiEnabledHint" />
+            <label asp-for="AiEnabled" class="form-check-label fw-semibold"></label>
+            <div class="form-text" id="aiEnabledHint">Khi tắt, người dùng vẫn đọc và xóa được lịch sử đã lưu.</div>
+        </div>
+        <div class="mb-3">
+            <label asp-for="ModelOverride" class="form-label"></label>
+            <input asp-for="ModelOverride" class="form-control" maxlength="100" placeholder="@Model.DefaultModel"
+                   aria-describedby="aiModelHint" autocomplete="off" />
+            <div class="form-text" id="aiModelHint">Để trống để dùng mô hình mặc định <strong>@Model.DefaultModel</strong>.</div>
+            <span asp-validation-for="ModelOverride" class="text-danger"></span>
+        </div>
+        <p class="small text-muted">Khóa OpenAI trên máy chủ: @(Model.ApiKeyConfigured ? "Đã cấu hình" : "Chưa cấu hình").</p>
+        <button type="submit" class="btn btn-farm-primary">Lưu cấu hình</button>
+    </form>
+</div>

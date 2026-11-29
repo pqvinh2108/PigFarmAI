@@ -13,7 +13,7 @@ Báo cáo này cập nhật tiến độ sau docs/DOI_CHIEU_FRONTEND_881e489.md;
 | 4. Chỉ số | Dashboard/chi tiết/AI lấy ngày mở đàn; ADG tổng kỳ dùng ngày cân cuối; mẫu cân xếp theo ngày đo; báo cáo nhận ngày mở đàn sau điều chỉnh; đọc được phiếu thay thế; chuẩn hóa độ làm tròn mẫu cân và nhãn lịch | Rà soát thêm các màn hình phụ/biên bản trên dữ liệu lứa nuôi thực tế |
 | 5. OpenAI | Giữ bản sửa phân quyền/scope, giới hạn đầu vào, nhãn ước tính, lịch sử theo tài khoản/lô; controller đã được gọi với dữ liệu SQL thật và nhà cung cấp giả lập | Chưa gọi API thật; chưa kiểm thử widget/lịch sử bằng trình duyệt |
 | 6. Kiểm thử | Có kiểm thử SQL thật: giao dịch, rollback âm đàn, điều chỉnh tiếp, ngày chốt, ghi vào kỳ khóa, duyệt đồng thời, kiểm đếm và đối chiếu số liệu giữa controller | Chưa bao phủ toàn bộ HTTP/cookie/antiforgery, Excel đồng thời và thao tác giao diện |
-| 7. Thú y/chứng từ | Các trường chứng từ hiện có của phiếu được bảo toàn khi điều chỉnh | Chưa có module tiêm phòng/điều trị và đính kèm chứng từ hoàn chỉnh; không đánh dấu đã xong |
+| 7. Chứng từ đính kèm | Các trường chứng từ hiện có của phiếu được bảo toàn khi điều chỉnh | Chưa hoàn thiện chức năng đính kèm chứng từ |
 | 8. Excel/báo cáo/hiệu năng/tài liệu | Các đường nhập Excel cùng chịu kiểm tra kỳ khóa tại DbContext; thêm index phiếu/chi tiết/phân công/audit; cập nhật hướng dẫn và bộ kiểm thử | Còn test Excel end-to-end vào kỳ khóa, benchmark dữ liệu lớn, tính bền/đồng thời của quỹ cám JSON |
 
 ## 2. Cách sử dụng

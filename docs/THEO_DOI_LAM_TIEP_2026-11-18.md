@@ -9,7 +9,7 @@ Bàn giao hiện tại: xem `docs/BAN_GIAO_LAM_TIEP.md`. Những ghi chú "chưa
 | Thứ tự | Nội dung | Trạng thái đợt này |
 |---|---|---|
 | 1 | Kiểm tra HTTP và giao diện 4 vai trò, toàn luồng phiếu | HTTP/Edge, OTP form và responsive 4 vai trò đã chạy đạt trong fixture; chưa thử OTP SMTP, điện thoại thật hoặc mọi màn hình |
-| 2 | Tiêm phòng/điều trị và chứng từ có phân quyền | Chưa triển khai trong đợt này |
+| 2 | Chứng từ có phân quyền | Chưa triển khai trong đợt này |
 | 3 | OpenAI thật và lịch sử chat theo tài khoản/phạm vi | Adapter giả lập đạt; lệnh gọi API thật đã thêm nhưng chưa chạy vì chưa cấu hình key được phép dùng |
 | 4 | Excel vào kỳ khóa, dữ liệu lỗi/trùng/đồng thời | HTTP đã kiểm tra preview/confirm, bản ghi trùng, dòng quá sức chứa, file sai định dạng/quá 10 MB và confirm lặp; chưa kiểm tra cạnh tranh đồng thời hoặc kỳ khóa |
 | 5 | Độ bền và đồng thời dữ liệu kế hoạch cám JSON | Đã chuyển sang bảng SQL KeHoachCams (Migration 8), có RowVersion chống ghi đè đồng thời, kiểm tra kỳ khóa tại PeriodWriteGuard, tự động migrate dữ liệu JSON cũ và bổ sung kiểm thử SQL concurrency |
@@ -88,7 +88,7 @@ HTTP dùng HttpClient, không phải trình duyệt: chưa xác nhận JavaScrip
 
 ## Đợt 2 — Nền database và kiểm tra trình duyệt
 
-Trình tự hiện tại: backup/schema → giao diện 4 vai trò → độ bền kế hoạch cám → Excel → thú y/chứng từ → nghiệp vụ biên/hiệu năng → OpenAI thật. Các mục chưa bắt đầu vẫn giữ trạng thái chưa hoàn thành.
+Trình tự hiện tại: backup/schema → giao diện 4 vai trò → độ bền kế hoạch cám → Excel → chứng từ → nghiệp vụ biên/hiệu năng → OpenAI thật. Các mục chưa bắt đầu vẫn giữ trạng thái chưa hoàn thành.
 
 ### Database đã xử lý
 

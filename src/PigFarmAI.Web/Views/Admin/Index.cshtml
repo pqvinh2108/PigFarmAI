@@ -77,6 +77,9 @@
                             "DOI_VAI_TRO" => "Đổi vai trò",
                             "KHOA_TAI_KHOAN" => "Khóa tài khoản",
                             "MO_KHOA_TAI_KHOAN" => "Mở khóa tài khoản",
+                            "SUA_TAI_KHOAN" => "Sửa hồ sơ",
+                            "XOA_TAI_KHOAN" => "Xóa tài khoản",
+                            "CAP_NHAT_CAU_HINH" => "Cập nhật cấu hình",
                             "KHOI_TAO_ADMIN" => "Khởi tạo Admin",
                             _ => log.HanhDong
                         };
@@ -108,11 +111,11 @@
             <section class="admin-panel" aria-labelledby="admin-ai-title">
                 <header class="admin-panel-heading"><h2 id="admin-ai-title"><partial name="_AdminIcon" model='@("chip")' />Cấu hình trợ lý AI</h2></header>
                 <div class="admin-ai-details">
-                    <span class="admin-tag @(Model.OpenAiConfigured ? "admin-tag-ready" : "")">@(Model.OpenAiConfigured ? "Đã cấu hình OpenAI" : "Chưa cấu hình OpenAI")</span>
-                    @if (Model.OpenAiConfigured)
-                    {
-                        <p class="mt-2 mb-0">Model cấu hình <strong>@Model.OpenAiModel</strong></p>
-                    }
+                    <span class="admin-tag @(Model.AiEnabled && Model.OpenAiConfigured ? "admin-tag-ready" : "")">
+                        @(!Model.AiEnabled ? "Đang tắt" : Model.OpenAiConfigured ? "Đã cấu hình OpenAI" : "Chưa cấu hình OpenAI")
+                    </span>
+                    <p class="mt-2 mb-0">Mô hình <strong>@Model.OpenAiModel</strong></p>
+                    <a asp-action="Settings">Sửa cấu hình <partial name="_AdminIcon" model='@("arrow")' /></a>
                     <a asp-action="Activity" asp-route-kind="ai">Xem thống kê sử dụng <partial name="_AdminIcon" model='@("arrow")' /></a>
                 </div>
             </section>

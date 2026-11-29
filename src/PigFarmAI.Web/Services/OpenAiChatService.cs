@@ -26,7 +26,6 @@ public sealed class AiQuestion
     [System.ComponentModel.DataAnnotations.Required]
     [System.ComponentModel.DataAnnotations.StringLength(2000)]
     public string Message { get; set; } = "";
-    public List<AiTurn>? History { get; set; }
     public string Scope { get; set; } = "CHUNG"; // "CHUNG", "MOT_LO", "TOAN_TRAI"
     public long? LoId { get; set; }
 }
@@ -38,20 +37,24 @@ public interface IOpenAiChatService
 }
 
 public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> options,
-    ILogger<OpenAiChatService> logger) : IOpenAiChatService
+    ILogger<OpenAiChatService> logger, AiRuntimeSettings? runtime = null) : IOpenAiChatService
 {
     private readonly OpenAiOptions settings = options.Value;
     public bool IsConfigured => !string.IsNullOrWhiteSpace(settings.ApiKey);
 
     public async Task<AiResult> AskAsync(string message, IReadOnlyList<AiTurn> history, CancellationToken cancellationToken, string? systemContext = null)
     {
+        var effective = runtime == null
+            ? new EffectiveAiSettings(true, settings.Model)
+            : await runtime.GetAsync(cancellationToken);
+        if (!effective.Enabled) return new(null, "Trợ lý AI đang tạm tắt.", 503);
         if (!IsConfigured) return new(null, "Chưa cấu hình OpenAI API key. Vui lòng liên hệ quản trị viên để kích hoạt trợ lý.", 503);
-        var result = await SendAsync(message, history, cancellationToken, systemContext);
-        return result with { Model = result.Model ?? settings.Model };
+        var result = await SendAsync(message, history, cancellationToken, systemContext, effective.Model);
+        return result with { Model = result.Model ?? effective.Model };
     }
 
     private async Task<AiResult> SendAsync(string message, IReadOnlyList<AiTurn> history,
-        CancellationToken cancellationToken, string? systemContext)
+        CancellationToken cancellationToken, string? systemContext, string requestedModel)
     {
         var messages = history.Select(t => new { role = t.Role, content = t.Content }).ToList();
         messages.Add(new { role = "user", content = message });
@@ -81,7 +84,7 @@ public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> o
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey.Trim());
         request.Content = JsonContent.Create(new
         {
-            model = settings.Model,
+            model = requestedModel,
             store = false,
             max_output_tokens = 1500,
             instructions = instructions,

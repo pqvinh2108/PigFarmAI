@@ -21,7 +21,7 @@
 ## Giới hạn và công việc tiếp theo
 - Chưa kiểm thử tích hợp SQL Server, tài khoản thật và giao dịch đồng thời. Build và bộ kiểm tra thuần không thay thế các kiểm thử này.
 - Tìm kiếm/phân trang chạy trên danh sách đã tải. Với dữ liệu lớn cần chuyển sang phân trang phía server.
-- Cân mẫu/kiểm đếm, xuất bán, điều chỉnh/đảo bút toán, khóa kỳ, Excel/chứng từ, tiêm phòng/điều trị và AI vẫn cần triển khai nghiệp vụ.
+- Cân mẫu/kiểm đếm, xuất bán, điều chỉnh/đảo bút toán, khóa kỳ, Excel/chứng từ và AI vẫn cần triển khai nghiệp vụ.
 - Luồng sửa phiếu trả lại, vòng đời kết thúc/mở lại lô và các trường hợp phân công lịch sử cần hoàn thiện thêm.
 - Biểu đồ dashboard hiện thể hiện quy mô đàn theo lô, không phải biểu đồ tăng trưởng theo thời gian.
 - Tổng số đàn dashboard giới hạn ở các lô đang hoạt động trong phạm vi người dùng.

@@ -31,12 +31,18 @@
                 <label class="small fw-semibold text-secondary mb-0">Loại:</label>
                 <select name="loaiPhieu" class="form-select form-select-sm" style="width: 170px;">
                     <option value="">-- Tất cả loại --</option>
-                    <option value="MO_LO" selected="@(currentLoai == "MO_LO")">Mở đàn (MO_LO)</option>
+                    @if (!isNhanVien)
+                    {
+                        <option value="MO_LO" selected="@(currentLoai == "MO_LO")">Mở đàn (MO_LO)</option>
+                    }
                     <option value="CHAM_SOC" selected="@(currentLoai == "CHAM_SOC")">Chăm sóc (CHAM_SOC)</option>
                     <option value="CAN_MAU" selected="@(currentLoai == "CAN_MAU")">Cân mẫu (CAN_MAU)</option>
-                    <option value="XUAT_BAN" selected="@(currentLoai == "XUAT_BAN")">Xuất bán (XUAT_BAN)</option>
                     <option value="KIEM_DEM" selected="@(currentLoai == "KIEM_DEM")">Kiểm đếm</option>
-                    <option value="DIEU_CHINH" selected="@(currentLoai == "DIEU_CHINH")">Điều chỉnh</option>
+                    @if (!isNhanVien)
+                    {
+                        <option value="XUAT_BAN" selected="@(currentLoai == "XUAT_BAN")">Xuất bán (XUAT_BAN)</option>
+                        <option value="DIEU_CHINH" selected="@(currentLoai == "DIEU_CHINH")">Điều chỉnh</option>
+                    }
                 </select>
             </div>
 

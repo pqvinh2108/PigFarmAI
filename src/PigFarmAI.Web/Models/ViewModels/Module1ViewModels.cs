@@ -206,6 +206,7 @@ public class AdminDashboardViewModel
     public int SoBiKhoa { get; set; }
 
     public bool OpenAiConfigured { get; set; }
+    public bool AiEnabled { get; set; } = true;
     public string OpenAiModel { get; set; } = string.Empty;
 
     public int TongSoChuong { get; set; }

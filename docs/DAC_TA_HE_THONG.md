@@ -10,7 +10,7 @@
   - Nguyễn Tấn An — MSSV: 2380600016 — Lớp: 23DTHC6
   - Phạm Quang Vinh — MSSV: 2380602562 — Lớp: 23DTHC6
 - **Chuyên ngành**: Hệ thống thông tin ứng dụng — Khoa Công nghệ Thông tin
-- **Nền tảng công nghệ**: ASP.NET Core 10.0 MVC, Entity Framework Core 10.0 (SQL Server), ASP.NET Core Identity, Local Tool `dotnet-ef`, Gemini AI API.
+- **Nền tảng công nghệ**: ASP.NET Core 10.0 MVC, Entity Framework Core 10.0 (SQL Server), ASP.NET Core Identity, Local Tool `dotnet-ef`, OpenAI API.
 
 ---
 
@@ -71,26 +71,30 @@ Hệ thống phục vụ 4 nhóm người dùng chính `[KẾ THỪA]`:
 
 | Module / Chức năng | Admin | Chủ trại | Quản lý | Nhân viên | Ghi chú & Ràng buộc |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Quản lý Tài khoản & Phân quyền** | **CRUD** | R | - | - | Admin tạo tài khoản, gán vai trò; không xem dữ liệu nuôi. |
-| **Quản lý Chuồng trại (Chuong)** | R | **CRUD** | R | R | Chủ trại thiết lập danh mục chuồng và sức chứa. |
+| **Quản lý Tài khoản & Phân quyền** | **Tạo / Xem / Sửa hồ sơ / Gán vai trò / Khóa / Mở khóa / Đặt lại mật khẩu / Xóa có điều kiện** | - | - | - | Chỉ xóa tài khoản đã khóa và chưa có lịch sử nghiệp vụ hoặc hoạt động. |
+| **Cấu hình hệ thống** | **Bật / Tắt hỏi đáp AI / Chọn mô hình OpenAI** | - | - | - | Lưu cấu hình trong SQL Server. Quyền xem lịch sử AI được kiểm tra riêng. |
+| **Quản lý Chuồng trại (Chuong)** | - | **CRUD** | R | R | Chủ trại thiết lập danh mục chuồng và sức chứa. Quản lý và Nhân viên xem theo phạm vi lô được cấp. |
 | **Mở lô nuôi mới (MO_LO)** | - | **Duyệt / Lập** | Lập | - | Quản lý lập phiếu; Chủ trại phê duyệt ghi sổ phát sinh mở đàn. |
-| **Phân công nhân sự (PhanCong)** | - | R | **CRUD** | R (của mình) | Quản lý phân công nhân viên theo thời gian `[TuLuc, DenLuc)`. |
-| **Nhập nhật ký chăm sóc hằng ngày** | - | R / Ghi trực tiếp | Ghi trực tiếp / Duyệt | **Lập phiếu** | Nhân viên gửi phiếu → Quản lý duyệt; Quản lý ghi trực tiếp việc thường ngày. |
-| **Chốt nhật ký ngày (NhatKyNgay)** | - | R | **Chốt / Bỏ chốt** | Xem cờ | Chốt khi đã đủ 3 cờ (Cám, Chết, Quan sát). |
-| **Phiếu Cân mẫu (CAN_MAU)** | - | R / Ghi trực tiếp | Ghi trực tiếp / Duyệt | **Lập phiếu** | Nhân viên gửi phiếu → Quản lý duyệt; tính trung bình toàn đợt cân. |
-| **Phiếu Kiểm đếm (KIEM_DEM)** | - | R / Ghi trực tiếp | Ghi trực tiếp / Duyệt | **Lập phiếu** | Đối chiếu số thực tế và số sổ sách; không tự ghi đè số dư. |
+| **Phân công nhân sự (PhanCong)** | - | **Xem / Phân công Quản lý** | **Xem / Phân công Nhân viên / Kết thúc / Bàn giao** | R (của mình) | Quản lý phân công Nhân viên trong lô đang phụ trách theo thời gian `[TuLuc, DenLuc)`. |
+| **Nhập nhật ký chăm sóc hằng ngày** | - | **Xem / Ghi trực tiếp / Duyệt** | **Lập phiếu / Duyệt** | **Lập phiếu** | Quản lý gửi duyệt phiếu do mình lập và chỉ duyệt phiếu do người khác lập. |
+| **Chốt nhật ký ngày (NhatKyNgay)** | - | **Chốt / Bỏ chốt** | **Chốt / Bỏ chốt theo phân công** | **Xem / Xác nhận cờ theo phân công** | Chốt khi đủ ba cờ Cám, Chết và Quan sát. Nhân viên xác nhận cờ Cám khi có ghi nhận cấp cám hợp lệ đã được duyệt trong ngày. |
+| **Phiếu Cân mẫu (CAN_MAU)** | - | **Xem / Ghi trực tiếp / Duyệt** | **Lập phiếu / Duyệt** | **Lập phiếu** | Quản lý gửi duyệt phiếu do mình lập và chỉ duyệt phiếu do người khác lập. |
+| **Phiếu Kiểm đếm (KIEM_DEM)** | - | **Lập phiếu / Duyệt / Đối chiếu** | **Lập phiếu / Duyệt / Đối chiếu** | **Lập phiếu** | Phiếu mới ở trạng thái chờ duyệt. Đối chiếu số thực tế với sổ phát sinh và giữ nguyên số dư sổ. |
 | **Phiếu Xuất bán (XUAT_BAN)** | - | **Phê duyệt** | Lập phiếu | - | Quản lý lập phiếu → Chủ trại duyệt; kiểm tra số dư nguyên tử trong transaction. |
 | **Yêu cầu điều chỉnh (DIEU_CHINH)** | - | **Phê duyệt** | Lập phiếu | - | Tạo bút toán đảo và công nhận phiếu thay thế; không sửa trực tiếp phiếu chính thức. |
 | **Khóa kỳ chăn nuôi (KyKhoa)** | - | **Khóa** | R | - | Khóa theo tháng; ngăn chặn xác nhận phiếu mới trực tiếp vào kỳ khóa. |
-| **Kết thúc / Mở lại lô** | - | **Phê duyệt** | Đề xuất | - | Kết thúc khi số đàn = 0 và hồ sơ hoàn tất; mở lại bằng quyết định mới. |
+| **Kết thúc / Mở lại lô** | - | **Đề xuất / Phê duyệt / Từ chối** | **Đề xuất** | Quản lý đề xuất kết thúc cho lô đang phụ trách hoặc mở lại lô từng phụ trách. Chủ trại quyết định trên đề xuất. |
 | **Nhập lô và mở đàn từ Excel** | - | Thực hiện | - | - | Kiểm tra định dạng, mã lô và dữ liệu chuồng; phát hiện dòng trùng. |
-| **Tải chứng từ đính kèm (Tệp)** | - | CRUD | CRUD | Upload (phiếu nháp) | Gắn với phiếu nghiệp vụ (PDF, JPG, PNG ≤ 10MB). |
+| **Quản lý chứng từ đính kèm** | - | Tải lên / Xem / Tải xuống / Xóa | Tải lên / Xem / Tải xuống / Xóa theo quyền lô | Tải lên phiếu nháp do mình lập | PDF, JPG, PNG tối đa 10 MB. Quản lý xem theo phạm vi đọc lô và chỉ thay đổi chứng từ khi phân công có hiệu lực. |
 | **Xem Sổ phát sinh số đàn** | - | Toàn trại | Các lô phụ trách | Lô được phân công | Tính toán số đàn lũy kế theo thời gian thực. |
+| **Xem Quyết toán lô** | - | Toàn trại | Lô thuộc phạm vi được xem | - | Quyền của Quản lý gồm lịch sử lô từng phụ trách. |
 | **Dashboard & Báo cáo** | - | Toàn trại | Các lô phụ trách | Lô được phân công | Lọc theo lô, khoảng thời gian; xuất Excel/PDF. |
-| **Trợ lý AI - Hỏi đáp kiến thức** | Có | Có | Có | Có | Kiến thức chăn nuôi heo thịt, an toàn sinh học. |
+| **Trợ lý AI - Hỏi đáp kiến thức** | - | Có | Có | Có | Kiến thức chăn nuôi heo thịt. |
 | **Trợ lý AI - Tra cứu số liệu** | - | Toàn trại | Lô phụ trách | Lô được phân công | Giới hạn truy cập nghiêm ngặt theo User Context; có trích dẫn nguồn. |
 
 *Ghi chú*: **CRUD** = Tạo, Đọc, Sửa, Xóa; **R** = Chỉ đọc; **-** = Không có quyền.
+
+Quản lý được đọc hồ sơ lô từ thời điểm bắt đầu phân công và tiếp tục xem lịch sử khi phân công kết thúc. Thao tác ghi hoặc duyệt theo lô yêu cầu phân công đang hiệu lực. Nhân viên xem danh sách và chi tiết phiếu chăm sóc, cân mẫu và kiểm đếm theo phạm vi hiện có. Phiếu mở đàn, xuất bán và điều chỉnh dành cho các vai trò có quyền tương ứng.
 
 ---
 
@@ -116,7 +120,7 @@ flowchart TD
         M3_2["Bàn giao công việc"]
     end
 
-    subgraph M4["Module 4: Chăm sóc & Sức khỏe"]
+    subgraph M4["Module 4: Chăm sóc hằng ngày"]
         M4_1["Nhật ký Chăm sóc hằng ngày"]
         M4_2["Ghi nhận Cám, Chết, Quan sát"]
         M4_3["Bảng kiểm tra chốt ngày"]
@@ -176,6 +180,7 @@ flowchart TD
 18. **Màn hình M8-02**: Quản lý tệp đính kèm chứng từ phiếu (xem trước PDF, ảnh).
 19. **Màn hình M9-01**: Dashboard tổng quan trang trại (Thẻ chỉ số KPI, biểu đồ số đàn, biểu đồ cám).
 20. **Màn hình M9-02**: Báo cáo tổng hợp số đàn & thức ăn theo lô (lọc theo ngày, xuất Excel/PDF).
+    - Mở đàn, chết, xuất bán và lượng cám được tính theo ngày phát sinh trong khoảng lọc. Tồn đàn và các chỉ số lũy kế được tính đến hết ngày cuối kỳ. Báo cáo kỹ thuật và tệp xuất dùng cùng phạm vi truy cập của Chủ trại hoặc Quản lý.
 21. **Màn hình M10-01**: Trợ lý AI Chat widget (cửa sổ chat nổi góc dưới màn hình, hỗ trợ Markdown).
 22. **Màn hình M10-02**: Trang nhật ký hỏi đáp AI & thống kê token (Admin giám sát).
 
@@ -210,6 +215,7 @@ stateDiagram-v2
   1. Số đàn hiện tại bằng `0`.
   2. Toàn bộ hồ sơ nhật ký và phiếu nghiệp vụ liên quan đã ở trạng thái `CHINH_THUC`, không còn phiếu nào ở trạng thái chờ duyệt hoặc chênh lệch kiểm đếm chưa xử lý.
 - **Mở lại lô (`MO_LAI_LO`)**: Chỉ dùng khi có quyết định sửa đổi do Chủ trại duyệt nhằm giải quyết sai sót; mở lại không được làm tăng số đàn và phải đảm bảo chuồng đó chưa được mở lô mới.
+- Mỗi lô có tối đa một đề xuất vòng đời đang chờ duyệt. Phiếu đề xuất và quyết định được lưu trong hồ sơ lô. Khi duyệt kết thúc, hệ thống kiểm tra lại tồn đàn, phiếu chưa hoàn tất, kiểm đếm và các nhật ký chưa chốt. Khi duyệt mở lại, tất cả chuồng của lô phải còn hoạt động và chưa có lô khác đang sử dụng.
 
 ### 4.3. Cơ chế Sổ phát sinh số đàn & Kiểm soát xuất bán `[KẾ THỪA]`
 - **Công thức tính số đàn tại thời điểm $t$**:
@@ -250,7 +256,6 @@ erDiagram
     SoPhatSinh ||--o| SoPhatSinh : "đảo bút toán"
 
     DotNhapExcel ||--o{ PhieuNghiepVu : "nguồn nhập"
-    LichSuHoiDapAI ||--o{ AIUsageEvent : "ghi nhận gọi AI"
 ```
 
 ### 5.1. Bảng 1: `NguoiDung` (Người dùng hệ thống)
@@ -341,13 +346,13 @@ erDiagram
     - `MO_DAN`: Tăng số đàn mở lô (SoCon > 0).
     - `CAM`: Lượng cám cấp (SoKg > 0).
     - `CHET`: Heo chết ghi giảm đàn (SoCon > 0).
-    - `QUAN_SAT`: Quan sát sức khỏe / biểu hiện dịch bệnh.
+    - `QUAN_SAT`: Ghi nhận quan sát về tình trạng và hoạt động của đàn.
     - `KIEM_DEM`: Số heo đếm thực tế (SoCon $\ge$ 0).
     - `XUAT_DAN`: Heo xuất bán ghi giảm đàn (SoCon > 0).
   - `PhatSinhLuc` (datetime2(3)): Thời điểm thực tế phát sinh sự việc.
   - `SoCon` (int, Nullable).
   - `SoKg` (decimal(12,3), Nullable).
-  - `NoiDung` (nvarchar(1000), Nullable): Mô tả triệu chứng, tên vắc-xin/thuốc, liều dùng, ghi chú.
+  - `NoiDung` (nvarchar(1000), Nullable): Nội dung quan sát hoặc ghi chú nghiệp vụ.
 
 ### 5.9. Bảng 9: `ChiTietCanMau` (Chi tiết các nhóm cân mẫu)
 - **Mục đích**: Lưu trữ kết quả cân từng nhóm heo mẫu để tính khối lượng trung bình.
@@ -399,12 +404,13 @@ erDiagram
 ### 5.14. Bảng 14: `TepDinhKem` (Quản lý tệp chứng từ đính kèm phiếu)
 - **Mục đích**: Lưu trữ thông tin chứng từ hóa đơn, ảnh chụp phiếu cân, biên bản xác nhận gắn với phiếu nghiệp vụ.
 - **Các trường chính**:
-  - `TepId` (bigint, PK, Identity).
+  - `TepId` (uniqueidentifier, PK).
   - `PhieuId` (bigint, FK → `PhieuNghiepVu`).
-  - `NguoiTaiId` (nvarchar(450), FK → `NguoiDung`).
-  - `TenTep` (nvarchar(255)).
-  - `ObjectKey` (varchar(200), UK).
-  - `TaiLuc` (datetime2(3)).
+  - `TenTep` (nvarchar(180)).
+  - `ContentType` (nvarchar(30)) và `KichThuoc` (bigint).
+  - `TaiLenLuc` (datetime2).
+  - `NoiDung` (varbinary(max)), đọc qua controller kiểm tra quyền phiếu.
+  - Người tải lên và người xóa được ghi trong nhật ký xử lý của phiếu.
 
 ### 5.15. Bảng 15: `LichSuXuLy` (Nhật ký kiểm toán hệ thống - Audit Trail)
 - **Mục đích**: Lưu vết toàn bộ các thao tác nghiệp vụ, ai làm gì, vào thời điểm nào, giá trị trước và sau khi thay đổi.
@@ -419,25 +425,23 @@ erDiagram
   - `SauJson` (nvarchar(max), Nullable): Dữ liệu sau thay đổi (JSON).
 
 ### 5.16. Bảng 16: `LichSuHoiDapAI` (Nhật ký hỏi đáp của trợ lý AI)
-- **Mục đích**: Lưu trữ từng phiên hỏi đáp của người dùng với trợ lý AI.
+- **Mục đích**: Lưu từng lượt hỏi đáp thành công trong SQL Server theo tài khoản, chế độ và lô. Trang AI và widget dùng chung lịch sử. Người dùng có thể xóa lịch sử theo phạm vi đang chọn.
 - **Các trường chính**:
-  - `HoiDapId` (bigint, PK, Identity).
+  - `Id` (bigint, PK, Identity).
   - `NguoiDungId` (nvarchar(450), FK → `NguoiDung`).
-  - `LoId` (bigint, FK → `LoNuoi`, Nullable): Lô được tra cứu (nếu có).
-  - `PhamVi` (varchar(20)): `CHUNG`, `MOT_LO`, `TOAN_TRAI`.
-  - `CauHoi` (nvarchar(max)): Nội dung câu hỏi của người dùng.
-  - `CauTraLoi` (nvarchar(max), Nullable): Nội dung AI trả lời có kèm trích dẫn nguồn.
-  - `HoiLuc` (datetime2(3)): Thời điểm gửi câu hỏi.
-  - `TraLoiLuc` (datetime2(3), Nullable): Thời điểm phản hồi hoàn tất.
-  - `TrangThai` (varchar(30)): `DANG_XU_LY`, `THANH_CONG`, `THAT_BAI`.
+  - `LoId` (bigint, Nullable): Mã định danh lô được tra cứu.
+  - `PhamVi` (nvarchar(12)): `CHUNG`, `MOT_LO`, `TOAN_TRAI`.
+  - `KhoaQuyen` (nvarchar(64)): Dấu kiểm tra vai trò và tập lô tại thời điểm trả lời. Máy chủ đối chiếu lại khi đọc lịch sử.
+  - `CauHoi` (nvarchar(2000)) và `TraLoi` (nvarchar(max)).
+  - `NguonJson` (nvarchar(max)): Nguồn số liệu tiêu biểu do backend xác định tại thời điểm trả lời.
+  - `TaoLuc` (datetimeoffset): Thời điểm lưu phản hồi.
 
 ### 5.17. Bảng 17: `AIUsageEvent` (Theo dõi mức sử dụng token & hiệu năng AI)
 - **Mục đích**: Giám sát kỹ thuật từng lượt gọi API AI, chi phí token và thời gian phản hồi.
 - **Các trường chính**:
   - `EventId` (bigint, PK, Identity).
-  - `HoiDapId` (bigint, FK → `LichSuHoiDapAI`).
   - `ThoiDiem` (datetime2(3)).
-  - `Model` (varchar(100)): Tên model AI (VD: `gemini-1.5-flash`, `gemini-2.5-flash`).
+  - `Model`: Tên mô hình OpenAI đã được gọi.
   - `DurationMs` (int): Thời gian gọi API (mili-giây).
   - `InputTokens` (int, Nullable): Số lượng prompt tokens.
   - `OutputTokens` (int, Nullable): Số lượng completion tokens.
@@ -457,24 +461,23 @@ flowchart TD
     
     AuthCheck --> IntentCheck{"2. Phân loại ý định (Intent Recognition)"}
     
-    IntentCheck -- "Hỏi kỹ thuật chăn nuôi" --> KnowledgeBranch["Chế độ Kiến thức (Domain Knowledge)<br/>- Kỹ thuật chăm sóc heo thịt<br/>- Phòng trị bệnh thường gặp"]
+    IntentCheck -- "Hỏi kỹ thuật chăn nuôi" --> KnowledgeBranch["Chế độ Kiến thức (Domain Knowledge)<br/>- Chăm sóc hằng ngày<br/>- Khẩu phần và theo dõi tăng trọng"]
     
     IntentCheck -- "Tra cứu số liệu trang trại" --> QueryBranch["Chế độ Tra cứu Dữ liệu (Structured Data Tools)<br/>- Xác thực quyền truy cập Lô<br/>- Gọi Service lấy số liệu chính thức"]
     
-    KnowledgeBranch --> GeminiAPI["Gọi Gemini API với System Prompt kiểm soát"]
+    KnowledgeBranch --> OpenAI["Gọi OpenAI API"]
     QueryBranch --> DBQuery["Truy vấn SQL Server (EF Core Services)<br/>- Chỉ đọc dữ liệu CHINH_THUC<br/>- Kèm cờ kiểm tra NhatKyNgay"]
     
-    DBQuery --> GeminiAPI
-    GeminiAPI --> ResponseFormatter["Định dạng câu trả lời:<br/>- Số liệu rõ ràng, đơn vị tính chuẩn<br/>- Trích dẫn nguồn (Mã lô, Ngày, Mã phiếu)<br/>- Cảnh báo nếu nhật ký chưa chốt"]
-    ResponseFormatter --> AuditLog["Lưu LichSuHoiDapAI & AIUsageEvent"]
+    DBQuery --> OpenAI
+    OpenAI --> ResponseFormatter["Hiển thị câu trả lời và nguồn tiêu biểu do backend xác định"]
+    ResponseFormatter --> AuditLog["Lưu lịch sử cá nhân và ghi thống kê sử dụng AI"]
     AuditLog --> UserReturn["Hiển thị câu trả lời cho người dùng"]
 ```
 
 ### 6.1. Hai chế độ hoạt động của Trợ lý AI
 
 #### Chế độ 1: Hỏi đáp kiến thức chăn nuôi (General Knowledge QA)
-- Giải đáp các câu hỏi chuyên môn: Tiêu chuẩn khẩu phần ăn cho heo thịt theo từng giai đoạn (tập ăn, heo nhỡ, vỗ béo); lịch tiêm phòng tiêu chuẩn; biện pháp an toàn sinh học ngăn ngừa Dịch tả heo châu Phi (ASF); biểu hiện của các bệnh phổ biến (PRRS, lở mồm long móng, tiêu chảy cấp).
-- **Nguyên tắc an toàn**: Mọi câu trả lời về bệnh tật đều kèm khuyến cáo: *"Thông tin chỉ mang tính tham khảo kỹ thuật, hãy tham vấn ý kiến của Bác sĩ thú y phụ trách trước khi can thiệp thuốc trên đàn."*
+- Giải đáp câu hỏi về khẩu phần theo giai đoạn nuôi, chăm sóc hằng ngày, cân mẫu và theo dõi tăng trọng.
 
 #### Chế độ 2: Tra cứu số liệu vận hành trang trại (Data Retrieval QA)
 - Trả lời các câu hỏi về tình hình thực tế của trang trại:
@@ -487,13 +490,12 @@ flowchart TD
 1. **Kiểm soát quyền truy cập trước khi gọi AI (Authorization-first)**:
    - Server trích xuất `NguoiDungId`, `VaiTro` và danh sách `LoId` mà người dùng đang được phân công hợp lệ tại thời điểm hiện tại.
    - Nếu Nhân viên hỏi về một lô mà mình **không phụ trách** → Hệ thống từ chối ngay lập tức: *"Bạn không có quyền truy cập dữ liệu của lô nuôi này."*
-   - Quản lý chỉ được tra cứu các chuồng/lô thuộc quyền quản lý; chỉ Chủ trại mới có quyền tra cứu toàn trang trại (`PhamVi = TOAN_TRAI`).
+   - Khi tổng hợp dữ liệu trang trại, backend chỉ dùng các lô đang hoạt động trong phạm vi đọc của tài khoản. Chủ trại có phạm vi toàn trại.
 2. **Không cho phép AI sinh SQL tùy ý (No Direct Dynamic SQL Generation)**:
-   - AI giao tiếp với hệ thống dữ liệu thông qua cơ chế **Function Calling / Structured Tool Calling** đã được lập trình sẵn trong ASP.NET Core (`GetBatchCurrentStock`, `GetDailyFeedConsumption`, `GetBatchWeightHistory`, `GetMissingDailyLogs`).
-   - Điều này loại bỏ hoàn toàn rủi ro SQL Injection hoặc rò rỉ dữ liệu ngoài ý muốn.
+   - Backend dùng truy vấn EF Core có điều kiện phân quyền để dựng ngữ cảnh. Trợ lý nhận số liệu đã tổng hợp qua OpenAI API.
 3. **Cơ chế trích dẫn nguồn bắt buộc (Evidence Citations)**:
-   - Mọi câu trả lời chứa số liệu thực tế bắt buộc phải nêu rõ: Tên Lô, Ngày phát sinh, Mã phiếu căn cứ, và Trạng thái phiếu.
-   - Nếu ngày tra cứu chưa được quản lý chốt nhật ký (`NhatKyNgay.ChotLuc == NULL`), câu trả lời bắt buộc phải kèm dòng cảnh báo: *"Lưu ý: Dữ liệu ngày ... chưa được chốt duyệt chính thức, số liệu có thể còn thay đổi."*
+   - Giao diện hiển thị nguồn tiêu biểu gồm mã lô, ngày phát sinh, trạng thái phiếu và trạng thái nhật ký. Mã phiếu và liên kết chỉ xuất hiện với người có quyền xem phiếu. Các trường hợp còn lại dùng liên kết đến Sổ phát sinh của lô.
+   - Nếu nguồn có ngày chưa chốt hoặc thiếu nhật ký, giao diện hiển thị cảnh báo số liệu có thể thay đổi.
 4. **Cơ chế chống bịa đặt (Anti-Hallucination)**:
    - Khi dữ liệu không tồn tại trong hệ thống (chưa nhập, chưa cân mẫu, ngoài khoảng thời gian nuôi), AI phải trả lời rõ ràng: *"Hệ thống không tìm thấy dữ liệu về ... trong khoảng thời gian yêu cầu."* Tuyệt đối không được tự suy đoán hoặc làm tròn số liệu.
 5. **Quyền hạn chỉ đọc tuyệt đối (Read-Only)**:
@@ -504,7 +506,7 @@ flowchart TD
 ## PHẦN 7: YÊU CẦU BẢO MẬT, KIỂM THỬ VÀ TIÊU CHÍ NGHIỆM THU
 
 ### 7.1. Yêu cầu bảo mật
-- **Bảo vệ mật khẩu & Secrets**: Mật khẩu mã hóa bằng thuật toán băm an toàn của ASP.NET Core Identity (PBKDF2/HMAC-SHA256). Chuỗi kết nối Database và Gemini API Key được lưu trữ hoàn toàn qua **User Secrets**, không commit lên Git hay lưu trong source code.
+- **Bảo vệ mật khẩu & Secrets**: ASP.NET Core Identity lưu mật khẩu dưới dạng băm. Chuỗi kết nối database và khóa OpenAI được cung cấp qua cấu hình riêng của môi trường.
 - **Bảo mật giao dịch web**:
   - Chống giả mạo yêu cầu chéo trang (`[ValidateAntiForgeryToken]` / CSRF token) trên tất cả các form gửi dữ liệu POST/PUT/DELETE.
   - Chống XSS bằng cơ chế tự động mã hóa HTML của Razor View Engine.
@@ -558,7 +560,7 @@ flowchart LR
 | **Giai đoạn 2** *(Hiện tại)* | Tuần 4 *(02/11 – 08/11)* | Khởi tạo solution `PigFarmAI`, project `PigFarmAI.Web`, kết nối SQL Server qua User Secrets, vá lỗi bảo mật PKCS, lập đặc tả hệ thống hoàn chỉnh `DAC_TA_HE_THONG.md`. | Khung dự án MVC .NET 10, kết nối SQL Server thành công; Bản đặc tả hệ thống. |
 | **Giai đoạn 3** | Tuần 5 *(09/11 – 15/11)* | Triển khai Domain Entities, DbContext Fluent API, Migration SQL Server; Module xác thực ASP.NET Core Identity & phân quyền 4 vai trò; Màn hình Quản lý Chuồng trại, Lô nuôi, Mở lô và Phân công nhân viên. | Đăng nhập/phân quyền hoạt động; CRUD Chuồng, Lô, Mở lô và Phân công. |
 | **Giai đoạn 4** | Tuần 6 *(16/11 – 22/11)* | Xây dựng Module Chăm sóc hằng ngày (Cám, Chết, Quan sát); Bảng theo dõi chốt nhật ký ngày (`NhatKyNgay`); Nhập lô và mở đàn từ Excel; Luồng duyệt phiếu; Module Xuất bán heo với Transaction Locking chống âm đàn. | Nhật ký hoạt động đầy đủ; nhập Excel thành công; duyệt xuất bán an toàn. |
-| **Giai đoạn 5** | Tuần 7 *(23/11 – 29/11)* | Xây dựng Sổ phát sinh số đàn (`SoPhatSinh`); Dashboard thống kê tổng quan; Báo cáo số đàn và tiêu thụ thức ăn; Tích hợp Trợ lý AI (Gemini API) với cơ chế phân quyền, Tool calling và trích dẫn nguồn. | Dashboard hiển thị; Trợ lý AI trả lời đúng quyền và có nguồn dẫn chứng. |
+| **Giai đoạn 5** | Tuần 7 *(23/11 – 29/11)* | Xây dựng Sổ phát sinh số đàn (`SoPhatSinh`), dashboard, báo cáo số đàn và thức ăn. Tích hợp trợ lý OpenAI với quyền truy cập theo lô, lịch sử cá nhân và nguồn số liệu do backend xác định. | Dashboard hiển thị. Trợ lý AI trả lời theo phạm vi và hiển thị nguồn dẫn chứng. |
 | **Giai đoạn 6** | Tuần 8 *(30/11 – 06/12)* | Xử lý các ca nâng cao: Nhập muộn, Yêu cầu điều chỉnh số liệu (Bút toán đảo), Khóa kỳ chăn nuôi theo tháng; Kiểm thử tích hợp và kiểm thử đồng thời (Concurrency Test). | Nghiệp vụ điều chỉnh và khóa kỳ hoàn thiện; pass toàn bộ 12 test case. |
 | **Giai đoạn 7** | Tuần 9 – 10 *(07/12 – 20/12)* | Đo lường thực nghiệm 6 chỉ số KPI; tinh chỉnh giao diện UI/UX; hoàn thiện Báo cáo đồ án tốt nghiệp, quay video demo và slide bảo vệ trước Hội đồng. | Báo cáo chính thức, mã nguồn đóng gói, sẵn sàng bảo vệ đồ án. |
 

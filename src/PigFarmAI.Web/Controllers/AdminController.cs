@@ -14,7 +14,7 @@ using Microsoft.Extensions.Options;
 
 namespace PigFarmAI.Web.Controllers;
 
-public class AdminController : Controller
+public partial class AdminController : Controller
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
@@ -22,10 +22,11 @@ public class AdminController : Controller
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IOpenAiChatService _chatService;
     private readonly OpenAiOptions _openAiOptions;
+    private readonly AiRuntimeSettings _aiRuntimeSettings;
 
     public AdminController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager,
         ApplicationDbContext context, SignInManager<ApplicationUser> signInManager,
-        IOpenAiChatService chatService, IOptions<OpenAiOptions> openAiOptions)
+        IOpenAiChatService chatService, IOptions<OpenAiOptions> openAiOptions, AiRuntimeSettings aiRuntimeSettings)
     {
         _userManager = userManager;
         _roleManager = roleManager;
@@ -33,6 +34,7 @@ public class AdminController : Controller
         _signInManager = signInManager;
         _chatService = chatService;
         _openAiOptions = openAiOptions.Value;
+        _aiRuntimeSettings = aiRuntimeSettings;
     }
 
     // GET: Admin/Index
@@ -40,6 +42,7 @@ public class AdminController : Controller
     [Authorize(Roles = AppRoles.Admin)]
     public async Task<IActionResult> Index()
     {
+        var ai = await _aiRuntimeSettings.GetAsync(HttpContext.RequestAborted);
         var users = await _userManager.Users.ToListAsync();
         var recentFrom = DateTime.UtcNow.AddHours(7).Date.AddDays(-29).AddHours(-7);
         var loginSummary = await _context.LoginAuditEvents.AsNoTracking()
@@ -62,7 +65,8 @@ public class AdminController : Controller
             TongSoUsers = users.Count,
             SoBiKhoa = users.Count(u => !u.DangHoatDong),
             OpenAiConfigured = _chatService.IsConfigured,
-            OpenAiModel = _openAiOptions.Model,
+            OpenAiModel = ai.Model,
+            AiEnabled = ai.Enabled,
             SuccessfulLogins = loginSummary?.Success ?? 0,
             FailedLogins = loginSummary?.Failed ?? 0,
             AiRequests = aiSummary?.Count ?? 0,
@@ -203,85 +207,6 @@ public class AdminController : Controller
             InputTokens = input, OutputTokens = output, TotalTokens = total, ReportedUsage = reportedUsage,
             Accounts = accounts, Rows = await rows.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken)
         });
-    }
-
-    // GET: Admin/FirstTimeSetup
-    [Authorize]
-    [HttpGet]
-    public async Task<IActionResult> FirstTimeSetup()
-    {
-        var adminUsers = await _userManager.GetUsersInRoleAsync(AppRoles.Admin);
-        if (adminUsers.Count > 0)
-        {
-            TempData["ErrorMessage"] = "Hệ thống đã có quản trị viên. Chức năng khởi tạo ban đầu đã bị khóa.";
-            return RedirectToAction("Index", "Home");
-        }
-
-        var currentUser = await _userManager.GetUserAsync(User);
-        if (currentUser == null) return Challenge();
-        if (!currentUser.DangHoatDong) return Forbid();
-        return View(currentUser);
-    }
-
-    // POST: Admin/ClaimFirstAdmin
-    [Authorize]
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ClaimFirstAdmin()
-    {
-        await using var transaction = await BeginAdminTransactionAsync();
-        var adminUsers = await _userManager.GetUsersInRoleAsync(AppRoles.Admin);
-        if (adminUsers.Count > 0)
-        {
-            TempData["ErrorMessage"] = "Hệ thống đã có quản trị viên. Thao tác bị từ chối.";
-            return RedirectToAction("Index", "Home");
-        }
-
-        var currentUser = await _userManager.GetUserAsync(User);
-        if (currentUser == null) return Challenge();
-        if (!currentUser.DangHoatDong) return Forbid();
-
-        if (!await _roleManager.RoleExistsAsync(AppRoles.Admin))
-        {
-            var roleResult = await _roleManager.CreateAsync(new IdentityRole(AppRoles.Admin));
-            if (!roleResult.Succeeded)
-            {
-                SetIdentityError(roleResult);
-                return RedirectToAction(nameof(FirstTimeSetup));
-            }
-        }
-
-        var oldRoles = await _userManager.GetRolesAsync(currentUser);
-        if (oldRoles.Count > 0)
-        {
-            var removal = await _userManager.RemoveFromRolesAsync(currentUser, oldRoles);
-            if (!removal.Succeeded)
-            {
-                SetIdentityError(removal);
-                return RedirectToAction(nameof(FirstTimeSetup));
-            }
-        }
-        var result = await _userManager.AddToRoleAsync(currentUser, AppRoles.Admin);
-        if (result.Succeeded)
-        {
-            // Ghi nhật ký khởi tạo
-            _context.LichSuXuLys.Add(new LichSuXuLy
-            {
-                NguoiDungId = currentUser.Id,
-                ThoiDiem = DateTime.Now,
-                HanhDong = "KHOI_TAO_ADMIN",
-                NoiDung = $"Khởi tạo tài khoản Quản trị viên (ADMIN) đầu tiên: {currentUser.UserName}"
-            });
-            await _context.SaveChangesAsync();
-
-            await transaction.CommitAsync();
-            await _signInManager.RefreshSignInAsync(currentUser);
-            TempData["SuccessMessage"] = $"Tài khoản {currentUser.UserName} đã được cấp vai trò Quản trị viên (ADMIN) thành công!";
-            return RedirectToAction(nameof(Index));
-        }
-
-        TempData["ErrorMessage"] = "Có lỗi xảy ra khi gán vai trò: " + string.Join(", ", result.Errors.Select(e => e.Description));
-        return RedirectToAction(nameof(FirstTimeSetup));
     }
 
     // GET: Admin/Users

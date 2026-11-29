@@ -1,6 +1,8 @@
 @model PigFarmAI.Web.Models.ViewModels.DieuChinhCreateViewModel
 @{
-    ViewData["Title"] = $"Lập Phiếu Điều Chỉnh - {Model.MaPhieuGoc}";
+    bool isEdit = Model.PhieuDieuChinhId.HasValue;
+    string title = isEdit ? "Sửa phiếu điều chỉnh" : "Lập phiếu điều chỉnh";
+    ViewData["Title"] = $"{title} - {Model.MaPhieuGoc}";
     bool isChuTrai = ViewBag.IsChuTrai == true;
     string labelSoCon = Model.LoaiPhieuGoc switch
     {
@@ -25,14 +27,14 @@
         <div>
             <div class="eyebrow">KIỂM SOÁT SỔ CÁI & BÚT TOÁN ĐẢO</div>
             <h2 class="fw-bold mb-1">
-                <i class="bi bi-arrow-repeat text-warning me-2"></i>Lập Phiếu Điều Chỉnh Số Liệu
+                <i class="bi bi-arrow-repeat text-warning me-2"></i>@title
             </h2>
             <p class="text-muted small mb-0">
                 Điều chỉnh thay thế cho phiếu chính thức <strong>@Model.MaPhieuGoc</strong> (Lô <strong>@Model.MaLo</strong>). Hệ thống sẽ tự động sinh bút toán đảo (<code>DaoButToanId</code>) khi được Chủ trại phê duyệt.
             </p>
         </div>
-        <a asp-action="Details" asp-route-id="@Model.PhieuGocId" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i>Quay lại phiếu gốc
+        <a asp-action="Details" asp-route-id="@(Model.PhieuDieuChinhId ?? Model.PhieuGocId)" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>@(isEdit ? "Quay lại phiếu điều chỉnh" : "Quay lại phiếu gốc")
         </a>
     </div>
 
@@ -54,6 +56,8 @@
         <div class="card-body p-4">
             <form asp-action="CreateDieuChinh" method="post">
                 @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="PhieuDieuChinhId" />
+                <input type="hidden" asp-for="RowVersionBase64" />
                 <input type="hidden" asp-for="PhieuGocId" />
                 <input type="hidden" asp-for="MaPhieuGoc" />
                 <input type="hidden" asp-for="LoaiPhieuGoc" />
@@ -110,8 +114,8 @@
                 </div>
 
                 <div class="d-flex flex-wrap justify-content-end gap-2 pt-3 border-top">
-                    <button type="submit" name="XacNhanNgay" value="false" class="btn btn-farm-outline">Gửi phiếu chờ duyệt</button>
-                    @if (isChuTrai)
+                    <button type="submit" name="XacNhanNgay" value="false" class="btn btn-farm-outline">@(isEdit ? "Lưu và gửi lại" : "Gửi phiếu chờ duyệt")</button>
+                    @if (isChuTrai && !isEdit)
                     {
                         <button type="submit" name="XacNhanNgay" value="true" class="btn btn-warning fw-semibold"
                                 data-review-message="Xác nhận điều chỉnh và cập nhật Sổ phát sinh?"

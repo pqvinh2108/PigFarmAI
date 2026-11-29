@@ -9,11 +9,11 @@
 
 ## 1. TỔNG QUAN BỐI CẢNH & ĐẶC THÙ CHĂN NUÔI THỰC TẾ
 
-Chăn nuôi heo thịt thương phẩm công nghiệp là một ngành kinh doanh có biên lợi nhuận phụ thuộc cực kỳ lớn vào kiểm soát chi phí và an toàn dịch tễ:
-- **Cơ cấu chi phí**: Thức ăn chăn nuôi (cám) chiếm **65% – 75%** tổng chi phí nuôi một lứa heo; con giống chiếm **15% – 20%**; thuốc thú y & vắc-xin chiếm **3% – 5%**; điện nước, nhân công và hao mòn chuồng trại chiếm **7% – 10%**.
+Chăn nuôi heo thịt thương phẩm công nghiệp là một ngành kinh doanh có biên lợi nhuận phụ thuộc cực kỳ lớn vào kiểm soát chi phí và theo dõi hao hụt:
+- **Cơ cấu chi phí**: Thức ăn chăn nuôi (cám) chiếm **65% – 75%** tổng chi phí nuôi một lứa heo; con giống chiếm **15% – 20%**; điện nước, nhân công và hao mòn chuồng trại chiếm **7% – 10%**.
 - **Chỉ số sinh tử**: 
   - **FCR (Feed Conversion Ratio)**: Hệ số chuyển hóa thức ăn (ví dụ $FCR = 2.4$ nghĩa là cần $2.4\text{ kg}$ cám để tạo ra $1\text{ kg}$ heo hơi). Chỉ cần thất thoát hoặc lãng phí cám khiến FCR tăng từ $2.4$ lên $2.6$ trên đàn $1,000$ con, trang trại sẽ mất trắng hàng trăm triệu đồng tiền cám.
-  - **Tỷ lệ chết (Mortality Rate)**: Ngưỡng an toàn thường là $\le 2\% - 3\%$. Nếu dịch bệnh bùng phát (như Dịch tả heo châu Phi - ASF, Tai xanh - PRRS), tỷ lệ chết có thể vọt lên $20\% - 50\%$ hoặc xóa sổ toàn trại.
+  - **Tỷ lệ chết (Mortality Rate)**: Ngưỡng an toàn thường là $\le 2\% - 3\%$.
 - **Đặc thù người dùng thực tế**:
   - **Nhân viên chăm sóc (Công nhân chuồng)**: Trực tiếp làm việc trong môi trường chuồng kín, độ ẩm cao, mang găng tay bảo hộ, thường thao tác trên điện thoại thông minh giá rẻ. Họ cần giao diện cực kỳ tối giản, nút to, nhập nhanh số liệu ca trực, lưu nháp được khi sóng Wi-Fi/4G trong chuồng yếu, và nộp phiếu trước khi hết ca.
   - **Quản lý trại (Trại trưởng / Kỹ thuật viên)**: Chịu trách nhiệm kiểm soát hiện trường, kiểm đếm máng cám, xác nhận heo chết để đưa vào hố tiêu hủy, đối chiếu số liệu ca trực và điều phối nhân sự.
@@ -27,7 +27,7 @@ Chăn nuôi heo thịt thương phẩm công nghiệp là một ngành kinh doan
 flowchart LR
     A["Giai Đoạn 0<br/>Nhập Giống & Mở Đàn"] --> B["Giai Đoạn 1<br/>Nuôi Dưỡng & Ca Trực Hàng Ngày"]
     B --> C["Giai Đoạn 2<br/>Cân Mẫu & Giám Sát Tăng Trọng"]
-    C --> D["Giai Đoạn 3<br/>Kiểm Soát Thú Y & Dịch Bệnh"]
+    C --> D["Giai Đoạn 3<br/>Theo Dõi Nhật Ký & Chốt Ngày"]
     D --> E["Giai Đoạn 4<br/>Xuất Bán & Nghiệm Thu"]
     E --> F["Giai Đoạn 5<br/>Đóng Lô & Quyết Toán Chu Kỳ"]
 ```
@@ -83,12 +83,12 @@ sequenceDiagram
 
 ---
 
-### Quy trình 3: Theo Dõi Ca Trực, Giám Sát Dịch Tễ & Chốt Sổ Ngày (`NhatKyNgay`)
+### Quy trình 3: Theo Dõi Ca Trực & Chốt Sổ Ngày (`NhatKyNgay`)
 
 | Tiêu chí | Thực tế trang trại | Hiện trạng hệ thống PigFarmAI | Đánh giá & Rủi ro (Gap) |
 | :--- | :--- | :--- | :--- |
-| **Ghi nhận triệu chứng lâm sàng** | Nhân viên đi dọc hành lang quan sát: Heo ho, thở dốc (viêm phổi PRRS), tiêu chảy phân vàng/trắng (E.coli), đi xiêu vẹo/sốt đỏ da (Dịch tả). Phải ghi rõ số con có triệu chứng và vị trí ô chuồng. | Form ghi nhận có trường `TrieuChung` dạng chuỗi tự do (Text) trong `ChiTietGhiNhan`. | **Chưa có chuẩn hóa danh mục**: Để ô text tự do khiến công nhân gõ tùy tiện ("heo mệt", "ốm", "bình thường"), Trợ lý AI khó trích xuất dữ liệu có cấu trúc để đưa ra cảnh báo dịch bệnh chính xác. |
-| **Cảnh báo dịch tễ khẩn cấp** | Trang trại đặc biệt sợ **Đột biến tử vong trong ngày (Spike Mortality)**. Ví dụ: Đàn 100 con bình thường không chết, hôm nay đột ngột chết 4 con trong 1 ca $\rightarrow$ Đây là báo động đỏ về an toàn sinh học (nghi nhiễm dịch cấp tính), phải phong tỏa chuồng ngay. | Hệ thống hiện tại chỉ cảnh báo khi **Tỷ lệ chết lũy kế toàn kỳ** vượt quá $3\%$ (`tyLeHaoHut > 3.0`). | **Thiếu nhạy cảm dịch tễ**: Nếu đàn chết rải rác 4 con trong 4 tháng thì bình thường ($4\%$), nhưng nếu chết 4 con chỉ trong 1 buổi sáng thì là thảm họa. Hệ thống chưa có bộ lọc phát hiện tỷ lệ chết đột biến trong ngày. |
+| **Ghi nhận quan sát đàn** | Nhân viên ghi nhận tình trạng bất thường, số con liên quan và vị trí ô chuồng. | Nội dung quan sát được nhập dạng văn bản tự do. | Có thể chuẩn hóa nội dung để thuận tiện tìm kiếm và tổng hợp. |
+| **Cảnh báo hao hụt đột biến** | Theo dõi số heo chết trong ngày để phát hiện biến động bất thường. | Tại thời điểm khảo sát, cảnh báo dựa trên tỷ lệ chết lũy kế. | Cần đối chiếu thêm số heo chết theo ngày. |
 | **Khóa sổ nhật ký ngày (`ChotNgay`)** | Cuối ngày Quản lý chốt sổ để khóa dữ liệu. Tuy nhiên trong thực tế chăn nuôi, có những đêm phát sinh sự cố (quạt hỏng ngạt khí, heo đè chết lúc 23h). Cần cơ chế mở khóa chốt hoặc lập phiếu phát sinh bổ sung có kiểm soát. | `NhatKyNgay` có cờ `DaChotSo` và `ChotLuc`. Trước đây từng chặn cứng không cho lập phiếu hoặc duyệt nếu ngày đã chốt. | Cần đảm bảo quy trình: Khi ngày đã chốt, nếu muốn bổ sung số liệu thì phải có quyền Quản lý/Chủ trại mở chốt (`BoChotNgay`) kèm lý do giải trình. |
 
 ---
@@ -212,7 +212,7 @@ Dưới đây là 8 phản biện trọng tâm về luồng nghiệp vụ hiện
 | **01** | **Quản lý có thể tự duyệt phiếu của mình** | Code `Approve` chỉ kiểm tra Role mà không kiểm tra $NguoiLapId \ne NguoiDuyetId$. | Quản lý có thể vừa khai báo cám/heo chết vừa tự duyệt hợp thức hóa, triệt tiêu sự giám sát của Chủ trại. | Cấm tuyệt đối tự phê duyệt đối với Quản lý. Phiếu do Quản lý lập bắt buộc chuyển sang Chủ trại duyệt. |
 | **02** | **Cấp cám tự do, không có hạn mức chuẩn** | Form chăm sóc nhận số kg tự do, không liên kết với bảng chuẩn tăng trưởng theo tuần tuổi. | Dễ gian lận thức ăn, khó phát hiện công nhân cho ăn thừa gây thiu máng hoặc cho ăn thiếu làm heo còi. | Thiết lập tính năng "Hạn mức cám tháng do Chủ trại cấp" + "Gợi ý định mức ngày tự động theo đầu heo". |
 | **03** | **Không tự động cắt giảm cám khi heo chết** | Hai nghiệp vụ ghi nhận chết và ghi nhận cám nằm chung 1 phiếu nhưng không có công thức ràng buộc nhân quả. | Heo chết buổi sáng nhưng buổi chiều công nhân vẫn đổ nguyên lượng cám $\rightarrow$ Lãng phí cám và ô nhiễm máng ăn. | Hệ thống tự động tính: $\text{Cám đề xuất ca chiều} = \text{Định mức} \times (\text{Heo sống} - \text{Heo mới chết})$. |
-| **04** | **Thiếu phát hiện đột biến chết trong ngày (Spike Mortality)** | Cảnh báo chết hiện tại chỉ dựa vào tỷ lệ lũy kế toàn kỳ $> 3\%$. | Không phát hiện được ổ dịch bùng phát nhanh (ví dụ chết 5 con/ngày) khi tỷ lệ lũy kế vẫn đang ở mức thấp ($1-2\%$). | Bổ sung cảnh báo dịch tễ đỏ: Nếu số heo chết trong 24h vượt quá $1.5\%$ tổng đàn chuồng $\rightarrow$ Gửi báo động khẩn cấp cho Chủ trại. |
+| **04** | **Thiếu phát hiện đột biến chết trong ngày (Spike Mortality)** | Cảnh báo chết hiện tại chỉ dựa vào tỷ lệ lũy kế toàn kỳ $> 3\%$. | Không phát hiện được hao hụt tăng đột biến (ví dụ chết 5 con/ngày) khi tỷ lệ lũy kế vẫn đang ở mức thấp ($1-2\%$). | Bổ sung cảnh báo hao hụt: Nếu số heo chết trong 24h vượt quá $1.5\%$ tổng đàn chuồng $\rightarrow$ Gửi báo động khẩn cấp cho Chủ trại. |
 | **05** | **Thiếu quy trình Phiếu Điều Chỉnh (`DIEU_CHINH`)** | Đã khóa cứng không cho hủy phiếu chính thức nhưng chưa có màn hình và service xử lý phiếu thay thế/bút toán đảo. | Nhập nhầm số liệu sau khi đã duyệt thì hệ thống bế tắc, buộc phải sửa trực tiếp trong database. | Triển khai màn hình `CreateDieuChinh` cho phép chọn phiếu sai, nhập số đúng và tự sinh `DaoButToanId`. |
 | **06** | **Chưa kiểm soát tính đại diện của phiếu cân mẫu** | Phiếu cân mẫu chấp nhận bất kỳ số lượng heo nào mà không so sánh với tổng đàn. | Số liệu cân mẫu 2–3 con bị ngoại lai (quá to hoặc quá bé) làm sai lệch toàn bộ tính toán ADG và FCR của cả đàn. | Cảnh báo nếu số con cân $< 10\%$ tổng đàn. Khuyến nghị số con tối thiểu cần cân theo công thức thống kê. |
 | **07** | **Khóa sổ nhật ký ngày thiếu cơ chế mở linh hoạt** | Chốt ngày cứng nhắc khiến việc ghi nhận các sự cố ca đêm hoặc nhập bù chứng từ bị chặn hoàn toàn. | Gây ức chế cho công nhân ca đêm và quản lý khi có phát sinh ngoài giờ làm việc hành chính. | Cho phép Quản lý/Chủ trại mở khóa chốt sổ ngày (`BoChotNgay`) nhưng bắt buộc nhập lý do mở khóa vào lịch sử nhật ký. |
@@ -234,7 +234,7 @@ gantt
     Mô hình Chủ trại cấp hạn mức cám tháng         :p2_1, after p1_3, 7d
     Hệ thống tự chia định mức & trừ cám heo chết   :p2_2, after p2_1, 7d
     Báo cáo tuần hiệu quả sử dụng cám              :p2_3, after p2_2, 5d
-    section Giai đoạn 3: Giám sát Dịch tễ & AI
+    section Giai đoạn 3: Theo dõi Hao hụt & AI
     Cảnh báo đột biến tử vong trong ngày (Spike)   :p3_1, after p2_3, 5d
     Quy chuẩn lấy mẫu cân & Kiểm soát sai số       :p3_2, after p3_1, 5d
     Trang Nghiệm thu & Quyết toán lô chăn nuôi     :p3_3, after p3_2, 7d
@@ -253,8 +253,8 @@ gantt
    - Tự động cắt giảm lượng cám bữa sau khi ghi nhận heo chết trong ca trực.
    - Xuất Báo cáo đối soát cám hàng tuần cho Chủ trại (Thực tế vs Định mức).
 
-3. **Giai đoạn 3: Giám sát Dịch tễ & Nghiệm Thu Lô Nuôi (Nâng cao & Thông minh)**
-   - Bổ sung thuật toán phát hiện đột biến tử vong trong 24h để cảnh báo dịch bệnh khẩn cấp (ASF, PRRS).
+3. **Giai đoạn 3: Theo dõi Hao hụt & Nghiệm Thu Lô Nuôi (Nâng cao & Thông minh)**
+   - Bổ sung thuật toán phát hiện đột biến tử vong trong 24h để cảnh báo hao hụt bất thường.
    - Ràng buộc tỷ lệ lấy mẫu khi cân ($10\% - 15\%$) để đảm bảo số liệu tăng trọng phản ánh đúng thực tế.
    - Xây dựng màn hình "Biên bản nghiệm thu & Quyết toán chu kỳ lô nuôi" phục vụ đánh giá năng suất và tính toán thưởng/phạt nhân công.
 
@@ -267,6 +267,6 @@ Hệ thống **PigFarmAI** hiện tại sở hữu nền tảng kiến trúc k�
 Tuy nhiên, để phần mềm thực sự đi vào đời sống sản xuất tại các trang trại chăn nuôi công nghiệp mà không tạo ra xung đột hay lỗ hổng thất thoát, hệ thống cần được **nâng cấp tư duy nghiệp vụ từ "Ghi chép thụ động" sang "Kiểm soát chủ động"**:
 1. Thay vì để nhân viên và quản lý tự điền số cám tùy thích, hệ thống phải đóng vai trò là **người gác cổng định mức** theo kế hoạch của Chủ trại.
 2. Thay vì chỉ kiểm tra chức vụ Role, hệ thống phải tuân thủ nghiêm ngặt **nguyên tắc 4 mắt (kiểm soát chéo)** để bảo vệ tài sản cho nhà đầu tư.
-3. Thay vì xử lý từng con số riêng lẻ, hệ thống phải liên kết được tính nhân quả thực tế: **Heo chết $\rightarrow$ Cắt giảm cám $\rightarrow$ Đánh giá rủi ro dịch tễ $\rightarrow$ Cảnh báo Chủ trại**.
+3. Thay vì xử lý từng con số riêng lẻ, hệ thống phải liên kết được tính nhân quả thực tế: **Heo chết $\rightarrow$ Cắt giảm cám $\rightarrow$ Đánh giá mức hao hụt $\rightarrow$ Cảnh báo Chủ trại**.
 
 Báo cáo này được lập để làm cơ sở định hướng chuẩn hóa quy trình nghiệp vụ cho Ban dự án trước khi bước vào các giai đoạn phát triển và nghiệm thu thực tế tiếp theo.

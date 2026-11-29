@@ -2,7 +2,9 @@
 using System;
 using System.Net;
 using System.Net.Mail;
+using System.Text;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -24,7 +26,7 @@ namespace PigFarmAI.Web.Services
     // GMAIL SMTP EMAIL SERVICE
     // ==========================================
 
-    public class EmailSender : IAppEmailSender
+    public class EmailSender : IAppEmailSender, IEmailSender
     {
         private readonly SmtpOptions _options;
         private readonly ILogger<EmailSender> _logger;
@@ -36,6 +38,9 @@ namespace PigFarmAI.Web.Services
             _options = options.Value;
             _logger = logger;
         }
+
+        Task IEmailSender.SendEmailAsync(string email, string subject, string htmlMessage)
+            => SendAsync(email, subject, htmlMessage);
 
         public async Task SendAsync(
             string toEmail,
@@ -76,7 +81,9 @@ namespace PigFarmAI.Web.Services
 
                 Subject = subject,
                 Body = htmlBody,
-                IsBodyHtml = true
+                IsBodyHtml = true,
+                SubjectEncoding = Encoding.UTF8,
+                BodyEncoding = Encoding.UTF8
             };
 
             message.To.Add(toEmail);
@@ -116,7 +123,7 @@ namespace PigFarmAI.Web.Services
                     ex.StatusCode);
 
                 throw new InvalidOperationException(
-                    "Không thể gửi email OTP. " +
+                    "Không thể gửi email qua SMTP. " +
                     "Vui lòng kiểm tra SMTP hoặc thử lại sau.",
                     ex);
             }

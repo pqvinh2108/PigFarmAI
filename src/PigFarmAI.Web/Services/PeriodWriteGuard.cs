@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models.Constants;
 using PigFarmAI.Web.Models.Entities;
 
 namespace PigFarmAI.Web.Services;
@@ -27,6 +28,7 @@ public static class PeriodWriteGuard
         foreach (var e in db.ChangeTracker.Entries<PhieuNghiepVu>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
             var p = e.Entity;
+            if (LoaiPhieuConstants.IsLifecycle(p.LoaiPhieu)) continue;
             foreach (var d in p.ChiTietGhiNhans) Add(p.LoId, d.PhatSinhLuc);
             if (p.PhieuId > 0 && e.State != EntityState.Added)
             {

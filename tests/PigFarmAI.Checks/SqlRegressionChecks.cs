@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -49,6 +50,29 @@ static class SqlRegressionChecks
                 SELECT 'LEGACY-BATCH', ChuongId, GETDATE(), 0 FROM Chuongs WHERE MaChuong = 'LEGACY-BARN';
                 """);
             await db.Database.MigrateAsync();
+            var runtimeConfig = new CauHinhHeThong { MoHinhAI = "gpt-4.1-runtime-check" };
+            db.CauHinhHeThongs.Add(runtimeConfig);
+            await db.SaveChangesAsync();
+            var aiDefaults = Microsoft.Extensions.Options.Options.Create(new OpenAiOptions { ApiKey = "test-key", Model = "gpt-4.1-mini" });
+            var fakeTransport = new FakeOpenAiHandler(System.Net.HttpStatusCode.OK,
+                """{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Test answer"}]}]}""");
+            using var fakeHttp = new HttpClient(fakeTransport);
+            OpenAiChatService RuntimeChat() => new(fakeHttp, aiDefaults, NullLogger<OpenAiChatService>.Instance,
+                new AiRuntimeSettings(db, aiDefaults));
+            var configuredAnswer = await RuntimeChat().AskAsync("Test model configuration", [], default);
+            using (var payload = JsonDocument.Parse(fakeTransport.Body!))
+                Require(configuredAnswer.Answer == "Test answer" &&
+                    payload.RootElement.GetProperty("model").GetString() == runtimeConfig.MoHinhAI,
+                    "stored model is sent in the provider request");
+            runtimeConfig.BatTroLyAI = false;
+            await db.SaveChangesAsync();
+            Require((await RuntimeChat().AskAsync("Test disabled AI", [], default)).StatusCode == 503 && fakeTransport.Calls == 1,
+                "disabled AI configuration prevents a provider call");
+            db.CauHinhHeThongs.Remove(runtimeConfig);
+            await db.SaveChangesAsync();
+            Require((await new AiRuntimeSettings(db, aiDefaults).GetAsync()).Model == aiDefaults.Value.Model,
+                "missing override uses deployment model");
+            Console.WriteLine("PASS: Admin runtime model override and AI switch");
             var migrated = await db.LoNuois.AsNoTracking().Include(l => l.Chuongs).SingleAsync(l => l.MaLo == "LEGACY-BATCH");
             Require(migrated.Chuongs.Single().MaChuong == "LEGACY-BARN", "migration preserves the existing barn assignment");
             var users = sp.GetRequiredService<UserManager<ApplicationUser>>();
@@ -151,6 +175,7 @@ static class SqlRegressionChecks
             var sample = Ticket("SAMPLE", "CAN_MAU", new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CAN_MAU", SoCon = 10, SoKg = 300, PhatSinhLuc = openingAt.AddDays(10) });
             var sale = Ticket("SALE", "XUAT_BAN", new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "XUAT_DAN", SoCon = 20, SoKg = 2000, PhatSinhLuc = openingAt.AddDays(15) });
             db.PhieuNghiepVus.AddRange(opening, care, sample, sale);
+            db.NhatKyNgays.Add(new NhatKyNgay { LoId = loId, Ngay = openingAt.AddDays(10).Date, ChotLuc = now });
             await db.SaveChangesAsync();
             var ledger = sp.GetRequiredService<ISoPhatSinhService>();
             await using (var tx = await db.Database.BeginTransactionAsync())
@@ -163,6 +188,36 @@ static class SqlRegressionChecks
             Require(capture.Context?.Contains("1000 g/ngày") == true, "AI ADG uses 10 measured days, not 40 dossier days or 20 current days");
             Require(capture.Context?.Contains("mở đàn: 20 ngày") == true, "AI age starts at opening");
             Require(capture.Context?.Contains("FCR đến mốc cân") == true && capture.Context.Contains(1.43m.ToString("0.00") + " kg cám/kg tăng trọng"), "AI FCR excludes the later sale and uses stock at the weighing time");
+            JsonElement JsonResult(IActionResult action) => JsonSerializer.SerializeToElement(
+                ((ObjectResult)action).Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            var savedAi = JsonResult(await Controller(owner).History("MOT_LO", loId, default)).GetProperty("items");
+            var aiSources = savedAi[0].GetProperty("sources").EnumerateArray().ToList();
+            Require(savedAi[0].GetProperty("question").GetString() == "Analyze" &&
+                aiSources.Any(s => s.GetProperty("maPhieu").GetString() == "SAMPLE" &&
+                    s.GetProperty("nhatKy").GetString() == "Đã chốt") &&
+                aiSources.Any(s => s.GetProperty("maPhieu").GetString() == "CARE" &&
+                    s.GetProperty("nhatKy").GetString() == "Chưa có nhật ký"),
+                "history persists verified ticket references with journal status");
+            Require(JsonResult(await Controller(manager).History("MOT_LO", loId, default)).GetProperty("items").GetArrayLength() == 0 &&
+                JsonResult(await Controller(owner).History("CHUNG", loId, default)).GetProperty("items").GetArrayLength() == 0,
+                "AI history is isolated by account and mode");
+            await Controller(owner).Ask(new() { Message = "Follow-up", Scope = "MOT_LO", LoId = loId }, default);
+            Require(capture.History.Select(t => t.Content).SequenceEqual(["Analyze", "Test answer"]),
+                "AI follow-up uses previous server-stored turns");
+            await Controller(staff).Ask(new() { Message = "Stock", Scope = "MOT_LO", LoId = loId }, default);
+            var staffHistory = JsonResult(await Controller(staff).History("MOT_LO", loId, default)).GetProperty("items");
+            Require(staffHistory[0].GetProperty("sources").EnumerateArray().Any(s =>
+                s.GetProperty("nguon").GetString() == "Xuất đàn" && s.GetProperty("phieuId").ValueKind == JsonValueKind.Null),
+                "staff receive a ledger reference without restricted ticket identifiers");
+            await Controller(staff).Ask(new() { Message = "Assigned stock", Scope = "TOAN_TRAI" }, default);
+            var staffAssignment = await db.PhanCongs.SingleAsync(p => p.NguoiDungId == "staff" && p.LoId == loId);
+            staffAssignment.DenLuc = now.AddSeconds(-1);
+            await db.SaveChangesAsync();
+            Require(await Controller(staff).History("MOT_LO", loId, default) is ObjectResult { StatusCode: 403 } &&
+                JsonResult(await Controller(staff).History("TOAN_TRAI", null, default)).GetProperty("items").GetArrayLength() == 0,
+                "revoking assignment blocks batch history and hides former aggregate history");
+            staffAssignment.DenLuc = null;
+            await db.SaveChangesAsync();
             var correction = Ticket("FIX-CARE", "DIEU_CHINH",
                 new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CHET", SoCon = 2, PhatSinhLuc = openingAt.AddDays(5) },
                 new ChiTietGhiNhan { STT = 2, LoaiGhiNhan = "CAM", SoKg = 100, PhatSinhLuc = openingAt.AddDays(5) });
@@ -181,6 +236,15 @@ static class SqlRegressionChecks
             var feed = await db.ChiTietGhiNhans.Where(d => d.PhieuNghiepVu!.LoId == loId
                 && d.PhieuNghiepVu.TrangThai == "CHINH_THUC" && d.LoaiGhiNhan == "CAM").SumAsync(d => d.SoKg);
             Require(feed == 100, "corrected feed excludes superseded source");
+            var correctedAnswer = JsonResult(await Controller(owner).Ask(new() { Message = "Updated", Scope = "MOT_LO", LoId = loId }, default));
+            var currentSources = correctedAnswer.GetProperty("sources").EnumerateArray().Select(s => s.GetProperty("maPhieu").GetString()).ToList();
+            Require(currentSources.Contains("FIX-CARE") && !currentSources.Contains("CARE"),
+                "new citations use effective replacement rather than superseded ticket");
+            Require(await Controller(owner).ClearHistory("MOT_LO", loId, default) is NoContentResult &&
+                JsonResult(await Controller(owner).History("MOT_LO", loId, default)).GetProperty("items").GetArrayLength() == 0 &&
+                JsonResult(await Controller(staff).History("MOT_LO", loId, default)).GetProperty("items").GetArrayLength() == 1,
+                "clearing history only deletes the caller's conversation");
+            Console.WriteLine("PASS: AI server history, source status, substitutions and scope isolation");
             var before = await db.SoPhatSinhs.CountAsync();
             await using (var tx = await db.Database.BeginTransactionAsync())
             {
@@ -304,9 +368,10 @@ static class SqlRegressionChecks
         public bool IsConfigured => true;
         public int Calls { get; private set; }
         public string? Context { get; private set; }
+        public IReadOnlyList<AiTurn> History { get; private set; } = [];
         public Task<AiResult> AskAsync(string message, IReadOnlyList<AiTurn> history, CancellationToken cancellationToken, string? systemContext = null)
         {
-            Calls++; Context = systemContext;
+            Calls++; Context = systemContext; History = history;
             return Task.FromResult(new AiResult("Test answer", null));
         }
     }

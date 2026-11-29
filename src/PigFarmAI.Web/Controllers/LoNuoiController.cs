@@ -252,18 +252,20 @@ public class LoNuoiController : Controller
         ViewBag.FcrEstimated = fcr?.Value;
         ViewBag.FcrReading = fcr;
 
-        ViewBag.PhieuChuaHoanTatCount = await _context.PhieuNghiepVus.CountAsync(p =>
-            p.LoId == loNuoi.LoId &&
-            (p.TrangThai == TrangThaiPhieuConstants.Nhap || p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan || p.TrangThai == TrangThaiPhieuConstants.TraLai));
-        var barnIds = loNuoi.Chuongs.Select(c => c.ChuongId).ToList();
-        ViewBag.HasOtherActiveBatchInBarn = await _context.Chuongs.AnyAsync(c => barnIds.Contains(c.ChuongId) &&
-            c.LoNuois.Any(l => l.LoId != id && l.DangHoatDong));
-
         ViewBag.CanDeleteBatch = isChuTrai && !await BatchDeletionGuard.HasActivityAsync(_context, loNuoi.LoId, HttpContext.RequestAborted);
+        if (isChuTrai || isQuanLy)
+        {
+            ViewBag.LifecycleProposals = await LifecycleTickets(loNuoi.LoId).AsNoTracking()
+                .Include(p => p.NguoiLap).Include(p => p.NguoiXacNhan)
+                .OrderByDescending(p => p.PhieuId).Take(10).ToListAsync();
+            ViewBag.CanProposeLifecycle = isChuTrai || !loNuoi.DangHoatDong ||
+                await _authService.CanManageLoAsync(User, loNuoi.LoId);
+        }
         return View(loNuoi);
     }
 
     // GET: LoNuoi/Settlement/5 (Biên bản Nghiệm thu & Quyết toán Lô nuôi)
+    [Authorize(Roles = AppRoles.ChuTrai + "," + AppRoles.QuanLy)]
     public async Task<IActionResult> Settlement(long? id)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
@@ -275,32 +277,43 @@ public class LoNuoiController : Controller
             .FirstOrDefaultAsync(l => l.LoId == id.Value);
         if (loNuoi == null) return NotFound();
 
+        var ledger = await FcrPeriod.LoadLedgerAsync(_context, loNuoi.LoId, HttpContext.RequestAborted);
+        var movements = FcrPeriod.GetEffectiveLedgerDetails(ledger);
         var chiTiets = await _context.ChiTietGhiNhans.AsNoTracking()
             .Where(c => c.PhieuNghiepVu != null
                      && c.PhieuNghiepVu.LoId == loNuoi.LoId
-                     && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
-            .ToListAsync();
+                     && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc
+                     && c.LoaiGhiNhan != LoaiGhiNhanConstants.MoDan
+                     && c.LoaiGhiNhan != LoaiGhiNhanConstants.Chet
+                     && c.LoaiGhiNhan != LoaiGhiNhanConstants.XuatDan)
+            .ToListAsync(HttpContext.RequestAborted);
+        chiTiets.AddRange(movements);
 
-        int soDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(loNuoi.LoId);
-        int tongMoDan = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Sum(c => c.SoCon ?? 0);
-        decimal tongKgGiong = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Sum(c => c.SoKg ?? 0m);
-        int tongChet = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet).Sum(c => c.SoCon ?? 0);
-        int tongXuatBan = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(c => c.SoCon ?? 0);
-        decimal tongKgXuat = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(c => c.SoKg ?? 0m);
+        var opening = movements.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).ToList();
+        var sales = movements.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).ToList();
+        int tongMoDan = opening.Sum(c => c.SoCon ?? 0);
+        decimal tongKgGiong = opening.Sum(c => c.SoKg ?? 0m);
+        int tongChet = movements.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet).Sum(c => c.SoCon ?? 0);
+        int tongXuatBan = sales.Sum(c => c.SoCon ?? 0);
+        decimal tongKgXuat = sales.Sum(c => c.SoKg ?? 0m);
+        int soDanHienTai = tongMoDan - tongChet - tongXuatBan;
         decimal tongCamKg = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam).Sum(c => c.SoKg ?? 0m);
 
-        var startDate = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).OrderBy(c => c.PhatSinhLuc).Select(c => (DateTime?)c.PhatSinhLuc).FirstOrDefault() ?? loNuoi.NgayTao;
+        var startDate = opening.Min(c => (DateTime?)c.PhatSinhLuc) ?? loNuoi.NgayTao;
         var endDate = loNuoi.DangHoatDong ? DateTime.Today : (chiTiets.OrderByDescending(c => c.PhatSinhLuc).Select(c => (DateTime?)c.PhatSinhLuc).FirstOrDefault() ?? DateTime.Today);
         int soNgayNuoi = _metricService.CalculateAgeInDays(startDate, endDate);
 
         decimal? tlGiongBq = (tongMoDan > 0 && tongKgGiong > 0) ? Math.Round(tongKgGiong / tongMoDan, 2) : null;
-        var canMauCuoi = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau && c.SoCon > 0 && c.SoKg > 0).OrderByDescending(c => c.PhatSinhLuc).FirstOrDefault();
+        var canMauCuoi = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau && c.SoCon > 0 && c.SoKg > 0)
+            .OrderByDescending(c => c.PhatSinhLuc).ThenByDescending(c => c.ChiTietId).FirstOrDefault();
         decimal? tlCanMau = canMauCuoi != null ? Math.Round(canMauCuoi.SoKg!.Value / canMauCuoi.SoCon!.Value, 1) : null;
         decimal? tlHienTai = !loNuoi.DangHoatDong && tongXuatBan > 0 && tongKgXuat > 0
             ? Math.Round(tongKgXuat / tongXuatBan, 1)
             : _metricService.EstimateCurrentWeightKg(tlCanMau, tlGiongBq, soNgayNuoi, tongMoDan);
 
-        var fcr = await LoadFcrAsync(loNuoi, chiTiets);
+        var feed = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam)
+            .Select(c => (c.PhatSinhLuc, c.SoKg ?? 0m));
+        var fcr = FcrPeriod.CalculateFromEffectiveDetails(loNuoi.DangHoatDong, movements, feed, canMauCuoi);
         double tyLeSong = _metricService.CalculateSurvivalRatePercent(tongMoDan, tongChet);
         double tyLeChet = _metricService.CalculateMortalityRatePercent(tongMoDan, tongChet);
 
@@ -392,6 +405,9 @@ public class LoNuoiController : Controller
                 if (existing == null) return NotFound();
                 batch = existing;
             }
+
+            if (id.HasValue && batch.DangHoatDong != model.DangHoatDong)
+                ModelState.AddModelError(nameof(model.DangHoatDong), "Dùng đề xuất vòng đời để kết thúc hoặc mở lại lô.");
 
             var barns = await ValidateBarnsAsync(model.ChuongIds, id, model.DangHoatDong);
             if (id.HasValue && batch.Chuongs.Count == 0 && barns.Count > 0 &&
@@ -511,131 +527,133 @@ public class LoNuoiController : Controller
         }
     }
 
-    // POST: LoNuoi/CloseBatch/5 (Kết thúc lô nuôi có kiểm soát)
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CloseBatch(long id, string? lyDo)
+    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Roles = AppRoles.ChuTrai + "," + AppRoles.QuanLy)]
+    public async Task<IActionResult> ProposeLifecycle(long id, bool endBatch, string? lyDo)
     {
-        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
-        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
-
+        if (await _authService.IsAdminRestrictedAsync(User)) return Forbid();
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return Challenge();
+        if (!await _authService.CanAccessLoAsync(User, id)) return Forbid();
 
-        using var transaction = await _context.Database.BeginTransactionAsync();
-        try
+        await using var tx = await _context.Database.BeginTransactionAsync();
+        await LockLifecycleBatchAsync(id);
+        var batch = await _context.LoNuois.FindAsync(id);
+        if (batch == null) return NotFound();
+        if (batch.DangHoatDong && !await _authService.CanManageLoAsync(User, id)) return Forbid();
+        if (batch.DangHoatDong != endBatch)
+            return LifecycleError(id, "Trạng thái lô đã thay đổi. Vui lòng tải lại trước khi gửi đề xuất.");
+
+        var reason = lyDo?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > 400)
+            return LifecycleError(id, "Nhập lý do đề xuất từ 1 đến 400 ký tự.");
+
+        if (await LifecycleTickets(id).AnyAsync(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan))
+            return LifecycleError(id, "Lô đã có đề xuất đang chờ duyệt.");
+
+        var proposal = new PhieuNghiepVu
         {
-            await _context.Database.ExecuteSqlRawAsync(
-                "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", id);
+            LoId = id,
+            MaPhieu = $"VD-{Guid.NewGuid():N}",
+            LoaiPhieu = endBatch ? LoaiPhieuConstants.KetThucLo : LoaiPhieuConstants.MoLaiLo,
+            NguoiLapId = user.Id,
+            TrangThai = TrangThaiPhieuConstants.ChoXacNhan,
+            GhiChu = reason
+        };
+        _context.PhieuNghiepVus.Add(proposal);
+        await _context.SaveChangesAsync();
+        await _soPhatSinhService.AddAuditLogAsync(user.Id, proposal.PhieuId, LichSuHanhDongConstants.GuiXacNhan,
+            endBatch ? "Đề xuất kết thúc lô." : "Đề xuất mở lại lô.");
+        await _context.SaveChangesAsync();
+        await tx.CommitAsync();
 
-            var loNuoi = await _context.LoNuois.Include(l => l.PhanCongs).FirstOrDefaultAsync(l => l.LoId == id);
-            if (loNuoi == null) return NotFound();
-
-            if (!loNuoi.DangHoatDong)
-            {
-                TempData["ErrorMessage"] = $"Lô {loNuoi.MaLo} đã kết thúc trước đó.";
-                return RedirectToAction(nameof(Details), new { id });
-            }
-
-            var unfinishedCount = await _context.PhieuNghiepVus.CountAsync(p =>
-                p.LoId == id &&
-                (p.TrangThai == TrangThaiPhieuConstants.Nhap || p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan || p.TrangThai == TrangThaiPhieuConstants.TraLai));
-            if (unfinishedCount > 0)
-            {
-                TempData["ErrorMessage"] = $"Không thể kết thúc lô {loNuoi.MaLo} vì còn {unfinishedCount} phiếu chưa hoàn tất (Nháp / Chờ xác nhận / Trả lại).";
-                return RedirectToAction(nameof(Details), new { id });
-            }
-
-            if (await StockReconciliation.HasUnresolvedAsync(_context, _soPhatSinhService, id))
-                throw new InvalidOperationException("Lô còn kiểm đếm chưa đối chiếu hoặc lệch số sổ.");
-            var currentStock = await _soPhatSinhService.GetCurrentStockAsync(id);
-            if (currentStock > 0)
-            {
-                TempData["ErrorMessage"] = $"Không thể kết thúc lô {loNuoi.MaLo} khi Sổ phát sinh vẫn còn {currentStock} con. Vui lòng lập phiếu Xuất bán hết đàn trước khi đóng lô.";
-                return RedirectToAction(nameof(Details), new { id });
-            }
-
-            var now = DateTime.Now;
-            loNuoi.DangHoatDong = false;
-            if (!string.IsNullOrWhiteSpace(lyDo))
-            {
-                loNuoi.GhiChu = string.IsNullOrWhiteSpace(loNuoi.GhiChu)
-                    ? $"[Kết thúc {now:dd/MM/yyyy}: {lyDo.Trim()}]"
-                    : $"{loNuoi.GhiChu} | [Kết thúc {now:dd/MM/yyyy}: {lyDo.Trim()}]";
-            }
-
-            var assignments = loNuoi.PhanCongs.Where(p => p.DenLuc == null || p.DenLuc > now).ToList();
-            var scheduled = assignments.Where(p => p.TuLuc >= now).ToList();
-            _context.PhanCongs.RemoveRange(scheduled);
-            foreach (var assignment in assignments.Where(p => p.TuLuc < now))
-                assignment.DenLuc = now;
-
-            await _soPhatSinhService.AddAuditLogAsync(user.Id, null, LichSuHanhDongConstants.CapNhat,
-                $"Kết thúc lô nuôi {loNuoi.MaLo} và đóng phân công đang hiệu lực, hủy {scheduled.Count} lịch chưa bắt đầu. Lý do: {(string.IsNullOrWhiteSpace(lyDo) ? "Hoàn tất lứa nuôi" : lyDo.Trim())}");
-
-            await _context.SaveChangesAsync();
-            await transaction.CommitAsync();
-
-            TempData["SuccessMessage"] = $"Đã kết thúc lô {loNuoi.MaLo} thành công. Chuồng hiện đã sẵn sàng cho lứa nuôi mới.";
-        }
-        catch (Exception ex)
-        {
-            await transaction.RollbackAsync();
-            TempData["ErrorMessage"] = "Lỗi khi kết thúc lô nuôi: " + ex.Message;
-        }
-
+        TempData["SuccessMessage"] = "Đã gửi đề xuất chờ Chủ trại duyệt.";
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    // POST: LoNuoi/ReopenBatch/5 (Mở lại lô đã kết thúc nếu chuồng đang trống)
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ReopenBatch(long id, string? lyDo)
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = AppRoles.ChuTrai)]
+    public async Task<IActionResult> ReviewLifecycle(long id, long proposalId, bool approve, string? lyDo)
     {
-        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
-        if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
-
+        if (!await _authService.CanManageBarnsAndBatchesAsync(User) ||
+            await _authService.IsAdminRestrictedAsync(User)) return Forbid();
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return Challenge();
 
+        await using var tx = await _context.Database.BeginTransactionAsync();
+        await LockLifecycleBatchAsync(id);
+        var batch = await _context.LoNuois.Include(l => l.PhanCongs).Include(l => l.Chuongs)
+            .SingleOrDefaultAsync(l => l.LoId == id);
+        if (batch == null) return NotFound();
 
-        using var transaction = await _context.Database.BeginTransactionAsync();
-        try
+        var proposal = await LifecycleTickets(id).SingleOrDefaultAsync(p => p.PhieuId == proposalId);
+        if (proposal == null) return NotFound();
+        if (proposal.TrangThai != TrangThaiPhieuConstants.ChoXacNhan)
+            return LifecycleError(id, "Đề xuất đã được xử lý.");
+
+        var now = DateTime.Now;
+        var endBatch = proposal.LoaiPhieu == LoaiPhieuConstants.KetThucLo;
+        if (approve)
         {
-            await _context.Database.ExecuteSqlRawAsync(
-                "SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {0}", id);
+            if (batch.DangHoatDong != endBatch)
+                return LifecycleError(id, "Trạng thái lô đã thay đổi. Hãy từ chối đề xuất này và lập đề xuất mới nếu cần.");
 
-            var loNuoi = await _context.LoNuois.Include(l => l.Chuongs).FirstOrDefaultAsync(l => l.LoId == id);
-            if (loNuoi == null) return NotFound();
-
-            if (loNuoi.DangHoatDong)
+            if (endBatch)
             {
-                TempData["ErrorMessage"] = $"Lô {loNuoi.MaLo} hiện đang hoạt động.";
-                return RedirectToAction(nameof(Details), new { id });
-            }
+                var hasUnfinished = await _context.PhieuNghiepVus.AnyAsync(p =>
+                    p.LoId == id && p.PhieuId != proposalId &&
+                    (p.TrangThai == TrangThaiPhieuConstants.Nhap || p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan || p.TrangThai == TrangThaiPhieuConstants.TraLai));
+                if (hasUnfinished)
+                    return LifecycleError(id, "Lô còn phiếu nghiệp vụ chưa hoàn tất.");
+                if (await _context.NhatKyNgays.AnyAsync(n => n.LoId == id && n.ChotLuc == null))
+                    return LifecycleError(id, "Lô còn nhật ký ngày chưa chốt.");
+                if (await StockReconciliation.HasUnresolvedAsync(_context, _soPhatSinhService, id))
+                    return LifecycleError(id, "Lô còn kiểm đếm chưa đối chiếu hoặc lệch số sổ.");
+                if (await _soPhatSinhService.GetCurrentStockAsync(id) != 0)
+                    return LifecycleError(id, "Chỉ có thể kết thúc lô khi tồn đàn bằng 0.");
 
-            await ValidateBarnsAsync(loNuoi.Chuongs.Select(c => c.ChuongId), id, active: true);
-            if (!ModelState.IsValid)
+                var assignments = batch.PhanCongs.Where(p => p.DenLuc == null || p.DenLuc > now).ToList();
+                _context.PhanCongs.RemoveRange(assignments.Where(p => p.TuLuc >= now));
+                foreach (var assignment in assignments.Where(p => p.TuLuc < now))
+                    assignment.DenLuc = now;
+            }
+            else
             {
-                TempData["ErrorMessage"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
-                return RedirectToAction(nameof(Details), new { id });
+                await ValidateBarnsAsync(batch.Chuongs.Select(c => c.ChuongId), id, active: true);
+                if (!ModelState.IsValid)
+                    return LifecycleError(id, string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
             }
-
-            loNuoi.DangHoatDong = true;
-            await _soPhatSinhService.AddAuditLogAsync(user.Id, null, LichSuHanhDongConstants.CapNhat,
-                $"Mở lại lô nuôi {loNuoi.MaLo}. Lý do: {(string.IsNullOrWhiteSpace(lyDo) ? "Cần bổ sung nghiệp vụ" : lyDo.Trim())}");
-
-            await _context.SaveChangesAsync();
-            await transaction.CommitAsync();
-
-            TempData["SuccessMessage"] = $"Đã mở lại trạng thái hoạt động cho lô {loNuoi.MaLo}.";
+            batch.DangHoatDong = !endBatch;
         }
-        catch (Exception ex)
+        else
         {
-            await transaction.RollbackAsync();
-            TempData["ErrorMessage"] = "Lỗi khi mở lại lô nuôi: " + ex.Message;
+            var reason = lyDo?.Trim();
+            if (string.IsNullOrEmpty(reason) || reason.Length > 400)
+                return LifecycleError(id, "Nhập lý do từ chối từ 1 đến 400 ký tự.");
+            proposal.GhiChu = $"{proposal.GhiChu}\nLý do từ chối: {reason}";
         }
 
+        proposal.TrangThai = approve ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.Huy;
+        proposal.NguoiXacNhanId = user.Id;
+        proposal.XacNhanLuc = now;
+        var decision = approve ? (endBatch ? "Đã duyệt kết thúc lô." : "Đã duyệt mở lại lô.") : "Đã từ chối đề xuất.";
+        await _soPhatSinhService.AddAuditLogAsync(user.Id, proposal.PhieuId,
+            approve ? LichSuHanhDongConstants.PheDuyet : LichSuHanhDongConstants.Huy,
+            approve ? decision : $"{decision} Lý do: {lyDo?.Trim()}");
+        await _context.SaveChangesAsync();
+        await tx.CommitAsync();
+        TempData["SuccessMessage"] = decision;
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    private IQueryable<PhieuNghiepVu> LifecycleTickets(long id) => _context.PhieuNghiepVus.Where(p =>
+        p.LoId == id && (p.LoaiPhieu == LoaiPhieuConstants.KetThucLo || p.LoaiPhieu == LoaiPhieuConstants.MoLaiLo));
+
+    private Task LockLifecycleBatchAsync(long id) => _context.Database.ExecuteSqlInterpolatedAsync(
+        $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id}");
+
+    private IActionResult LifecycleError(long id, string message)
+    {
+        TempData["ErrorMessage"] = message;
         return RedirectToAction(nameof(Details), new { id });
     }
 

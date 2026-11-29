@@ -66,8 +66,10 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
 
         if (await _userManager.IsInRoleAsync(appUser, AppRoles.QuanLy))
         {
-            // Quản lý: Có quyền xem và quản lý các lô mình đang phụ trách hoặc đã từng phụ trách (kể cả lô đã đóng)
-            return await _context.PhanCongs.AnyAsync(p => p.LoId == loId && p.NguoiDungId == appUser.Id);
+            // Quản lý được xem lô từ khi phân công bắt đầu, kể cả sau khi phân công kết thúc.
+            var now = DateTime.Now;
+            return await _context.PhanCongs.AnyAsync(p =>
+                p.LoId == loId && p.NguoiDungId == appUser.Id && p.TuLuc <= now);
         }
 
         // Nhân viên: Quyền thao tác trên lô chỉ có hiệu lực trong khoảng phân công hiện tại
@@ -124,9 +126,10 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
 
         if (await _userManager.IsInRoleAsync(appUser, AppRoles.QuanLy))
         {
-            // Quản lý: Trả về danh sách lô đang phụ trách hoặc đã từng phụ trách (để theo dõi lịch sử và báo cáo lô đã đóng)
+            // Phân công đã bắt đầu cấp quyền xem, bao gồm quyền xem lịch sử.
+            var now = DateTime.Now;
             return await _context.PhanCongs
-                .Where(p => p.NguoiDungId == appUser.Id)
+                .Where(p => p.NguoiDungId == appUser.Id && p.TuLuc <= now)
                 .Select(p => p.LoId)
                 .Distinct()
                 .ToListAsync();

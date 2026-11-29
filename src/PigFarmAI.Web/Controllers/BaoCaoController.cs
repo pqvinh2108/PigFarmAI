@@ -18,11 +18,40 @@ public class BaoCaoController(
     ISoPhatSinhService soPhatSinhService) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index(string? trangThai)
+    public async Task<IActionResult> ExportExcel(string? trangThai, long? loId = null, DateOnly? tuNgay = null, DateOnly? denNgay = null)
+    {
+        if (await authorization.IsAdminRestrictedAsync(User)) return Forbid();
+        if (!ValidateReportDates(tuNgay, denNgay)) return BadRequest("Khoảng ngày không hợp lệ.");
+        var report = await BuildReportAsync(trangThai, loId, tuNgay, denNgay);
+        return File(BaoCaoExport.Excel(report), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"BaoCao_PigFarmAI_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ExportPdf(string? trangThai, long? loId = null, DateOnly? tuNgay = null, DateOnly? denNgay = null)
+    {
+        if (await authorization.IsAdminRestrictedAsync(User)) return Forbid();
+        if (!ValidateReportDates(tuNgay, denNgay)) return BadRequest("Khoảng ngày không hợp lệ.");
+        var report = await BuildReportAsync(trangThai, loId, tuNgay, denNgay);
+        return File(BaoCaoExport.Pdf(report), "application/pdf", $"BaoCao_PigFarmAI_{DateTime.Now:yyyyMMdd_HHmm}.pdf");
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Index(string? trangThai, long? loId = null, DateOnly? tuNgay = null, DateOnly? denNgay = null)
     {
         if (await authorization.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
-        var model = await BuildReportAsync(trangThai);
+        if (!ValidateReportDates(tuNgay, denNgay))
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            var permitted = await authorization.GetPermittedLoIdsAsync(User);
+            return View(new BaoCaoTongHopViewModel
+            {
+                TrangThaiFilter = NormalizeStatus(trangThai), TuNgay = tuNgay, DenNgay = denNgay, LoIdFilter = loId,
+                LoOptions = await LoadBatchOptionsAsync(context.LoNuois.AsNoTracking().Where(l => permitted.Contains(l.LoId)))
+            });
+        }
+        var model = await BuildReportAsync(trangThai, loId, tuNgay, denNgay);
         return View(model);
     }
 
@@ -86,11 +115,12 @@ public class BaoCaoController(
     }
 
     [HttpGet]
-    public async Task<IActionResult> ExportCsv(string? trangThai)
+    public async Task<IActionResult> ExportCsv(string? trangThai, long? loId = null, DateOnly? tuNgay = null, DateOnly? denNgay = null)
     {
         if (await authorization.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
-        var model = await BuildReportAsync(trangThai);
+        if (!ValidateReportDates(tuNgay, denNgay)) return BadRequest("Khoảng ngày không hợp lệ.");
+        var model = await BuildReportAsync(trangThai, loId, tuNgay, denNgay);
         var sb = new StringBuilder();
         sb.AppendLine("MaLo,Chuong,TrangThai,NgayTao,NgayMoDan,SoNgayNuoi,MoDanCon,HeoChetCon,XuatBanCon,TonHienTaiCon,TyLeSongPhanTram,TongCamKg,TongXuatBanKg,TrongLuongBinhQuanXuatKg,TrongLuongGiongBQKg,TrongLuongCanMauGanNhatKg,AdgGramNgay,Fcr");
 
@@ -123,16 +153,22 @@ public class BaoCaoController(
         return File(bytes, "text/csv; charset=utf-8", $"BaoCao_PigFarmAI_{DateTime.Now:yyyyMMdd_HHmm}.csv");
     }
 
-    private async Task<BaoCaoTongHopViewModel> BuildReportAsync(string? trangThai)
+    private bool ValidateReportDates(DateOnly? from, DateOnly? to)
     {
-        var filter = string.IsNullOrWhiteSpace(trangThai) ? "all" : trangThai.Trim().ToLowerInvariant();
-        if (filter != "active" && filter != "closed") filter = "all";
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        if (from > to || from > today || to > today)
+            ModelState.AddModelError("", "Chọn khoảng ngày hợp lệ, từ ngày không sau đến ngày và không vượt quá hôm nay.");
+        return ModelState.IsValid;
+    }
 
+    private async Task<BaoCaoTongHopViewModel> BuildReportAsync(string? trangThai, long? loId, DateOnly? tuNgay, DateOnly? denNgay)
+    {
+        var filter = NormalizeStatus(trangThai);
         var permitted = await authorization.GetPermittedLoIdsAsync(User);
-        var query = context.LoNuois.AsNoTracking()
-            .Include(l => l.Chuongs)
-            .Where(l => permitted.Contains(l.LoId));
+        var permittedBatches = context.LoNuois.AsNoTracking().Where(l => permitted.Contains(l.LoId));
+        var query = permittedBatches.Include(l => l.Chuongs).AsQueryable();
 
+        if (loId.HasValue) query = query.Where(l => l.LoId == loId);
         if (filter == "active") query = query.Where(l => l.DangHoatDong);
         else if (filter == "closed") query = query.Where(l => !l.DangHoatDong);
 
@@ -142,7 +178,6 @@ public class BaoCaoController(
         var ledgerEntries = loIds.Count == 0 ? [] : await context.SoPhatSinhs.AsNoTracking()
             .Include(s => s.PhieuCanCu)
             .Include(s => s.ChiTietNguon)
-            .Include(s => s.DaoButToan).ThenInclude(d => d!.ChiTietNguon)
             .Where(s => s.PhieuCanCu != null && loIds.Contains(s.PhieuCanCu.LoId))
             .ToListAsync();
 
@@ -154,15 +189,6 @@ public class BaoCaoController(
             .Select(c => new { c.PhieuNghiepVu!.LoId, At = c.PhatSinhLuc, Kg = c.SoKg ?? 0m })
             .ToListAsync();
         var feedByLo = feedEntries.ToLookup(c => c.LoId, c => (c.At, c.Kg));
-
-        // Bổ sung truy vấn phiếu Mở lô chính thức (lấy khối lượng heo giống & ngày dự kiến xuất)
-        var moLoTickets = loIds.Count == 0 ? [] : await context.PhieuNghiepVus.AsNoTracking()
-            .Include(p => p.ChiTietGhiNhans)
-            .Where(p => loIds.Contains(p.LoId)
-                     && (p.LoaiPhieu == LoaiPhieuConstants.MoLo || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)))
-                     && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
-            .ToListAsync();
-        var moLoByLo = moLoTickets.GroupBy(p => p.LoId).ToDictionary(g => g.Key, g => g.OrderBy(p => p.TaoLuc).First());
 
         // Bổ sung truy vấn phiếu Cân mẫu chính thức (lấy lịch sử & cân mẫu gần nhất)
         var canMauRecords = loIds.Count == 0 ? [] : await context.ChiTietGhiNhans.AsNoTracking()
@@ -180,8 +206,14 @@ public class BaoCaoController(
         var sevenDaysAgo = DateTime.Today.AddDays(-6);
         var monthStart = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
 
+        var model = new BaoCaoTongHopViewModel
+        {
+            TrangThaiFilter = filter, LoIdFilter = loId, TuNgay = tuNgay, DenNgay = denNgay,
+            LoOptions = await LoadBatchOptionsAsync(permittedBatches)
+        };
         var monthQuotas = await feedQuotaService.GetAllQuotasForMonthAsync(DateTime.Today.Year, DateTime.Today.Month);
-        var model = new BaoCaoTongHopViewModel { TrangThaiFilter = filter };
+        var from = tuNgay?.ToDateTime(TimeOnly.MinValue);
+        var cutoff = model.HasDateFilter ? (denNgay?.ToDateTime(TimeOnly.MinValue) ?? DateTime.Today).AddDays(1) : (DateTime?)null;
 
         decimal totalFarmWeightGain = 0m;
         decimal totalEligibleFeed = 0m;
@@ -194,80 +226,49 @@ public class BaoCaoController(
             entriesByLo.TryGetValue(batch.LoId, out var entries);
             entries ??= [];
 
-            int moDan = 0, chet = 0, xuatBan = 0, ton = 0;
-            decimal kgXuat = 0m;
-            DateTime? ngayMo = null;
-            DateTime? lastActivity = null;
+            // Resolve reversals before applying the cutoff, even when a correction was entered later.
+            var effective = FcrPeriod.GetEffectiveLedgerDetails(entries);
+            var through = effective.Where(d => !cutoff.HasValue || d.PhatSinhLuc < cutoff.Value).ToList();
+            var feed = feedByLo[batch.LoId].Where(f => !cutoff.HasValue || f.At < cutoff.Value).ToList();
+            if (cutoff.HasValue && batch.NgayTao >= cutoff.Value && through.Count == 0 && feed.Count == 0)
+                continue;
 
-            foreach (var s in entries)
-            {
-                if (s.ChiTietNguon != null)
-                {
-                    int soCon = s.ChiTietNguon.SoCon ?? 0;
-                    switch (s.ChiTietNguon.LoaiGhiNhan)
-                    {
-                        case LoaiGhiNhanConstants.MoDan:
-                            moDan += soCon;
-                            ton += soCon;
-                            if (!ngayMo.HasValue || s.ChiTietNguon.PhatSinhLuc < ngayMo.Value)
-                                ngayMo = s.ChiTietNguon.PhatSinhLuc;
-                            break;
-                        case LoaiGhiNhanConstants.Chet:
-                            chet += soCon;
-                            ton -= soCon;
-                            break;
-                        case LoaiGhiNhanConstants.XuatDan:
-                            xuatBan += soCon;
-                            ton -= soCon;
-                            kgXuat += s.ChiTietNguon.SoKg ?? 0m;
-                            break;
-                    }
-                    if (!lastActivity.HasValue || s.ChiTietNguon.PhatSinhLuc > lastActivity.Value)
-                        lastActivity = s.ChiTietNguon.PhatSinhLuc;
-                }
-                else if (s.DaoButToan?.ChiTietNguon != null)
-                {
-                    int soCon = s.DaoButToan.ChiTietNguon.SoCon ?? 0;
-                    switch (s.DaoButToan.ChiTietNguon.LoaiGhiNhan)
-                    {
-                        case LoaiGhiNhanConstants.MoDan:
-                            moDan -= soCon;
-                            ton -= soCon;
-                            break;
-                        case LoaiGhiNhanConstants.Chet:
-                            chet -= soCon;
-                            ton += soCon;
-                            break;
-                        case LoaiGhiNhanConstants.XuatDan:
-                            xuatBan -= soCon;
-                            ton += soCon;
-                            kgXuat -= s.DaoButToan.ChiTietNguon.SoKg ?? 0m;
-                            break;
-                    }
-                }
-            }
+            var opening = through.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)
+                .OrderBy(d => d.PhatSinhLuc).ThenBy(d => d.ChiTietId).ToList();
+            var deaths = through.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet).ToList();
+            var sales = through.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).ToList();
 
-            var endRef = batch.DangHoatDong ? DateTime.Today : (lastActivity?.Date ?? DateTime.Today);
-            moLoByLo.TryGetValue(batch.LoId, out var effectiveOpening);
-            var effectiveOpeningAt = effectiveOpening?.ChiTietGhiNhans.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Select(d => (DateTime?)d.PhatSinhLuc).Min();
-            var startRef = (effectiveOpeningAt ?? ngayMo ?? batch.NgayTao).Date;
+            bool InPeriod(DateTime date) => !from.HasValue || date >= from.Value;
+            int moDan = opening.Sum(d => d.SoCon ?? 0);
+            int xuatBan = sales.Sum(d => d.SoCon ?? 0);
+            int ton = moDan - deaths.Sum(d => d.SoCon ?? 0) - xuatBan;
+            int moDanTrongKy = opening.Where(d => InPeriod(d.PhatSinhLuc)).Sum(d => d.SoCon ?? 0);
+            int chetTrongKy = deaths.Where(d => InPeriod(d.PhatSinhLuc)).Sum(d => d.SoCon ?? 0);
+            var salesTrongKy = sales.Where(d => InPeriod(d.PhatSinhLuc)).ToList();
+            int xuatTrongKy = salesTrongKy.Sum(d => d.SoCon ?? 0);
+            decimal kgXuat = sales.Sum(d => d.SoKg ?? 0m);
+            decimal camKg = feed.Where(f => InPeriod(f.At)).Sum(f => f.Kg);
+
+            var ngayMo = opening.FirstOrDefault()?.PhatSinhLuc;
+            var asOf = cutoff?.AddDays(-1) ?? DateTime.Today;
+            var openAtEnd = batch.DangHoatDong || (cutoff.HasValue && effective.Any(d => d.PhatSinhLuc >= cutoff.Value));
+            var lastActivity = through.Max(d => (DateTime?)d.PhatSinhLuc);
+            var endRef = openAtEnd ? asOf : (lastActivity?.Date ?? asOf);
+            var startRef = (ngayMo ?? batch.NgayTao).Date;
             var soNgay = metricService.CalculateAgeInDays(startRef, endRef);
-            var feed = feedByLo[batch.LoId];
-            var camKg = feed.Sum(f => f.Kg);
 
-            // Xử lý dữ liệu Giống & Mở lô
-            moLoByLo.TryGetValue(batch.LoId, out var phieuMoLo);
-            decimal? tongKgGiong = phieuMoLo?.ChiTietGhiNhans
-                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)
-                .Sum(c => c.SoKg);
+            decimal? tongKgGiong = opening.Count == 0 ? null : opening.Sum(d => d.SoKg ?? 0m);
             decimal? trongLuongGiongBinhQuan = (tongKgGiong.HasValue && moDan > 0)
                 ? Math.Round(tongKgGiong.Value / moDan, 1)
                 : null;
-            DateTime? duKienXuatBan = phieuMoLo?.DuKienLuc;
+            var openingDetailId = opening.FirstOrDefault()?.ChiTietId;
+            DateTime? duKienXuatBan = openingDetailId.HasValue
+                ? entries.FirstOrDefault(s => s.ChiTietNguonId == openingDetailId)?.PhieuCanCu?.DuKienLuc
+                : null;
 
             // Xử lý dữ liệu Cân mẫu
             canMauByLo.TryGetValue(batch.LoId, out var canMauList);
-            canMauList ??= [];
+            canMauList = canMauList?.Where(c => !cutoff.HasValue || c.PhatSinhLuc < cutoff.Value).ToList() ?? [];
             var canMauGanNhat = canMauList.OrderByDescending(c => c.PhatSinhLuc).ThenByDescending(c => c.ChiTietId).FirstOrDefault();
             decimal? kgCanMauGanNhat = (canMauGanNhat != null && canMauGanNhat.SoKg.HasValue && canMauGanNhat.SoCon > 0)
                 ? Math.Round(canMauGanNhat.SoKg.Value / canMauGanNhat.SoCon.Value, 1)
@@ -278,11 +279,11 @@ public class BaoCaoController(
             decimal? trongLuongHienTai = kgCanMauGanNhat;
             if (!trongLuongHienTai.HasValue)
             {
-                if (batch.DangHoatDong && soNgay > 0)
+                if (openAtEnd && soNgay > 0)
                 {
                     trongLuongHienTai = metricService.EstimateCurrentWeightKg(null, trongLuongGiongBinhQuan, soNgay, moDan);
                 }
-                else if (!batch.DangHoatDong && xuatBan > 0 && kgXuat > 0)
+                else if (!openAtEnd && xuatBan > 0 && kgXuat > 0)
                 {
                     trongLuongHienTai = Math.Round(kgXuat / xuatBan, 1);
                 }
@@ -299,7 +300,7 @@ public class BaoCaoController(
                 int daysBetween = Math.Max(1, (canMauGanNhat.PhatSinhLuc.Date - startRef).Days);
                 adg = metricService.CalculateAdgGramPerDay(kgCanMauGanNhat.Value, trongLuongGiongBinhQuan.Value, daysBetween);
             }
-            else if (!batch.DangHoatDong && xuatBan > 0 && soNgay > 0 && trongLuongHienTai.HasValue && trongLuongGiongBinhQuan.HasValue)
+            else if (!openAtEnd && xuatBan > 0 && soNgay > 0 && trongLuongHienTai.HasValue && trongLuongGiongBinhQuan.HasValue)
             {
                 adg = metricService.CalculateAdgGramPerDay(trongLuongHienTai.Value, trongLuongGiongBinhQuan.Value, soNgay);
             }
@@ -310,7 +311,7 @@ public class BaoCaoController(
                 batchesWithAdg++;
             }
 
-            var fcr = FcrPeriod.Calculate(batch.DangHoatDong, entries, feed,
+            var fcr = FcrPeriod.CalculateFromEffectiveDetails(openAtEnd, through, feed,
                 canMauList.OrderByDescending(c => c.PhatSinhLuc).ThenByDescending(c => c.ChiTietId)
                     .FirstOrDefault(c => c.SoCon > 0 && c.SoKg > 0));
             if (fcr != null)
@@ -339,12 +340,15 @@ public class BaoCaoController(
                 NgayTao = batch.NgayTao,
                 NgayMoDan = ngayMo,
                 SoNgayNuoi = soNgay,
-                SoMoDan = moDan,
-                SoChet = chet,
-                SoXuatBan = xuatBan,
+                SoMoDan = moDanTrongKy,
+                SoChet = chetTrongKy,
+                SoXuatBan = xuatTrongKy,
                 TonHienTai = ton,
+                TonDauKy = ton - moDanTrongKy + chetTrongKy + xuatTrongKy,
+                SoMoDanLuyKe = moDan,
+                SoXuatBanLuyKe = xuatBan,
                 TongCamKg = camKg,
-                TongKgXuatBan = kgXuat,
+                TongKgXuatBan = salesTrongKy.Sum(d => d.SoKg ?? 0m),
                 CamTuanThucTeKg = camTuanThucTe,
                 CamTuanDinhMucKg = camTuanDinhMuc,
                 HanMucCamThangKg = hanMucThang,
@@ -391,6 +395,19 @@ public class BaoCaoController(
         }
 
         return model;
+    }
+
+    private static string NormalizeStatus(string? value)
+    {
+        var status = value?.Trim().ToLowerInvariant();
+        return status is "active" or "closed" ? status : "all";
+    }
+
+    private static async Task<List<(long Id, string Code)>> LoadBatchOptionsAsync(
+        IQueryable<PigFarmAI.Web.Models.Entities.LoNuoi> permitted)
+    {
+        var rows = await permitted.OrderBy(l => l.MaLo).Select(l => new { l.LoId, l.MaLo }).ToListAsync();
+        return rows.Select(l => (l.LoId, l.MaLo)).ToList();
     }
 
     private static string CsvCell(string? value)

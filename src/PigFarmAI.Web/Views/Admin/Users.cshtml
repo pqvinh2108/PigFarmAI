@@ -11,7 +11,7 @@
     <header class="admin-page-heading">
         <div>
             <h1>Tài khoản và vai trò</h1>
-            <p>Tạo tài khoản, cấp vai trò, đặt lại mật khẩu hoặc khóa truy cập.</p>
+            <p>Quản lý hồ sơ, vai trò, mật khẩu và quyền đăng nhập.</p>
         </div>
         <button type="button" class="btn btn-farm-primary" data-bs-toggle="modal" data-bs-target="#createUserModal">
             <partial name="_AdminIcon" model='@("add")' />Thêm tài khoản
@@ -151,7 +151,14 @@
                                     }
                                 </td>
                                 <td class="text-end">
-                                    <div class="d-inline-flex align-items-center gap-2">
+                                    <div class="d-inline-flex flex-wrap justify-content-end align-items-center gap-2">
+                                        <a asp-action="EditUser" asp-route-userId="@user.UserId" class="btn btn-sm btn-light border"
+                                           aria-label="Sửa hồ sơ @user.UserName">Sửa hồ sơ</a>
+                                        @if (!user.DangHoatDong)
+                                        {
+                                            <a asp-action="DeleteUser" asp-route-userId="@user.UserId" class="btn btn-sm btn-light border text-danger"
+                                               aria-label="Xóa tài khoản @user.UserName">Xóa</a>
+                                        }
                                         <!-- Form đổi vai trò -->
                                         <form asp-action="AssignRole" method="post" class="d-inline-flex align-items-center gap-1">
                                             @Html.AntiForgeryToken()
@@ -172,7 +179,7 @@
                                         <button type="button" class="btn btn-sm btn-light border text-warning" 
                                                 title="Đặt lại mật khẩu cho người dùng này"
                                                 aria-label="Đặt lại mật khẩu"
-                                                onclick="openResetPasswordModal('@user.UserId', '@user.UserName', '@user.HoTen')">
+                                                data-reset-user="@user.UserId" data-reset-name="@user.UserName" data-reset-full-name="@user.HoTen">
                                             <partial name="_AdminIcon" model='@("key")' />
                                         </button>
 
@@ -183,7 +190,7 @@
                                             <button type="submit" class="btn btn-sm btn-light border @(user.DangHoatDong ? "text-danger" : "text-success")" 
                                                     title="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
                                                     aria-label="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
-                                                    onclick="return confirm('Bạn có chắc chắn muốn thay đổi trạng thái hoạt động của tài khoản @user.UserName?');">
+                                                    onclick="return confirm('Xác nhận đổi trạng thái đăng nhập của tài khoản?');">
                                                 <partial name="_AdminIcon" model='@(user.DangHoatDong ? "lock" : "unlock")' />
                                             </button>
                                         </form>
@@ -226,8 +233,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Mật khẩu khởi tạo <span class="text-danger">*</span></label>
-                        <input type="password" name="Password" class="form-control" placeholder="Tối thiểu 6 ký tự" required minlength="6" value="PigFarm@2026" />
-                        <div class="form-text">Mật khẩu mặc định gợi ý: <code>PigFarm@2026</code></div>
+                        <input type="password" name="Password" class="form-control" placeholder="Tối thiểu 6 ký tự" required minlength="6" autocomplete="new-password" />
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Vai trò hệ thống <span class="text-danger">*</span></label>
@@ -293,6 +299,11 @@
 
 @section Scripts {
     <script>
+        document.querySelectorAll('[data-reset-user]').forEach(button => {
+            button.addEventListener('click', () =>
+                openResetPasswordModal(button.dataset.resetUser, button.dataset.resetName, button.dataset.resetFullName));
+        });
+
         function openResetPasswordModal(userId, userName, hoTen) {
             document.getElementById('resetUserId').value = userId;
             document.getElementById('resetUserDisplay').innerText = userName + (hoTen ? ' (' + hoTen + ')' : '');

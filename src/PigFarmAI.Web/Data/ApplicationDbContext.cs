@@ -13,12 +13,15 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<LoNuoi> LoNuois => Set<LoNuoi>();
     public DbSet<PhanCong> PhanCongs => Set<PhanCong>();
     public DbSet<PhieuNghiepVu> PhieuNghiepVus => Set<PhieuNghiepVu>();
+    public DbSet<TepDinhKem> TepDinhKems => Set<TepDinhKem>();
     public DbSet<ChiTietGhiNhan> ChiTietGhiNhans => Set<ChiTietGhiNhan>();
     public DbSet<SoPhatSinh> SoPhatSinhs => Set<SoPhatSinh>();
     public DbSet<NhatKyNgay> NhatKyNgays => Set<NhatKyNgay>();
     public DbSet<LichSuXuLy> LichSuXuLys => Set<LichSuXuLy>();
     public DbSet<LoginAuditEvent> LoginAuditEvents => Set<LoginAuditEvent>();
     public DbSet<AiUsageEvent> AiUsageEvents => Set<AiUsageEvent>();
+    public DbSet<LichSuHoiDapAI> LichSuHoiDapAIs => Set<LichSuHoiDapAI>();
+    public DbSet<CauHinhHeThong> CauHinhHeThongs => Set<CauHinhHeThong>();
 
     public DbSet<KyKhoa> KyKhoas => Set<KyKhoa>();
     public DbSet<KeHoachCam> KeHoachCams => Set<KeHoachCam>();
@@ -45,6 +48,25 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<CauHinhHeThong>(entity =>
+        {
+            entity.Property(s => s.Id).ValueGeneratedNever();
+            entity.Property(s => s.PhienBan).IsConcurrencyToken();
+            entity.ToTable(t => t.HasCheckConstraint("CK_CauHinhHeThong_Id", "[Id] = 1"));
+        });
+
+        builder.Entity<LichSuHoiDapAI>(entity =>
+        {
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(h => h.NguoiDungId);
+            entity.HasIndex(h => new { h.NguoiDungId, h.PhamVi, h.LoId, h.KhoaQuyen, h.Id });
+        });
+
+        builder.Entity<TepDinhKem>(entity =>
+        {
+            entity.HasKey(t => t.TepId);
+            entity.HasOne(t => t.Phieu).WithMany().HasForeignKey(t => t.PhieuId);
+        });
 
         // Chuong
         builder.Entity<Chuong>(entity =>

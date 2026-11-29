@@ -1,7 +1,12 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models.Constants;
+using PigFarmAI.Web.Models.Entities;
 using PigFarmAI.Web.Services;
 using static Microsoft.Playwright.Assertions;
 
@@ -73,6 +78,45 @@ static class BrowserWorkflowChecks
             }
             if (!layoutOnly)
             {
+                var adminPage = await Session("admin");
+                await adminPage.GotoAsync("/Admin/Users");
+                await adminPage.GetByRole(AriaRole.Button, new() { Name = "Thêm tài khoản" }).ClickAsync();
+                var newUser = adminPage.Locator("#createUserModal");
+                await newUser.Locator("[name='UserName']").FillAsync("browser-maintenance");
+                await newUser.Locator("[name='HoTen']").FillAsync("Browser maintenance");
+                await newUser.Locator("[name='Email']").FillAsync("browser-maintenance@checks.invalid");
+                await newUser.Locator("[name='Password']").FillAsync(password);
+                await Submit(adminPage, "/CreateUser");
+                var targetRow = adminPage.Locator("#tableUsers tbody tr").Filter(new() { HasText = "browser-maintenance@checks.invalid" });
+                await targetRow.GetByRole(AriaRole.Link, new() { Name = "Sửa hồ sơ browser-maintenance" }).ClickAsync();
+                await adminPage.GetByLabel("Họ và tên").FillAsync("Hồ sơ kiểm thử Edge");
+                await adminPage.GetByLabel("Số điện thoại").FillAsync("+84901234567");
+                await Submit(adminPage, "/EditUser");
+                await Expect(adminPage.GetByText("Hồ sơ kiểm thử Edge", new() { Exact = true })).ToBeVisibleAsync();
+                adminPage.Dialog += AcceptDialog;
+                try { await targetRow.GetByRole(AriaRole.Button, new() { Name = "Khóa tài khoản", Exact = true }).ClickAsync(); }
+                finally { adminPage.Dialog -= AcceptDialog; }
+                await targetRow.GetByRole(AriaRole.Link, new() { Name = "Xóa tài khoản browser-maintenance" }).ClickAsync();
+                await Expect(adminPage.GetByText("Thao tác này sẽ xóa vĩnh viễn tài khoản", new() { Exact = false })).ToBeVisibleAsync();
+                await Submit(adminPage, "/DeleteUser");
+                await Expect(adminPage.GetByText("Đã xóa tài khoản.", new() { Exact = true })).ToBeVisibleAsync();
+                await Expect(targetRow).ToHaveCountAsync(0);
+                await adminPage.GotoAsync("/Admin/Settings");
+                await adminPage.GetByLabel("Bật hỏi đáp AI").UncheckAsync();
+                await adminPage.GetByLabel("Mô hình OpenAI").FillAsync("gpt-4.1-edge-check");
+                await Submit(adminPage, "/Settings");
+                await Expect(adminPage.GetByLabel("Mô hình OpenAI")).ToHaveValueAsync("gpt-4.1-edge-check");
+                var aiOwner = await Session("owner");
+                await aiOwner.GotoAsync("/TroLyAI");
+                await Expect(aiOwner.GetByText("Quản trị viên đã tắt hỏi đáp AI.", new() { Exact = false })).ToBeVisibleAsync();
+                adminPage = await Session("admin");
+                await adminPage.GotoAsync("/Admin/Settings");
+                await adminPage.GetByLabel("Bật hỏi đáp AI").CheckAsync();
+                await adminPage.GetByLabel("Mô hình OpenAI").FillAsync("");
+                await Submit(adminPage, "/Settings");
+                await Expect(adminPage.GetByLabel("Bật hỏi đáp AI")).ToBeCheckedAsync();
+                Pass("admin edits and deletes an unused account and changes persisted AI settings");
+
                 var owner = await Session("owner");
                 var at = DateTime.Today.AddDays(-8).AddHours(8);
                 await owner.GotoAsync("/PhieuNghiepVu/CreateMoLo?loId=" + loId);
@@ -89,8 +133,43 @@ static class BrowserWorkflowChecks
                 await Expect(owner.Locator("#openingReview")).ToBeVisibleAsync();
                 await owner.Locator("#openingReview").GetByRole(AriaRole.Button, new() { Name = "Xác nhận và ghi sổ" }).ClickAsync();
                 await owner.WaitForLoadStateAsync();
-                await State(db, "BROWSER-OPEN", "CHINH_THUC");
+                var openingId = await State(db, "BROWSER-OPEN", "CHINH_THUC");
                 await Expect(owner.GetByText("Tồn đàn hiện tại: 100 con (8 ngày tuổi)", new() { Exact = true })).ToBeVisibleAsync();
+                string HistoryKey(string scopeIds) => Convert.ToHexString(
+                    SHA256.HashData(Encoding.UTF8.GetBytes($"{AppRoles.ChuTrai}:{scopeIds}")));
+                var batchCode = await db.LoNuois.Where(l => l.LoId == loId).Select(l => l.MaLo).SingleAsync();
+                db.LichSuHoiDapAIs.AddRange(
+                    new LichSuHoiDapAI { NguoiDungId = "owner", PhamVi = "CHUNG", KhoaQuyen = HistoryKey(""),
+                        CauHoi = "Câu hỏi chung đã lưu", TraLoi = "Câu trả lời chung đã lưu", TaoLuc = DateTimeOffset.UtcNow },
+                    new LichSuHoiDapAI { NguoiDungId = "owner", PhamVi = "MOT_LO", LoId = loId,
+                        KhoaQuyen = HistoryKey(loId.ToString(CultureInfo.InvariantCulture)), CauHoi = "Tồn đàn của lô?",
+                        TraLoi = "Lịch sử xác nhận 100 con.", TaoLuc = DateTimeOffset.UtcNow,
+                        NguonJson = JsonSerializer.Serialize(new[] { new { LoId = loId, MaLo = batchCode, Ngay = at.Date,
+                            Nguon = "Mở đàn", PhieuId = openingId, MaPhieu = "BROWSER-OPEN",
+                            TrangThaiPhieu = "Chính thức", NhatKy = "Chưa có nhật ký" } }) });
+                await db.SaveChangesAsync();
+                await owner.GotoAsync("/TroLyAI");
+                var aiPage = owner.Locator("[data-ai-root='page']");
+                await Expect(aiPage.GetByText("Câu trả lời chung đã lưu", new() { Exact = true })).ToBeVisibleAsync();
+                await owner.Locator("label[for='scopeMotLo']").ClickAsync();
+                await owner.Locator("#aiSelectedLoId").SelectOptionAsync(loId.ToString(CultureInfo.InvariantCulture));
+                await Expect(aiPage.GetByText("Lịch sử xác nhận 100 con.", new() { Exact = true })).ToBeVisibleAsync();
+                await aiPage.GetByText("Nguồn số liệu tiêu biểu", new() { Exact = true }).ClickAsync();
+                await Expect(aiPage.GetByRole(AriaRole.Link, new() { Name = "BROWSER-OPEN" }))
+                    .ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex($@"/PhieuNghiepVu/Details\?id={openingId}$"));
+                await Expect(aiPage.GetByText("Một số ngày trong nguồn chưa chốt", new() { Exact = false })).ToBeVisibleAsync();
+                await owner.GotoAsync("/");
+                await owner.Locator("#aiChatbotToggle").ClickAsync();
+                var widget = owner.Locator("#aiChatbotPanel");
+                await Expect(widget.GetByText("Câu trả lời chung đã lưu", new() { Exact = true })).ToBeVisibleAsync();
+                owner.Dialog += AcceptDialog;
+                try { await widget.GetByRole(AriaRole.Button, new() { Name = "Xóa lịch sử chat" }).ClickAsync(); }
+                finally { owner.Dialog -= AcceptDialog; }
+                await Expect(widget.GetByText("Câu trả lời chung đã lưu", new() { Exact = true })).ToHaveCountAsync(0);
+                if (await db.LichSuHoiDapAIs.AnyAsync(h => h.NguoiDungId == "owner" && h.PhamVi == "CHUNG") ||
+                    !await db.LichSuHoiDapAIs.AnyAsync(h => h.NguoiDungId == "owner" && h.PhamVi == "MOT_LO" && h.LoId == loId))
+                    throw new InvalidOperationException("Clearing widget history must remove only the selected server conversation.");
+                Pass("AI page and widget share server history, render verified sources and clear only the selected scope");
                 await owner.GotoAsync("/");
                 await Expect(owner.Locator("#mainContent")).ToBeVisibleAsync();
                 Pass("owner dashboard renders with an opened batch");
@@ -164,6 +243,8 @@ static class BrowserWorkflowChecks
                 await Approve(manager, countId);
                 await State(db, "BROWSER-COUNT", "CHINH_THUC");
                 if (await db.SoPhatSinhs.AnyAsync(s => s.PhieuCanCuId == countId)) throw new Exception("Physical count changed stock.");
+                await manager.GotoAsync("/KiemDem");
+                await Submit(manager, "/Reconcile", "button:has-text('BROWSER-COUNT')");
 
                 owner = await Session("owner");
                 await owner.GotoAsync("/PhieuNghiepVu/CreateXuatBan?loId=" + loId);
@@ -171,14 +252,55 @@ static class BrowserWorkflowChecks
                 await Fill(owner, "PhatSinhLuc", Time(at.AddDays(4)));
                 await Fill(owner, "SoLuongXuat", "99"); await Fill(owner, "TongKhoiLuongKg", "9900");
                 await SubmitWithConfirmation(owner, "CreateXuatBan", "button[name='XacNhanNgay'][value='true']");
-                await State(db, "BROWSER-SALE", "CHINH_THUC");
+                var saleId = await State(db, "BROWSER-SALE", "CHINH_THUC");
+                await owner.GotoAsync("/PhieuNghiepVu/Details/" + saleId);
+                await owner.GetByLabel("Tệp chứng từ").SetInputFilesAsync(new FilePayload
+                {
+                    Name = "chung-tu-ban.png",
+                    MimeType = "image/png",
+                    Buffer = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=")
+                });
+                await Submit(owner, "/UploadAttachment");
+                await Expect(owner.GetByText("chung-tu-ban.png", new() { Exact = true })).ToBeVisibleAsync();
+                await Expect(owner.GetByRole(AriaRole.Link, new() { Name = "Tải xuống chung-tu-ban.png" })).ToBeVisibleAsync();
+                await SubmitWithConfirmation(owner, "/DeleteAttachment", "button[type=submit]");
+                await Expect(owner.GetByText("chung-tu-ban.png", new() { Exact = true })).ToHaveCountAsync(0);
+                Pass("owner uploads and deletes a private sale attachment from the ticket page");
                 if (await new SoPhatSinhService(db).GetCurrentStockAsync(loId) != 0) throw new Exception("Browser sale stock is not zero.");
+                await db.NhatKyNgays.Where(n => n.LoId == loId && n.ChotLuc == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(n => n.ChotLuc, DateTime.Now));
+                manager = await Session("manager");
+                await manager.GotoAsync("/LoNuoi/Details/" + loId);
+                await manager.Locator("#lifecycleReason").FillAsync("All pigs sold; browser test complete");
+                await Submit(manager, "/ProposeLifecycle");
+                owner = await Session("owner");
                 await owner.GotoAsync("/LoNuoi/Details/" + loId);
-                await owner.Locator("[data-bs-target='#closeBatchModal']").ClickAsync();
-                await owner.Locator("#closeBatchModal [name=lyDo]").FillAsync("All pigs sold; browser test complete");
-                await Submit(owner, "/CloseBatch");
+                await Submit(owner, "/ReviewLifecycle", "button[value='true']");
                 if (!await db.LoNuois.AsNoTracking().AnyAsync(l => l.LoId == loId && !l.DangHoatDong)) throw new Exception("Browser closure was not persisted.");
-                Pass("owner closes batch through confirmation modal");
+                Pass("manager proposes closure and owner approves it");
+                manager = await Session("manager");
+                await manager.GotoAsync("/LoNuoi/Details/" + loId);
+                await manager.Locator("#lifecycleReason").FillAsync("Review records from the closed batch");
+                await Submit(manager, "/ProposeLifecycle");
+                owner = await Session("owner");
+                await owner.GotoAsync("/LoNuoi/Details/" + loId);
+                await Submit(owner, "/ReviewLifecycle", "button[value='true']");
+                if (!await db.LoNuois.AnyAsync(l => l.LoId == loId && l.DangHoatDong) ||
+                    await new SoPhatSinhService(db).GetCurrentStockAsync(loId) != 0)
+                    throw new Exception("Browser reopening must reactivate the batch without adding stock.");
+                Pass("manager proposes reopening and owner approves it without adding stock");
+                await owner.GotoAsync("/BaoCao");
+                await owner.GetByLabel("Từ ngày").FillAsync(at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                await owner.GetByLabel("Đến ngày").FillAsync(at.AddDays(4).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                await owner.Locator("#reportBatch").SelectOptionAsync(loId.ToString(CultureInfo.InvariantCulture));
+                await Expect(owner.GetByText("Tồn đàn cuối kỳ", new() { Exact = true })).ToBeVisibleAsync();
+                foreach (var (label, name) in new[] { ("Xuất Excel", "bao-cao.xlsx"), ("Xuất PDF", "bao-cao.pdf") })
+                {
+                    var download = await owner.RunAndWaitForDownloadAsync(async () =>
+                        await owner.GetByRole(AriaRole.Link, new() { Name = label }).ClickAsync());
+                    await download.SaveAsAsync(Path.Combine(output, name));
+                }
+                Pass("report filters update results and Excel/PDF download links");
             }
 
             foreach (var role in new[] { "owner", "manager", "staff", "admin" })

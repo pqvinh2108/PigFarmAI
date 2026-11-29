@@ -1,8 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.EntityFrameworkCore;
 
 namespace PigFarmAI.Web.Models.Entities;
 
+[Table("NhatKyDangNhaps")]
 [Index(nameof(OccurredUtc), nameof(Id))]
 [Index(nameof(UserId), nameof(Succeeded), nameof(OccurredUtc))]
 public sealed class LoginAuditEvent
@@ -17,6 +19,7 @@ public sealed class LoginAuditEvent
     [MaxLength(32)] public string OperatingSystem { get; set; } = "";
 }
 
+[Table("NhatKySuDungAIs")]
 [Index(nameof(OccurredUtc), nameof(Id))]
 [Index(nameof(UserId), nameof(OccurredUtc))]
 public sealed class AiUsageEvent

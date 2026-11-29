@@ -118,7 +118,7 @@ Trong phiên hiện tại chỉ xác nhận trực tiếp các lệnh Git và vi
 - Xuất bán có kiểm tra tồn đàn và giao dịch đầy đủ.
 - Điều chỉnh số liệu, bút toán đảo, phiếu thay thế.
 - Khóa kỳ chăn nuôi theo tháng; không đồng nhất với chức năng chốt ngày đã có.
-- Nhập/xuất Excel, quản lý chứng từ, tiêm phòng và điều trị.
+- Nhập/xuất Excel và quản lý chứng từ.
 - Luồng sửa phiếu bị trả lại và kết thúc/mở lại lô.
 - AI truy vấn số liệu trang trại theo quyền và cung cấp nguồn chứng minh.
 - Kiểm thử tích hợp SQL Server, truy cập lịch sử phân công, thao tác đồng thời và hiệu năng dữ liệu lớn.

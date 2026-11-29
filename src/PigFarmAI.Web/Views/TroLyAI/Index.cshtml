@@ -1,6 +1,7 @@
 @{
     ViewData["Title"] = "Trợ lý AI";
     bool configured = ViewBag.IsConfigured == true;
+    bool enabled = ViewBag.AiEnabled != false;
     bool isChuTrai = ViewBag.IsChuTrai == true;
     bool isQuanLy = ViewBag.IsQuanLy == true;
     bool isNhanVien = ViewBag.IsNhanVien == true;
@@ -20,7 +21,7 @@
         <div class="d-flex align-items-center gap-2">
             <span class="subtle-chip">
                 <span class="status-dot" style="background:@(configured ? "#4b9256" : "#b68b45")"></span>
-                @(configured ? "Đã cấu hình API key · chưa kiểm tra kết nối" : "Chưa cấu hình API key")
+                @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? "Đã cấu hình API key · chưa kiểm tra kết nối" : "Chưa cấu hình API key")
             </span>
         </div>
     </div>
@@ -28,7 +29,7 @@
     @if (!configured)
     {
         <div class="alert alert-warning mb-4" role="status">
-            <i class="bi bi-key me-2"></i><strong>Trợ lý chưa được kích hoạt API key.</strong> Vui lòng liên hệ quản trị viên cấu hình API key trên máy chủ để kích hoạt trợ lý AI.
+            <i class="bi bi-key me-2"></i>@(enabled ? "Trợ lý chưa có khóa API trên máy chủ." : "Quản trị viên đã tắt hỏi đáp AI. Bạn vẫn có thể xem và xóa lịch sử.")
         </div>
     }
 
@@ -77,7 +78,10 @@
     </div>
 
     <div class="ai-workspace">
-        <section class="ai-chatbot-page card-modern" aria-label="Khung chatbot Trợ lý AI" data-ai-root="page" data-configured="@configured.ToString().ToLowerInvariant()" data-ai-user="@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)">
+        <section class="ai-chatbot-page card-modern" aria-label="Khung chatbot Trợ lý AI" data-ai-root="page"
+                 data-configured="@configured.ToString().ToLowerInvariant()" data-history-url="@Url.Action("History", "TroLyAI")"
+                 data-clear-url="@Url.Action("ClearHistory", "TroLyAI")" data-ticket-url="@Url.Action("Details", "PhieuNghiepVu", new { id = "" })"
+                 data-ledger-url="@Url.Action("Index", "SoPhatSinh")">
             <header class="ai-chatbot-header">
                 <div class="ai-chatbot-identity">
                     <div class="ai-bot-avatar">
@@ -87,12 +91,12 @@
                         <strong>PigFarm Copilot</strong>
                         <small>
                             <span class="ai-fab-dot @(configured ? "online" : "offline")"></span>
-                            @(configured ? $"Sẵn sàng phục vụ {roleTitle}" : "Tạm ngưng do thiếu API key")
+                            @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? $"Sẵn sàng phục vụ {roleTitle}" : "Tạm ngưng do thiếu API key")
                         </small>
                     </div>
                 </div>
                 <button type="button" class="btn btn-sm btn-light bg-white text-success fw-semibold js-ai-reset">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i> Cuộc trò chuyện mới
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Xóa lịch sử
                 </button>
             </header>
 

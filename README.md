@@ -60,6 +60,8 @@ Lệnh này cập nhật database được cấu hình trên máy bạn. GitHub 
 
 ### 4. Khởi tạo tài khoản thử nghiệm
 
+Quyền Quản trị viên đầu tiên được cấp thông qua khởi tạo tài khoản từ cấu hình máy chủ. Hãy hoàn tất bước này trước khi mở đăng ký cho người dùng.
+
 Chỉ trên database phát triển mới, đặt mật khẩu mạnh do bạn tự chọn:
 
 ```bash

@@ -388,6 +388,8 @@ public class CongViecHangNgayItemViewModel
 
 public class DieuChinhCreateViewModel
 {
+    public long? PhieuDieuChinhId { get; set; }
+    public string? RowVersionBase64 { get; set; }
     public long PhieuGocId { get; set; }
     public string MaPhieuGoc { get; set; } = string.Empty;
     public string LoaiPhieuGoc { get; set; } = string.Empty;

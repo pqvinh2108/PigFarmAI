@@ -1,0 +1,34 @@
+@model PigFarmAI.Web.Models.ViewModels.AdminEditUserViewModel
+@{
+    ViewData["Title"] = "Sửa hồ sơ tài khoản";
+}
+
+<div class="page-container admin-page">
+    <header class="admin-page-heading">
+        <div><h1>@ViewData["Title"]</h1><p>@Model.UserName</p></div>
+        <a asp-action="Users" class="btn btn-farm-outline">Danh sách tài khoản</a>
+    </header>
+    <form asp-action="EditUser" method="post" class="admin-panel p-4 col-lg-7">
+        <input asp-for="UserId" type="hidden" />
+        <input asp-for="ConcurrencyStamp" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-2" role="alert"></div>
+        <div class="mb-3">
+            <label asp-for="HoTen" class="form-label"></label>
+            <input asp-for="HoTen" class="form-control" autocomplete="off" maxlength="100" required />
+            <span asp-validation-for="HoTen" class="text-danger"></span>
+        </div>
+        <div class="mb-3">
+            <label asp-for="Email" class="form-label"></label>
+            <input asp-for="Email" class="form-control" type="email" autocomplete="off" maxlength="256"
+                   aria-describedby="adminEmailHint" required />
+            <div class="form-text" id="adminEmailHint">Đổi email sẽ yêu cầu tài khoản xác thực địa chỉ mới.</div>
+            <span asp-validation-for="Email" class="text-danger"></span>
+        </div>
+        <div class="mb-3">
+            <label asp-for="PhoneNumber" class="form-label"></label>
+            <input asp-for="PhoneNumber" class="form-control" type="tel" autocomplete="off" maxlength="30" />
+            <span asp-validation-for="PhoneNumber" class="text-danger"></span>
+        </div>
+        <button type="submit" class="btn btn-farm-primary">Lưu hồ sơ</button>
+    </form>
+</div>

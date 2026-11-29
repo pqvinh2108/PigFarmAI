@@ -33,7 +33,7 @@ So sánh Git: thêm 1 commit, thay đổi 36 file, 3950 dòng thêm và 392 dòn
 | Thống nhất chỉ số | Có tiến triển lớn nhờ service chung; còn phải đối chiếu nguồn dữ liệu/ngày đo ở từng màn hình |
 | OpenAI | Đã dùng metric service, nhưng các lỗi ngày/ADG, scope và lịch sử tài khoản vẫn còn ở commit mới; đã sửa local trong phiên này |
 | Phân quyền/đồng thời | Có nguyên tắc 4 mắt, nhưng commit mở quá rộng quyền theo lô đang hoạt động; đã siết lại local và kiểm thử SQL |
-| Tiêm phòng/điều trị/chứng từ | Chưa có module hoàn chỉnh tương ứng đặc tả; có hằng số hoặc trường ghi chú chưa đủ |
+| Chứng từ đính kèm | Chưa có module đính kèm tệp theo quyền truy cập phiếu |
 | Excel/báo cáo/hiệu năng | Có chức năng và kiểm thử nền; chưa kiểm thử toàn diện dữ liệu lớn/concurrency/nhập lỗi |
 | Kiểm thử SQL/toàn luồng | Phiên này bổ sung và chạy SQL thật cho các ca dưới đây; còn thiếu kiểm thử HTTP/cookie/antiforgery và giao diện toàn luồng |
 
@@ -81,7 +81,7 @@ dotnet run --project tests/PigFarmAI.Checks/PigFarmAI.Checks.csproj -- --sql
 - [ ] Làm bền dữ liệu kế hoạch cám (lưu SQL hoặc cơ chế phù hợp), không âm/vượt tổng quỹ khi cập nhật, kiểm tra đồng thời và audit; quyết định có làm sổ kho không.
 - [ ] Đối chiếu chỉ số giữa tất cả màn hình, gồm sau điều chỉnh mở đàn/cân mẫu/xuất bán; dọn các nhãn lịch cũ.
 - [ ] Kiểm thử chat theo tài khoản/phạm vi trong trình duyệt; thử API thật với key riêng trên máy và dữ liệu mẫu được phép gửi.
-- [ ] Tiêm phòng/điều trị và chứng từ theo phạm vi nhóm thống nhất.
+- [ ] Quản lý chứng từ đính kèm theo phạm vi nhóm thống nhất.
 - [ ] Kiểm thử HTTP/giao diện trên 4 vai trò, nhập Excel lỗi/trùng/dữ liệu lớn, hiệu năng truy vấn và kế hoạch sao lưu.
 - [ ] Cập nhật README, hướng dẫn database/cấu hình, tình trạng chức năng và bàn giao.
 
