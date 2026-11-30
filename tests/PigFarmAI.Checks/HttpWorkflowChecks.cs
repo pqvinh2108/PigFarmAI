@@ -212,12 +212,23 @@ static class HttpWorkflowChecks
                 Check(result.StatusCode == HttpStatusCode.NotFound, "web bootstrap page has been removed");
             using (var result = await staff.GetAsync("/Admin/Activity?kind=ai")) Check(Denied(result), "staff cannot access AI usage");
             using (var result = await staff.GetAsync("/Admin/Activity")) Check(Denied(result), "staff cannot access login audit");
-            Check(await db.LoginAuditEvents.AnyAsync(e => e.UserId == "owner" && e.Succeeded)
-                && await db.LoginAuditEvents.AnyAsync(e => !e.Succeeded),
+            Check(await db.LoginAuditEvents.AnyAsync(e => e.UserId == "owner" && e.Result == "SUCCESS")
+                && await db.LoginAuditEvents.AnyAsync(e => e.Result == "FAILED"),
                 "login audit records successful and failed attempts");
             using (var result = await admin.GetAsync("/Admin/Activity?userId=owner&result=success"))
                 Check(result.IsSuccessStatusCode && (await result.Content.ReadAsStringAsync()).Contains("Nhật ký đăng nhập"),
                     "admin login audit renders with account and success filters");
+            db.LoginAuditEvents.Add(new LoginAuditEvent
+            {
+                UserId = "owner", OccurredUtc = DateTime.UtcNow, Result = "TWO_FACTOR", Device = "Two-factor fixture"
+            });
+            await db.SaveChangesAsync();
+            using (var pendingLogins = await admin.GetAsync("/Admin/Activity?userId=owner&result=pending"))
+                Check(pendingLogins.IsSuccessStatusCode && (await pendingLogins.Content.ReadAsStringAsync()).Contains("Two-factor fixture"),
+                    "two-factor outcomes are visible in the pending login filter");
+            using (var failedLogins = await admin.GetAsync("/Admin/Activity?userId=owner&result=failed"))
+                Check(failedLogins.IsSuccessStatusCode && !(await failedLogins.Content.ReadAsStringAsync()).Contains("Two-factor fixture"),
+                    "the failed login filter excludes pending two-factor outcomes");
             db.AiUsageEvents.Add(new AiUsageEvent
             {
                 UserId = "owner", OccurredUtc = DateTime.UtcNow, StatusCode = 200,
@@ -325,6 +336,16 @@ static class HttpWorkflowChecks
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateMoLo", new { LoId = batch.LoId, MaPhieu = "HTTP-OPEN", SoLuongHeo = 100, TongKhoiLuongKg = 2000, PhatSinhLuc = openingAt, RequestKey = Guid.NewGuid(), XacNhanNgay = true }))
                 Check(IsRedirect(result), "opening form accepted");
             var opening = await TicketState(db, "HTTP-OPEN", TrangThaiPhieuConstants.ChinhThuc);
+            using (var result = await Post(owner, "/BaoCao", "/BaoCao/SetMonthlyFeedQuota",
+                new { loId = batch.LoId, quotaKg = 1000 }))
+                Check(IsRedirect(result), "owner submits the monthly feed quota");
+            using (var result = await Post(manager, "/BaoCao", "/BaoCao/SetWeeklyFeedAllocations",
+                new { loId = batch.LoId, week1Kg = 100, week2Kg = 200, week3Kg = 0, week4Kg = 300 }))
+                Check(IsRedirect(result), "assigned manager submits weekly feed allocations");
+            var feedPlan = await db.KeHoachCams.AsNoTracking().Include(k => k.CacTuan).SingleAsync(k => k.LoId == batch.LoId);
+            Check(feedPlan.QuotaKg == 1000 && feedPlan.NguoiCapNhatId == "owner" && feedPlan.NguoiPhanChiaId == "manager" &&
+                feedPlan.CacTuan.OrderBy(t => t.TuanSo).Select(t => t.SoKg).SequenceEqual([100m, 200m, 0m, 300m]),
+                "feed quota forms preserve weekly rows and authenticated account IDs");
             using (var result = await staff.GetAsync($"/PhieuNghiepVu?loId={batch.LoId}&loaiPhieu=MO_LO"))
                 Check(result.IsSuccessStatusCode && !(await result.Content.ReadAsStringAsync()).Contains(opening.MaPhieu),
                     "staff ticket list excludes opening tickets even with a type filter");
@@ -371,6 +392,12 @@ static class HttpWorkflowChecks
                 Check(IsRedirect(result), "staff uploads a document to their own draft");
             }
             var attachmentId = await db.TepDinhKems.Where(t => t.PhieuId == care.PhieuId).Select(t => t.TepId).SingleAsync();
+            using (var detail = await manager.GetAsync(careUrl))
+            {
+                var html = await detail.Content.ReadAsStringAsync();
+                Check(detail.IsSuccessStatusCode && html.Contains("chung-tu.png") &&
+                    Regex.IsMatch(html, @"0[.,]1 KB"), "ticket details show size derived from SQL file contents");
+            }
             var attachmentUrl = $"/PhieuNghiepVu/ReadAttachment/{care.PhieuId}?tepId={attachmentId}";
             using (var result = await manager.GetAsync(attachmentUrl))
                 Check(result.IsSuccessStatusCode && result.Content.Headers.ContentType?.MediaType == "image/png" &&
@@ -428,7 +455,7 @@ static class HttpWorkflowChecks
             await Approve(manager, care.PhieuId);
             await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChinhThuc);
             await Stock(db, batch.LoId, 98);
-            var lateMovement = await db.SoPhatSinhs.AsNoTracking().Include(s => s.ChiTietNguon).SingleAsync(s => s.PhieuCanCuId == care.PhieuId);
+            var lateMovement = await db.SoPhatSinhs.AsNoTracking().Include(s => (s as ButToanGoc)!.ChiTiet).SingleAsync(s => s.PhieuCanCuId == care.PhieuId);
             Check(lateMovement.ChiTietNguon!.PhatSinhLuc.Date == careData.PhatSinhLuc.Date && lateMovement.GhiSoLuc >= lateEntryRecordedAfter,
                 "late-entered ticket keeps its effective date and records the later posting time");
             using (var result = await Post(manager, "/PhieuNghiepVu/CreateCanMau?loId=" + batch.LoId, "/PhieuNghiepVu/CreateCanMau", new { LoId = batch.LoId, MaPhieu = "HTTP-WEIGH", SoConCanMau = 10, TongKhoiLuongMauKg = 300, PhatSinhLuc = openingAt.AddDays(3), PhuongPhap = "Sample", RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check(IsRedirect(result), "manager sends weighing ticket");

@@ -184,7 +184,7 @@ static class SqlRegressionChecks
                 await tx.CommitAsync();
             }
             Require(await ledger.GetCurrentStockAsync(loId) == 70, "initial SQL stock");
-            await Controller(owner).Ask(new() { Message = "Analyze", Scope = "MOT_LO", LoId = loId }, default);
+            var firstAnswer = await Controller(owner).Ask(new() { Message = "Analyze", Scope = "MOT_LO", LoId = loId }, default);
             Require(capture.Context?.Contains("1000 g/ngày") == true, "AI ADG uses 10 measured days, not 40 dossier days or 20 current days");
             Require(capture.Context?.Contains("mở đàn: 20 ngày") == true, "AI age starts at opening");
             Require(capture.Context?.Contains("FCR đến mốc cân") == true && capture.Context.Contains(1.43m.ToString("0.00") + " kg cám/kg tăng trọng"), "AI FCR excludes the later sale and uses stock at the weighing time");
@@ -192,6 +192,8 @@ static class SqlRegressionChecks
                 ((ObjectResult)action).Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             var savedAi = JsonResult(await Controller(owner).History("MOT_LO", loId, default)).GetProperty("items");
             var aiSources = savedAi[0].GetProperty("sources").EnumerateArray().ToList();
+            Require(savedAi[0].GetProperty("sources").GetRawText() ==
+                JsonResult(firstAnswer).GetProperty("sources").GetRawText(), "history preserves the original source order and response shape");
             Require(savedAi[0].GetProperty("question").GetString() == "Analyze" &&
                 aiSources.Any(s => s.GetProperty("maPhieu").GetString() == "SAMPLE" &&
                     s.GetProperty("nhatKy").GetString() == "Đã chốt") &&
@@ -221,12 +223,12 @@ static class SqlRegressionChecks
             var correction = Ticket("FIX-CARE", "DIEU_CHINH",
                 new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CHET", SoCon = 2, PhatSinhLuc = openingAt.AddDays(5) },
                 new ChiTietGhiNhan { STT = 2, LoaiGhiNhan = "CAM", SoKg = 100, PhatSinhLuc = openingAt.AddDays(5) });
-            correction.MaNguonNgoai = "DIEUCHINH_PHIEU:" + care.PhieuId;
+            correction.PhieuGocId = care.PhieuId;
             db.PhieuNghiepVus.Add(correction);
             await db.SaveChangesAsync();
             await using (var tx = await db.Database.BeginTransactionAsync())
             {
-                var result = await ledger.PostDieuChinhPhieuAsync(correction.PhieuId, care.PhieuId, "owner");
+                var result = await ledger.PostDieuChinhPhieuAsync(correction.PhieuId, "owner");
                 Require(result.Success, "SQL correction posts: " + result.ErrorMessage);
                 await tx.CommitAsync();
             }
@@ -240,15 +242,28 @@ static class SqlRegressionChecks
             var currentSources = correctedAnswer.GetProperty("sources").EnumerateArray().Select(s => s.GetProperty("maPhieu").GetString()).ToList();
             Require(currentSources.Contains("FIX-CARE") && !currentSources.Contains("CARE"),
                 "new citations use effective replacement rather than superseded ticket");
+            var originalBatchCode = batches[0].MaLo;
+            await db.LoNuois.Where(l => l.LoId == loId).ExecuteUpdateAsync(setters =>
+                setters.SetProperty(l => l.MaLo, "AI-SNAPSHOT-RENAMED"));
+            var historicalSources = JsonResult(await Controller(owner).History("MOT_LO", loId, default))
+                .GetProperty("items")[0].GetProperty("sources");
+            Require(historicalSources.GetRawText() == savedAi[0].GetProperty("sources").GetRawText(),
+                "saved AI citations retain the original batch code, ticket and status after live data changes");
+            await db.LoNuois.Where(l => l.LoId == loId).ExecuteUpdateAsync(setters =>
+                setters.SetProperty(l => l.MaLo, originalBatchCode));
+            var deletedHistoryIds = await db.LichSuHoiDapAIs.Where(h => h.NguoiDungId == "owner" && h.LoId == loId)
+                .Select(h => h.Id).ToListAsync();
             Require(await Controller(owner).ClearHistory("MOT_LO", loId, default) is NoContentResult &&
                 JsonResult(await Controller(owner).History("MOT_LO", loId, default)).GetProperty("items").GetArrayLength() == 0 &&
                 JsonResult(await Controller(staff).History("MOT_LO", loId, default)).GetProperty("items").GetArrayLength() == 1,
                 "clearing history only deletes the caller's conversation");
+            Require(!await db.NguonHoiDapAIs.AnyAsync(s => deletedHistoryIds.Contains(s.LichSuId)),
+                "clearing history deletes only its dependent source rows");
             Console.WriteLine("PASS: AI server history, source status, substitutions and scope isolation");
             var before = await db.SoPhatSinhs.CountAsync();
             await using (var tx = await db.Database.BeginTransactionAsync())
             {
-                Require(!(await ledger.PostDieuChinhPhieuAsync(correction.PhieuId, care.PhieuId, "owner")).Success, "second correction cannot reverse source twice");
+                Require(!(await ledger.PostDieuChinhPhieuAsync(correction.PhieuId, "owner")).Success, "second correction cannot reverse source twice");
                 await tx.RollbackAsync();
             }
             Require(await db.SoPhatSinhs.CountAsync() == before, "duplicate attempt adds no entries");
@@ -258,7 +273,7 @@ static class SqlRegressionChecks
             var fixB = Ticket("SALE-B", "DIEU_CHINH", new ChiTietGhiNhan
                 { STT = 1, LoaiGhiNhan = "XUAT_DAN", SoCon = 10, SoKg = 1000, PhatSinhLuc = openingAt.AddDays(15) });
             fixA.TrangThai = fixB.TrangThai = "CHO_XAC_NHAN";
-            fixA.MaNguonNgoai = fixB.MaNguonNgoai = "DIEUCHINH_PHIEU:" + sale.PhieuId;
+            fixA.PhieuGocId = fixB.PhieuGocId = sale.PhieuId;
             db.PhieuNghiepVus.AddRange(fixA, fixB);
             await db.SaveChangesAsync();
             await using var scopeA = provider.CreateAsyncScope();
@@ -274,7 +289,7 @@ static class SqlRegressionChecks
                 request!.TrangThai = "CHINH_THUC";
                 await candidateDb.SaveChangesAsync();
                 var result = await candidate.GetRequiredService<ISoPhatSinhService>()
-                    .PostDieuChinhPhieuAsync(correctionId, sale.PhieuId, "owner");
+                    .PostDieuChinhPhieuAsync(correctionId, "owner");
                 if (result.Success) await tx.CommitAsync();
                 else await tx.RollbackAsync();
                 return result.Success;
@@ -285,6 +300,10 @@ static class SqlRegressionChecks
             Require(await ledger.GetCurrentStockAsync(loId) is 83 or 88, "competing correction does not double-reduce stock");
             await PrioritySqlChecks.RunAsync(provider, owner, manager, staff, loId);
             await CheckExcelOpeningWithoutBarnAsync(provider);
+            await CheckNormalizedMetadataMigrationAsync(db, opening.PhieuId, correction.PhieuId, care.PhieuId);
+            await CheckAiSourceMigrationAsync(db);
+            await CheckLedgerTypeMigrationAsync(db);
+            await CheckFeedQuotaMigrationAsync(db);
             Console.WriteLine("PASS: SQL concurrent corrections only apply one replacement");            Console.WriteLine("PASS: SQL migrations, live authorization, AI scope/ADG and actual correction ledger/history/feed");
         }
         finally
@@ -299,6 +318,179 @@ static class SqlRegressionChecks
             Console.WriteLine("SQL checks: isolated database removed.");
         }
     }
+    private static async Task CheckFeedQuotaMigrationAsync(ApplicationDbContext db)
+    {
+        var id = await db.KeHoachCams.Where(k => k.TenKhiCapNhat == "Owner at update")
+            .Select(k => k.KeHoachId).SingleAsync();
+        await db.GetService<IMigrator>().MigrateAsync("20261129170058_NormalizeLedgerEntryTypes");
+        var restored = await db.Database.SqlQuery<int>($"""
+            SELECT COUNT(*) AS [Value] FROM dbo.KeHoachCams WHERE KeHoachId={id}
+                AND Week1Kg=1000 AND Week2Kg=1000 AND Week3Kg=1000 AND Week4Kg=2000
+                AND NguoiCapNhatId=N'owner' AND NguoiPhanChiaId=N'manager'
+            """).SingleAsync();
+        Require(restored == 1, "downgrade reconstructs the feed allocations and account links");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.KeHoachCams SET Week1Kg=NULL, Week2Kg=0, NguoiCapNhatId=N''
+            WHERE KeHoachId={id}
+            """);
+        await db.Database.MigrateAsync();
+        var normalized = await db.KeHoachCams.AsNoTracking().Include(k => k.CacTuan)
+            .SingleAsync(k => k.KeHoachId == id);
+        Require(normalized.NguoiCapNhatId is null && normalized.TenKhiCapNhat == "Owner at update" &&
+            normalized.NguoiPhanChiaId == "manager" &&
+            normalized.CacTuan.OrderBy(t => t.TuanSo).Select(t => (t.TuanSo, t.SoKg))
+                .SequenceEqual([(2, 0m), (3, 1000m), (4, 2000m)]),
+            "upgrade preserves missing versus zero weeks and historical names without guessing user IDs");
+        Console.WriteLine("PASS: feed quota migration preserves week values and historical names");
+    }
+
+    private static async Task CheckLedgerTypeMigrationAsync(ApplicationDbContext db)
+    {
+        Task<string> ReadSplitLedgerAsync() => db.Database.SqlQueryRaw<string>("""
+            SELECT (
+                SELECT s.ButToanId, s.PhieuCanCuId, s.GhiSoLuc, g.ChiTietId AS ChiTietNguonId,
+                    d.ButToanGocId AS DaoButToanId, d.PhatSinhLuc
+                FROM dbo.SoPhatSinhs AS s
+                LEFT JOIN dbo.ButToanGocs AS g ON g.ButToanId = s.ButToanId
+                LEFT JOIN dbo.ButToanDaos AS d ON d.ButToanId = s.ButToanId
+                ORDER BY s.ButToanId FOR JSON PATH, INCLUDE_NULL_VALUES
+            ) AS [Value]
+            """).SingleAsync();
+
+        var original = await ReadSplitLedgerAsync();
+        var reversalId = await db.SoPhatSinhs.OfType<ButToanDao>().Select(d => d.ButToanId).FirstAsync();
+        var targetId = await db.SoPhatSinhs.OfType<ButToanDao>().Where(d => d.ButToanId == reversalId)
+            .Select(d => d.ButToanGocId).SingleAsync();
+        await db.GetService<IMigrator>().MigrateAsync("20261129164710_NormalizeAiHistorySources");
+        var legacy = await db.Database.SqlQueryRaw<string>("""
+            SELECT (
+                SELECT ButToanId, PhieuCanCuId, GhiSoLuc, ChiTietNguonId, DaoButToanId, PhatSinhLuc
+                FROM dbo.SoPhatSinhs ORDER BY ButToanId FOR JSON PATH, INCLUDE_NULL_VALUES
+            ) AS [Value]
+            """).SingleAsync();
+        Require(legacy == original, "downgrade restores every ledger entry and timestamp");
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.SoPhatSinhs SET DaoButToanId={reversalId} WHERE ButToanId={reversalId}
+            """);
+        var rejected = false;
+        try { await db.Database.MigrateAsync(); }
+        catch (Microsoft.Data.SqlClient.SqlException error) when (error.Number == 51006) { rejected = true; }
+        Require(rejected, "migration rejects an invalid reversal target");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.SoPhatSinhs SET DaoButToanId={targetId} WHERE ButToanId={reversalId}
+            """);
+        await db.Database.MigrateAsync();
+        Require(await ReadSplitLedgerAsync() == original, "upgrade preserves every ledger entry and timestamp");
+        Console.WriteLine("PASS: ledger subtype migration preserves all rows and rejects invalid reversal targets");
+    }
+
+    private static async Task CheckAiSourceMigrationAsync(ApplicationDbContext db)
+    {
+        var historyId = await db.LichSuHoiDapAIs.Where(h => h.NguoiDungId == "staff" && h.PhamVi == "MOT_LO")
+            .Select(h => h.Id).SingleAsync();
+        async Task<List<NguonHoiDapAI>> SourcesAsync() => await db.NguonHoiDapAIs.AsNoTracking()
+            .Where(s => s.LichSuId == historyId).OrderBy(s => s.ThuTu).ToListAsync();
+
+        var original = await SourcesAsync();
+        Require(original.Count > 1 && original.Any(s => s.PhieuId == null), "AI migration fixture includes ordered and redacted sources");
+        await db.GetService<IMigrator>().MigrateAsync("20261129163630_NormalizeCorrectionSource");
+        var legacy = await db.Database.SqlQuery<string>($"""
+            SELECT NguonJson AS [Value] FROM dbo.LichSuHoiDapAIs WHERE Id={historyId}
+            """).SingleAsync();
+        using var parsed = JsonDocument.Parse(legacy);
+        Require(parsed.RootElement.GetArrayLength() == original.Count, "downgrade reconstructs every source");
+        await db.Database.ExecuteSqlInterpolatedAsync($$"""
+            UPDATE dbo.LichSuHoiDapAIs SET NguonJson=N'{}' WHERE Id={{historyId}}
+            """);
+        var rejected = false;
+        try { await db.Database.MigrateAsync(); }
+        catch (Microsoft.Data.SqlClient.SqlException error) when (error.Number == 51004) { rejected = true; }
+        Require(rejected, "migration rejects a non-array legacy source payload");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.LichSuHoiDapAIs SET NguonJson={legacy} WHERE Id={historyId}
+            """);
+        await db.Database.MigrateAsync();
+        Require(JsonSerializer.Serialize(await SourcesAsync()) == JsonSerializer.Serialize(original),
+            "upgrade restores all legacy fields, including order and redacted ticket links");
+        Console.WriteLine("PASS: AI source normalization preserves ordered snapshots and rejects invalid legacy JSON");
+    }
+
+    private static async Task CheckNormalizedMetadataMigrationAsync(
+        ApplicationDbContext db, long ticketId, long correctionId, long sourceId)
+    {
+        const string fixtureUser = "normalization-check";
+        byte[] original = [0x10, 0x20, 0x30];
+        var attachment = new TepDinhKem
+        {
+            PhieuId = ticketId, TenTep = "metadata-check.png", ContentType = "image/png",
+            TaiLenLuc = DateTime.Now, NoiDung = original
+        };
+        db.TepDinhKems.Add(attachment);
+        db.LoginAuditEvents.AddRange(new[] { "SUCCESS", "FAILED", "TWO_FACTOR" }.Select(result =>
+            new LoginAuditEvent { UserId = fixtureUser, OccurredUtc = DateTime.UtcNow, Result = result }));
+        await db.SaveChangesAsync();
+
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261129160131_AddAdminSystemSettings");
+        var restoredFlags = await db.Database.SqlQuery<int>($"""
+            SELECT COUNT(*) AS [Value] FROM dbo.NhatKyDangNhaps WHERE UserId={fixtureUser}
+            AND Succeeded=CASE WHEN Result=N'SUCCESS' THEN 1 ELSE 0 END
+            """).SingleAsync();
+        var restoredSize = await db.Database.SqlQuery<long>($"""
+            SELECT KichThuoc AS [Value] FROM dbo.TepDinhKems WHERE TepId={attachment.TepId}
+            """).SingleAsync();
+        Require(restoredFlags == 3 && restoredSize == original.Length, "downgrade reconstructs both derived columns exactly");
+        var legacySource = $"DIEUCHINH_PHIEU:{sourceId}";
+        var restoredSource = await db.Database.SqlQuery<string>($"""
+            SELECT MaNguonNgoai AS [Value] FROM dbo.PhieuNghiepVus WHERE PhieuId={correctionId}
+            """).SingleAsync();
+        Require(restoredSource == legacySource, "downgrade reconstructs the original correction link");
+
+        async Task RequireRejectedAsync(int expectedError)
+        {
+            try { await db.Database.MigrateAsync(); }
+            catch (Microsoft.Data.SqlClient.SqlException error) when (error.Number == expectedError) { return; }
+            throw new InvalidOperationException("Normalization migration accepted inconsistent legacy values.");
+        }
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.NhatKyDangNhaps SET Succeeded=1 WHERE UserId={fixtureUser} AND Result=N'TWO_FACTOR'
+            """);
+        await RequireRejectedAsync(51001);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.NhatKyDangNhaps SET Succeeded=0 WHERE UserId={fixtureUser} AND Result=N'TWO_FACTOR'
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.TepDinhKems SET KichThuoc=KichThuoc+1 WHERE TepId={attachment.TepId}
+            """);
+        await RequireRejectedAsync(51002);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.TepDinhKems SET KichThuoc=DATALENGTH(NoiDung) WHERE TepId={attachment.TepId}
+            """);
+        var wrongSource = $"DIEUCHINH_PHIEU:{correctionId}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.PhieuNghiepVus SET MaNguonNgoai={wrongSource} WHERE PhieuId={correctionId}
+            """);
+        await RequireRejectedAsync(51003);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.PhieuNghiepVus SET MaNguonNgoai={legacySource} WHERE PhieuId={correctionId}
+            """);
+        await db.Database.MigrateAsync();
+
+        var correction = await db.PhieuNghiepVus.AsNoTracking().SingleAsync(p => p.PhieuId == correctionId);
+        var sourceLot = await db.PhieuNghiepVus.Where(p => p.PhieuId == sourceId).Select(p => p.LoId).SingleAsync();
+        Require(correction.PhieuGocId == sourceId && correction.MaNguonNgoai is null &&
+            correction.LoGocId is null && correction.LoId == sourceLot,
+            "upgrade restores the exact correction source as a foreign key");
+        var file = await db.TepDinhKems.AsNoTracking().SingleAsync(t => t.TepId == attachment.TepId);
+        var results = await db.LoginAuditEvents.AsNoTracking().Where(e => e.UserId == fixtureUser)
+            .OrderBy(e => e.Result).Select(e => e.Result).ToListAsync();
+        Require(file.NoiDung.SequenceEqual(original) && results.SequenceEqual(["FAILED", "SUCCESS", "TWO_FACTOR"]),
+            "upgrade preserves attachment bytes and all original outcomes");
+        Console.WriteLine("PASS: normalization migration guards inconsistent data and preserves rows through downgrade and upgrade");
+    }
+
     private static async Task CheckExcelOpeningWithoutBarnAsync(IServiceProvider provider)
     {
         await using var scope = provider.CreateAsyncScope();

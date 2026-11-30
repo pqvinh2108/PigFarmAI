@@ -155,8 +155,7 @@ public partial class AdminController
             || await _context.PhieuNghiepVus.AnyAsync(p => p.NguoiLapId == id || p.NguoiXacNhanId == id)
             || await _context.NhatKyNgays.AnyAsync(n => n.NguoiChotId == id)
             || await _context.KyKhoas.AnyAsync(k => k.NguoiKhoaId == id)
-            || await _context.KeHoachCams.AnyAsync(k => k.NguoiCapNhatId == id || k.NguoiPhanChiaId == id ||
-                (user.UserName != null && (k.NguoiCapNhatId == user.UserName || k.NguoiPhanChiaId == user.UserName)))
+            || await _context.KeHoachCams.AnyAsync(k => k.NguoiCapNhatId == id || k.NguoiPhanChiaId == id)
             || await _context.LichSuXuLys.AnyAsync(l => l.NguoiDungId == id)
             || await _context.LichSuHoiDapAIs.AnyAsync(h => h.NguoiDungId == id)
             || await _context.LoginAuditEvents.AnyAsync(e => e.UserId == id)

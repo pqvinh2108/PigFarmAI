@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using PigFarmAI.Web.Data;
@@ -144,9 +143,9 @@ static class BrowserWorkflowChecks
                     new LichSuHoiDapAI { NguoiDungId = "owner", PhamVi = "MOT_LO", LoId = loId,
                         KhoaQuyen = HistoryKey(loId.ToString(CultureInfo.InvariantCulture)), CauHoi = "Tồn đàn của lô?",
                         TraLoi = "Lịch sử xác nhận 100 con.", TaoLuc = DateTimeOffset.UtcNow,
-                        NguonJson = JsonSerializer.Serialize(new[] { new { LoId = loId, MaLo = batchCode, Ngay = at.Date,
-                            Nguon = "Mở đàn", PhieuId = openingId, MaPhieu = "BROWSER-OPEN",
-                            TrangThaiPhieu = "Chính thức", NhatKy = "Chưa có nhật ký" } }) });
+                        CacNguon = [new NguonHoiDapAI { LoId = loId, MaLoKhiTraLoi = batchCode, Ngay = at.Date,
+                            Nguon = "Mở đàn", PhieuId = openingId, MaPhieuKhiTraLoi = "BROWSER-OPEN",
+                            TrangThaiPhieuKhiTraLoi = "Chính thức", TrangThaiNhatKyKhiTraLoi = "Chưa có nhật ký" }] });
                 await db.SaveChangesAsync();
                 await owner.GotoAsync("/TroLyAI");
                 var aiPage = owner.Locator("[data-ai-root='page']");

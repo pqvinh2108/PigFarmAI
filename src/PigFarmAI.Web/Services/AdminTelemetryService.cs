@@ -27,7 +27,6 @@ public sealed class AdminTelemetryService(IServiceScopeFactory scopes, ILogger<A
         {
             UserId = userId,
             OccurredUtc = DateTime.UtcNow,
-            Succeeded = result == "SUCCESS",
             Result = result,
             Device = device,
             Browser = browser,

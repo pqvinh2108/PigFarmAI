@@ -229,7 +229,11 @@ stateDiagram-v2
 
 ## PHẦN 5: MÔ HÌNH DỮ LIỆU ĐỀ XUẤT VÀ GIẢI THÍCH CHI TIẾT
 
-Cấu trúc cơ sở dữ liệu được kế thừa từ thiết kế 17 bảng logic chuẩn 3NF của nhóm, có bổ sung trường chuẩn hóa để hoàn thiện hệ thống `[KẾ THỪA & BỔ SUNG]`.
+Cấu trúc cơ sở dữ liệu được kế thừa từ mô hình 17 bảng logic của nhóm và được bổ sung theo các nghiệp vụ triển khai.
+
+**Phạm vi đánh giá 3NF** là các bảng nghiệp vụ của PigFarmAI, gồm lô nuôi, phiếu nghiệp vụ, sổ phát sinh, nhật ký và kế hoạch cám. Các bảng `AspNet*` do ASP.NET Identity quản lý thuộc phần hạ tầng tài khoản, xác thực và phân quyền. Kết luận 3NF của phần nghiệp vụ áp dụng trong phạm vi này.
+
+Trong `AspNetUsers`, `Email` lưu địa chỉ email của tài khoản. Identity tạo và lưu `NormalizedEmail` từ `Email` để tra cứu theo dạng chuẩn qua chỉ mục `EmailIndex`. Chẳng hạn, địa chỉ `Minh@example.com` được tra cứu ở dạng `MINH@EXAMPLE.COM`. Luồng đăng nhập và khôi phục mật khẩu sử dụng cơ chế này. Khi đánh giá toàn bộ schema SQL Server theo 3NF nghiêm ngặt, đây là một ngoại lệ có chủ đích phục vụ tra cứu.
 
 ```mermaid
 erDiagram
@@ -247,13 +251,16 @@ erDiagram
 
     PhieuNghiepVu ||--o{ ChiTietGhiNhan : "chứa chi tiết"
     PhieuNghiepVu ||--o{ ChiTietCanMau : "chứa chi tiết cân"
-    PhieuNghiepVu ||--o| YeuCauDieuChinh : "quan hệ 1-1 điều chỉnh"
+    PhieuNghiepVu ||--o| PhieuDieuChinh : "liên kết phiếu điều chỉnh"
+    PhieuNghiepVu ||--o{ PhieuDieuChinh : "phiếu gốc"
     PhieuNghiepVu ||--o{ TepDinhKem : "đính kèm"
     PhieuNghiepVu ||--o{ SoPhatSinh : "căn cứ ghi sổ"
     PhieuNghiepVu ||--o{ LichSuXuLy : "truy vết"
 
-    ChiTietGhiNhan ||--o| SoPhatSinh : "nguồn ghi sổ"
-    SoPhatSinh ||--o| SoPhatSinh : "đảo bút toán"
+    SoPhatSinh ||--o| ButToanGoc : "chi tiết ghi gốc"
+    SoPhatSinh ||--o| ButToanDao : "chi tiết ghi đảo"
+    ChiTietGhiNhan ||--o| ButToanGoc : "nguồn ghi sổ"
+    ButToanGoc ||--o| ButToanDao : "được đảo"
 
     DotNhapExcel ||--o{ PhieuNghiepVu : "nguồn nhập"
 ```
@@ -320,7 +327,8 @@ erDiagram
 - **Các trường chính**:
   - `PhieuId` (bigint, PK, Identity).
   - `MaPhieu` (nvarchar(50), UK): Mã phiếu (VD: `PK-CS-001`, `PK-XB-002`).
-  - `LoId` (bigint, FK → `LoNuoi`): Lô liên quan.
+  - `LoGocId` (bigint, FK → `LoNuoi`, Nullable): Lô của phiếu thường. Phiếu điều chỉnh để trống trường này.
+  - `LoId` (bigint, tính khi đọc): Lấy từ `LoGocId` hoặc suy ra theo chuỗi phiếu gốc.
   - `NguoiLapId` (nvarchar(450), FK → `NguoiDung`): Người tạo phiếu.
   - `DotNhapId` (bigint, FK → `DotNhapExcel`, Nullable): Đợt nhập nếu tạo từ Excel.
   - `NguoiXacNhanId` (nvarchar(450), FK → `NguoiDung`, Nullable): Người phê duyệt.
@@ -364,23 +372,21 @@ erDiagram
   - `TongKg` (decimal(12,3)): Tổng khối lượng của nhóm cân (TongKg > 0).
 - **Quy tắc tính**: Khối lượng trung bình = $\frac{\sum TongKg}{\sum SoCon}$, không lấy trung bình cộng đơn giản giữa các lần cân.
 
-### 5.10. Bảng 10: `YeuCauDieuChinh` (Quản lý sửa / hủy phiếu chính thức)
-- **Mục đích**: Lưu thông tin đề nghị sửa hoặc hủy hiệu lực của một phiếu đã `CHINH_THUC`.
-- **Các trường chính**:
-  - `PhieuId` (bigint, PK, FK → `PhieuNghiepVu`): Phiếu đề nghị điều chỉnh.
-  - `PhieuGocId` (bigint, FK → `PhieuNghiepVu`): Phiếu ban đầu bị sai sót.
-  - `PhieuThayTheId` (bigint, FK → `PhieuNghiepVu`, Nullable): Phiếu mới thay thế (nếu NULL = yêu cầu hủy phiếu gốc).
-  - `LyDo` (nvarchar(1000)): Lý do điều chỉnh và chứng từ đính kèm.
+### 5.10. Bảng 10. `PhieuDieuChinhs`
+
+- `PhieuId` là khóa chính và khóa ngoại đến phiếu điều chỉnh. `PhieuGocId` tham chiếu phiếu được điều chỉnh, có thể là một phiếu điều chỉnh trước đó.
+- Liên kết trỏ đến phiếu tạo trước để ngăn chu trình. Ứng dụng ghi phiếu và liên kết trong cùng giao dịch. Quyền theo lô dùng mã lô suy ra từ chuỗi.
+- Khóa ngoại lô đặt trên cột lưu `LoGocId`. Quan hệ EF qua cột tính `LoId` phục vụ truy vấn. Migration tạo khóa ngoại và chỉ mục SQL trên cột lưu.
 
 ### 5.11. Bảng 11: `SoPhatSinh` (Sổ phát sinh biến động số đàn)
 - **Mục đích**: Bảng nhật ký ghi sổ chỉ thêm (Append-only Ledger) ghi nhận toàn bộ biến động tăng/giảm đàn.
 - **Các trường chính**:
   - `ButToanId` (bigint, PK, Identity).
-  - `ChiTietNguonId` (bigint, FK → `ChiTietGhiNhan`, Nullable): Dòng chi tiết gốc phát sinh tăng/giảm.
-  - `DaoButToanId` (bigint, FK → `SoPhatSinh`, Nullable): Bút toán đảo của một bút toán trước đó.
   - `PhieuCanCuId` (bigint, FK → `PhieuNghiepVu`): Phiếu làm căn cứ ghi sổ.
   - `GhiSoLuc` (datetime2(3)): Thời điểm hệ thống ghi vào sổ.
-- **Quy tắc**: Đúng một trong hai trường `ChiTietNguonId` hoặc `DaoButToanId` phải có giá trị (XOR).
+- Ứng dụng ghi phần chung và đúng một loại bút toán trong cùng giao dịch.
+  - `ButToanGocs` dùng chung khóa `ButToanId` và tham chiếu duy nhất đến dòng chi tiết `ChiTietId`. Ngày phát sinh lấy từ dòng chi tiết.
+  - `ButToanDaos` dùng chung khóa `ButToanId` và có khóa ngoại duy nhất `ButToanGocId` đến bút toán gốc. `PhatSinhLuc` lưu ngày giờ hiệu lực của lần đảo.
 
 ### 5.12. Bảng 12: `KyKhoa` (Khóa kỳ chăn nuôi theo tháng)
 - **Mục đích**: Đóng sổ kỳ chăn nuôi theo tháng để bảo vệ tính toàn vẹn của dữ liệu quá khứ.
@@ -407,7 +413,7 @@ erDiagram
   - `TepId` (uniqueidentifier, PK).
   - `PhieuId` (bigint, FK → `PhieuNghiepVu`).
   - `TenTep` (nvarchar(180)).
-  - `ContentType` (nvarchar(30)) và `KichThuoc` (bigint).
+  - `ContentType` (nvarchar(30)). Dung lượng được tính trực tiếp từ nội dung tệp khi truy vấn.
   - `TaiLenLuc` (datetime2).
   - `NoiDung` (varbinary(max)), đọc qua controller kiểm tra quyền phiếu.
   - Người tải lên và người xóa được ghi trong nhật ký xử lý của phiếu.
@@ -433,7 +439,7 @@ erDiagram
   - `PhamVi` (nvarchar(12)): `CHUNG`, `MOT_LO`, `TOAN_TRAI`.
   - `KhoaQuyen` (nvarchar(64)): Dấu kiểm tra vai trò và tập lô tại thời điểm trả lời. Máy chủ đối chiếu lại khi đọc lịch sử.
   - `CauHoi` (nvarchar(2000)) và `TraLoi` (nvarchar(max)).
-  - `NguonJson` (nvarchar(max)): Nguồn số liệu tiêu biểu do backend xác định tại thời điểm trả lời.
+  - `NguonHoiDapAIs` lưu một dòng cho mỗi nguồn với khóa `(LichSuId, ThuTu)`. Các cột `MaLoKhiTraLoi`, `MaPhieuKhiTraLoi`, `TrangThaiPhieuKhiTraLoi` và `TrangThaiNhatKyKhiTraLoi` ghi dữ liệu đã hiển thị tại thời điểm trả lời. Mã phiếu và ID phiếu để trống khi vai trò không có quyền xem phiếu. Đổi mã lô hoặc điều chỉnh phiếu về sau vẫn giữ nguyên nguồn trong lịch sử. Xóa lịch sử sẽ xóa các nguồn của câu trả lời đó.
   - `TaoLuc` (datetimeoffset): Thời điểm lưu phản hồi.
 
 ### 5.17. Bảng 17: `AIUsageEvent` (Theo dõi mức sử dụng token & hiệu năng AI)
@@ -447,6 +453,15 @@ erDiagram
   - `OutputTokens` (int, Nullable): Số lượng completion tokens.
   - `TrangThai` (varchar(20)): `SUCCESS`, `ERROR`, `TIMEOUT`.
   - `MaLoi` (varchar(100), Nullable): Mã lỗi nếu thất bại.
+
+---
+
+### 5.18. Kế hoạch cám tháng và phân bổ tuần
+
+- `KeHoachCams` lưu hạn mức tháng và thông tin lần cập nhật, phân chia gần nhất. Khóa chính là `KeHoachId`. Cặp `(LoId, Thang)` là khóa ứng viên.
+- `KeHoachCamTuans` lưu `SoKg` theo khóa ghép `(KeHoachId, TuanSo)`. Tuần từ 1 đến 4, số kg không âm. Tuần chưa phân bổ chưa có dòng, tuần phân bổ 0 kg có dòng riêng.
+- `NguoiCapNhatId` và `NguoiPhanChiaId` tham chiếu tài khoản thực hiện. `TenKhiCapNhat` và `TenKhiPhanChia` ghi tên hiển thị tại thời điểm thao tác. Các bản ghi cũ thiếu ID vẫn giữ tên đã lưu.
+- Thao tác phân bổ cập nhật kế hoạch và các dòng tuần trong cùng giao dịch. Phiên bản của kế hoạch tháng kiểm soát ghi đồng thời và ứng dụng kiểm tra kỳ khóa.
 
 ---
 

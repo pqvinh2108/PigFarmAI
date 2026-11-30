@@ -11,7 +11,7 @@ public static class FcrPeriod
 {
     public static Task<List<SoPhatSinh>> LoadLedgerAsync(ApplicationDbContext context, long loId,
         CancellationToken cancellationToken)
-        => context.SoPhatSinhs.AsNoTracking().Include(s => s.ChiTietNguon)
+        => context.SoPhatSinhs.AsNoTracking().Include(s => (s as ButToanGoc)!.ChiTiet)
             .Where(s => s.PhieuCanCu!.LoId == loId).ToListAsync(cancellationToken);
 
     internal static List<ChiTietGhiNhan> GetEffectiveLedgerDetails(IReadOnlyCollection<SoPhatSinh> ledger)

@@ -6,13 +6,12 @@ namespace PigFarmAI.Web.Models.Entities;
 
 [Table("NhatKyDangNhaps")]
 [Index(nameof(OccurredUtc), nameof(Id))]
-[Index(nameof(UserId), nameof(Succeeded), nameof(OccurredUtc))]
+[Index(nameof(UserId), nameof(Result), nameof(OccurredUtc))]
 public sealed class LoginAuditEvent
 {
     public long Id { get; set; }
     [MaxLength(450)] public string? UserId { get; set; }
     public DateTime OccurredUtc { get; set; }
-    public bool Succeeded { get; set; }
     [MaxLength(24)] public string Result { get; set; } = "";
     [MaxLength(32)] public string Device { get; set; } = "";
     [MaxLength(32)] public string Browser { get; set; } = "";

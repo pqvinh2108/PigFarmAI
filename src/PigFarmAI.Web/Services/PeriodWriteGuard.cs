@@ -74,7 +74,7 @@ public static class PeriodWriteGuard
             var s = e.Entity;
             var loId = s.PhieuCanCu?.LoId ?? await db.PhieuNghiepVus.AsNoTracking()
                 .Where(p => p.PhieuId == s.PhieuCanCuId).Select(p => p.LoId).SingleAsync(ct);
-            var at = s.ChiTietNguon?.PhatSinhLuc ?? s.PhatSinhLuc;
+            var at = s.ChiTietNguon?.PhatSinhLuc ?? (s as ButToanDao)?.PhatSinhLuc;
             if (!at.HasValue && s.ChiTietNguonId.HasValue)
                 at = await db.ChiTietGhiNhans.AsNoTracking().Where(d => d.ChiTietId == s.ChiTietNguonId).Select(d => (DateTime?)d.PhatSinhLuc).SingleAsync(ct);
             Add(loId, at ?? s.GhiSoLuc);

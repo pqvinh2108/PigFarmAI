@@ -62,12 +62,7 @@ public partial class PhieuNghiepVuController : Controller
             if (!canAccess) return Forbid();
         }
 
-        IQueryable<PhieuNghiepVu> query = _context.PhieuNghiepVus
-            .Include(p => p.LoNuoi)
-                .ThenInclude(l => l!.Chuongs)
-            .Include(p => p.NguoiLap)
-            .Include(p => p.NguoiXacNhan)
-            .Include(p => p.ChiTietGhiNhans);
+        IQueryable<PhieuNghiepVu> query = _context.PhieuNghiepVus.AsNoTracking();
 
         if (!isChuTrai)
         {
@@ -98,8 +93,6 @@ public partial class PhieuNghiepVuController : Controller
                 PhieuId = p.PhieuId,
                 MaPhieu = p.MaPhieu,
                 LoId = p.LoId,
-                MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : "",
-                TenChuong = p.LoNuoi == null ? "" : string.Join(", ", p.LoNuoi.Chuongs.OrderBy(c => c.MaChuong).Select(c => c.TenChuong).ToList()),
                 LoaiPhieu = p.LoaiPhieu,
                 TrangThai = p.TrangThai,
                 TaoLuc = p.TaoLuc,
@@ -114,6 +107,16 @@ public partial class PhieuNghiepVuController : Controller
                 SoLuongChiTiet = p.ChiTietGhiNhans.Count
             })
             .ToListAsync();
+
+        var batchIds = phieus.Select(p => p.LoId).Distinct().ToList();
+        var batches = await _context.LoNuois.AsNoTracking().Include(l => l.Chuongs)
+            .Where(l => batchIds.Contains(l.LoId)).ToDictionaryAsync(l => l.LoId);
+        foreach (var phieu in phieus)
+        {
+            if (!batches.TryGetValue(phieu.LoId, out var batch)) continue;
+            phieu.MaLo = batch.MaLo;
+            phieu.TenChuong = batch.TenCacChuong;
+        }
 
         ViewBag.IsChuTrai = isChuTrai;
         ViewBag.IsQuanLy = isQuanLy;
@@ -1237,12 +1240,9 @@ public partial class PhieuNghiepVuController : Controller
             // Ghi sổ phát sinh số đàn (hoặc đảo bút toán nếu là Phiếu Điều Chỉnh)
             bool postOk;
             string? postErr;
-            if (phieu.LoaiPhieu == LoaiPhieuConstants.DieuChinh
-                && !string.IsNullOrWhiteSpace(phieu.MaNguonNgoai)
-                && phieu.MaNguonNgoai.StartsWith("DIEUCHINH_PHIEU:", StringComparison.OrdinalIgnoreCase)
-                && long.TryParse(phieu.MaNguonNgoai.Substring("DIEUCHINH_PHIEU:".Length), out var phieuGocId))
+            if (phieu.LoaiPhieu == LoaiPhieuConstants.DieuChinh)
             {
-                (postOk, postErr) = await _soPhatSinhService.PostDieuChinhPhieuAsync(phieu.PhieuId, phieuGocId, user.Id);
+                (postOk, postErr) = await _soPhatSinhService.PostDieuChinhPhieuAsync(phieu.PhieuId, user.Id);
             }
             else
             {
@@ -1854,7 +1854,7 @@ public partial class PhieuNghiepVuController : Controller
         if (phieu.LoaiPhieu == LoaiPhieuConstants.DieuChinh)
         {
             if (!isChuTrai && !isQuanLy) return Forbid();
-            if (!TryGetCorrectionSourceId(phieu, out var sourceId)) return NotFound();
+            if (phieu.PhieuGocId is not { } sourceId) return NotFound();
             var source = await _context.PhieuNghiepVus.Include(p => p.LoNuoi).Include(p => p.ChiTietGhiNhans)
                 .SingleOrDefaultAsync(p => p.PhieuId == sourceId && p.LoId == phieu.LoId);
             if (source == null) return NotFound();
@@ -2433,15 +2433,6 @@ public partial class PhieuNghiepVuController : Controller
         return View(BuildCorrectionForm(phieuGoc));
     }
 
-    private const string CorrectionSourcePrefix = "DIEUCHINH_PHIEU:";
-
-    private static bool TryGetCorrectionSourceId(PhieuNghiepVu correction, out long sourceId)
-    {
-        sourceId = 0;
-        return correction.MaNguonNgoai?.StartsWith(CorrectionSourcePrefix, StringComparison.Ordinal) == true
-            && long.TryParse(correction.MaNguonNgoai[CorrectionSourcePrefix.Length..], out sourceId);
-    }
-
     private static DieuChinhCreateViewModel BuildCorrectionForm(PhieuNghiepVu phieuGoc, PhieuNghiepVu? replacement = null)
     {
         var loaiGoc = TicketSemantics.EffectiveKind(phieuGoc);
@@ -2541,7 +2532,7 @@ public partial class PhieuNghiepVuController : Controller
             if (existing == null || existing.LoaiPhieu != LoaiPhieuConstants.DieuChinh) return NotFound();
             if (existing.NguoiLapId != user.Id || !await _authService.CanManageLoAsync(User, existing.LoId))
                 return Forbid();
-            if (!TryGetCorrectionSourceId(existing, out var sourceId) || sourceId != model.PhieuGocId)
+            if (existing.PhieuGocId != model.PhieuGocId)
                 return BadRequest();
             if (existing.TrangThai is not (TrangThaiPhieuConstants.Nhap or TrangThaiPhieuConstants.TraLai)
                 || existing.RowVersion == null || model.RowVersionBase64 != Convert.ToBase64String(existing.RowVersion))
@@ -2601,7 +2592,7 @@ public partial class PhieuNghiepVuController : Controller
                     ThoiDiemThucHien = phieuGoc.ThoiDiemThucHien,
                     PhuongPhap = phieuGoc.PhuongPhap,
                     SucChuaTaiMo = phieuGoc.SucChuaTaiMo,
-                    MaNguonNgoai = $"{CorrectionSourcePrefix}{phieuGoc.PhieuId}",
+                    PhieuGocId = phieuGoc.PhieuId,
                     GhiChu = $"[Điều chỉnh từ {phieuGoc.MaPhieu}] Lý do: {model.LyDoDieuChinh.Trim()}",
                     RequestKey = model.RequestKey,
                     NguoiXacNhanId = directConfirm ? user.Id : null,
@@ -2750,7 +2741,7 @@ public partial class PhieuNghiepVuController : Controller
 
                 if (directConfirm)
                 {
-                    var (ok, err) = await _soPhatSinhService.PostDieuChinhPhieuAsync(phieu.PhieuId, phieuGoc.PhieuId, user.Id);
+                    var (ok, err) = await _soPhatSinhService.PostDieuChinhPhieuAsync(phieu.PhieuId, user.Id);
                     if (!ok) throw new Exception(err ?? "Lỗi khi ghi sổ điều chỉnh.");
                 }
 

@@ -14,7 +14,6 @@ public sealed class TepDinhKem
     [MaxLength(30)]
     public string ContentType { get; set; } = "";
 
-    public long KichThuoc { get; set; }
     public DateTime TaiLenLuc { get; set; }
     public byte[] NoiDung { get; set; } = [];
 }

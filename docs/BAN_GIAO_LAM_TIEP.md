@@ -62,5 +62,14 @@ SQL/HTTP/browser checks tạo và dọn database GUID riêng trên `.\SQLEXPRESS
 4. Nghiệp vụ nhập muộn/chốt ngày/mở lại lô và hiệu năng với dữ liệu lớn.
 5. Áp dụng migration `AddAiConversationHistory` để lưu lịch sử hỏi đáp và nguồn số liệu. Kiểm thử OpenAI thật bằng key riêng và dữ liệu mẫu được phép gửi.
 6. Áp dụng migration `AddAdminSystemSettings` để dùng cấu hình hỏi đáp AI trong mục **Cấu hình hệ thống** của Admin.
+7. Migration `NormalizeLoginAndAttachmentMetadata` dùng `Result` cho kết quả đăng nhập và tính dung lượng chứng từ từ nội dung. Migration kiểm tra dữ liệu cũ trước khi bỏ hai cột dư.
+8. Migration `NormalizeCorrectionSource` chuyển liên kết phiếu điều chỉnh sang khóa ngoại `PhieuGocId`. Phiếu gốc phải thuộc cùng lô. Migration dừng nếu dữ liệu cũ có liên kết không hợp lệ và giữ mã nguồn nhập Excel.
+9. Migration `NormalizeAiHistorySources` chuyển nguồn AI từ `NguonJson` sang `NguonHoiDapAIs`, giữ thứ tự và nội dung đã hiển thị theo quyền tại thời điểm trả lời. Migration dừng nếu JSON cũ không thể chuyển đổi.
+10. Migration `NormalizeLedgerEntryTypes` tách `ButToanGocs` và `ButToanDaos` khỏi phần chung `SoPhatSinhs`. Giữ mã bút toán, phiếu căn cứ, liên kết và thời điểm. Migration dừng nếu bút toán đảo trỏ sai hoặc đảo trùng, hoặc bút toán gốc có thời điểm riêng cần đối chiếu.
+11. Migration `NormalizeFeedQuota` chuyển phân bổ tuần sang `KeHoachCamTuans` với khóa `(KeHoachId, TuanSo)`. Dòng tuần có 0 kg vẫn được lưu. Mã tài khoản liên kết bằng khóa ngoại và có thể trống đối với dữ liệu cũ. Tên hiển thị được giữ theo thời điểm thao tác.
+12. Migration `NormalizeCorrectionLot` tách liên kết sang `PhieuDieuChinhs`. Phiếu thường lưu lô qua `LoGocId`. Phiếu điều chỉnh dùng `LoId` tính theo chuỗi phiếu gốc. Migration đối chiếu với mã lô cũ trước khi bỏ cột lưu lặp.
+13. Migration `ClarifyAiSourceSnapshots` đổi tên các cột hiển thị trong `NguonHoiDapAIs` để thể hiện dữ liệu tại thời điểm trả lời. API hỏi đáp và lịch sử giữ tên trường và thứ tự nguồn đang dùng.
+
+**Phạm vi báo cáo 3NF** gồm các bảng nghiệp vụ. Các bảng `AspNet*` là hạ tầng ASP.NET Identity. `AspNetUsers.NormalizedEmail` là giá trị dẫn xuất từ `Email`, được lưu và lập chỉ mục để tra cứu tài khoản. Nếu đánh giá toàn bộ schema, ghi rõ ngoại lệ này trong báo cáo.
 
 Giữ các nguyên tắc: số đàn từ sổ phát sinh; phiếu chính thức sửa bằng điều chỉnh; kiểm đếm không ghi đè tồn; quyền kiểm tra ở backend; kỳ khóa cần Chủ trại mở có lý do. Mỗi đợt sửa cần chạy kiểm tra liên quan và cập nhật tiến độ, không đánh dấu mọi tình huống đã được bao phủ chỉ vì một luồng mẫu đạt.

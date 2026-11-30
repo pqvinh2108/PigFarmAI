@@ -19,25 +19,22 @@ public class KeHoachCam
     public decimal QuotaKg { get; set; }
 
     [MaxLength(450)]
-    public string NguoiCapNhatId { get; set; } = string.Empty;
+    public string? NguoiCapNhatId { get; set; }
 
     [MaxLength(150)]
-    public string NguoiCapNhatTen { get; set; } = string.Empty;
+    public string TenKhiCapNhat { get; set; } = string.Empty;
 
     public DateTime CapNhatLuc { get; set; } = DateTime.Now;
 
     // Phân bổ 4 tuần do Quản lý chia từ Quỹ Tháng
-    public decimal? Week1Kg { get; set; }
-    public decimal? Week2Kg { get; set; }
-    public decimal? Week3Kg { get; set; }
-    public decimal? Week4Kg { get; set; }
+    public List<KeHoachCamTuan> CacTuan { get; set; } = [];
     public int? WeekBaselineStock { get; set; }
 
     [MaxLength(450)]
     public string? NguoiPhanChiaId { get; set; }
 
     [MaxLength(150)]
-    public string? NguoiPhanChiaTen { get; set; }
+    public string? TenKhiPhanChia { get; set; }
 
     public DateTime? PhanChiaLuc { get; set; }
 
@@ -49,5 +46,12 @@ public class KeHoachCam
 
     public LoNuoi? LoNuoi { get; set; }
 
-    public decimal TotalWeeklyAllocated => (Week1Kg ?? 0m) + (Week2Kg ?? 0m) + (Week3Kg ?? 0m) + (Week4Kg ?? 0m);
+}
+
+public sealed class KeHoachCamTuan
+{
+    public long KeHoachId { get; set; }
+    public int TuanSo { get; set; }
+    public decimal SoKg { get; set; }
+    public KeHoachCam? KeHoach { get; set; }
 }

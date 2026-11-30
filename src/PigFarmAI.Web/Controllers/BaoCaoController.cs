@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models.Entities;
 using PigFarmAI.Web.Models.Constants;
 using PigFarmAI.Web.Models.ViewModels;
 using PigFarmAI.Web.Services;
@@ -67,11 +69,12 @@ public class BaoCaoController(
             return RedirectToAction(nameof(Index));
         }
 
+        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } userId) return Challenge();
         string userName = User.Identity?.Name ?? "Chủ trại";
         if (!await context.LoNuois.AnyAsync(l => l.LoId == loId && l.DangHoatDong)) return NotFound();
         try
         {
-            await feedQuotaService.SetMonthlyQuotaAsync(loId, DateTime.Today.Year, DateTime.Today.Month, quotaKg, userName);
+            await feedQuotaService.SetMonthlyQuotaAsync(loId, DateTime.Today.Year, DateTime.Today.Month, quotaKg, userId, userName);
             TempData["SuccessMessage"] = $"Đã cập nhật hạn mức cám tháng {DateTime.Today:MM/yyyy} là {quotaKg:N1} kg.";
         }
         catch (InvalidOperationException ex)
@@ -97,11 +100,12 @@ public class BaoCaoController(
             return RedirectToAction(nameof(Index));
         }
 
+        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } userId) return Challenge();
         int baselineStock = await soPhatSinhService.GetCurrentStockAsync(loId);
         string userName = User.Identity?.Name ?? "Quản lý";
         var (ok, err) = await feedQuotaService.SetWeeklyAllocationsAsync(
             loId, DateTime.Today.Year, DateTime.Today.Month,
-            week1Kg, week2Kg, week3Kg, week4Kg, baselineStock, userName);
+            week1Kg, week2Kg, week3Kg, week4Kg, baselineStock, userId, userName);
 
         if (ok)
         {
@@ -177,7 +181,7 @@ public class BaoCaoController(
 
         var ledgerEntries = loIds.Count == 0 ? [] : await context.SoPhatSinhs.AsNoTracking()
             .Include(s => s.PhieuCanCu)
-            .Include(s => s.ChiTietNguon)
+            .Include(s => (s as ButToanGoc)!.ChiTiet)
             .Where(s => s.PhieuCanCu != null && loIds.Contains(s.PhieuCanCu.LoId))
             .ToListAsync();
 

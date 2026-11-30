@@ -32,8 +32,8 @@ public interface IFeedQuotaService
 {
     Task<MonthlyFeedQuotaEntry?> GetMonthlyQuotaAsync(long loId, int year, int month);
     Task<Dictionary<long, MonthlyFeedQuotaEntry>> GetAllQuotasForMonthAsync(int year, int month);
-    Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string updatedBy);
-    Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(long loId, int year, int month, decimal w1, decimal w2, decimal w3, decimal w4, int baselineStock, string dividedBy);
+    Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string userId, string updatedBy);
+    Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(long loId, int year, int month, decimal w1, decimal w2, decimal w3, decimal w4, int baselineStock, string userId, string dividedBy);
     (decimal DailyCommandKg, bool IsFromWeeklyPlan, int WeekNumber, decimal WeekBudgetKg) ComputeDailyCommand(MonthlyFeedQuotaEntry? entry, DateTime date, int yesterdayClosedStock, decimal fallbackDailyKg);
 }
 
@@ -78,14 +78,11 @@ public class FeedQuotaService : IFeedQuotaService
                                     LoId = item.LoId,
                                     Thang = monthDate,
                                     QuotaKg = item.QuotaKg,
-                                    NguoiCapNhatTen = item.UpdatedBy,
+                                    TenKhiCapNhat = item.UpdatedBy,
                                     CapNhatLuc = item.UpdatedAt == default ? DateTime.Now : item.UpdatedAt,
-                                    Week1Kg = item.Week1Kg,
-                                    Week2Kg = item.Week2Kg,
-                                    Week3Kg = item.Week3Kg,
-                                    Week4Kg = item.Week4Kg,
+                                    CacTuan = BuildWeeks([item.Week1Kg, item.Week2Kg, item.Week3Kg, item.Week4Kg]).ToList(),
                                     WeekBaselineStock = item.WeekBaselineStock,
-                                    NguoiPhanChiaTen = item.DividedBy,
+                                    TenKhiPhanChia = item.DividedBy,
                                     PhanChiaLuc = item.DividedAt
                                 });
                             }
@@ -111,7 +108,7 @@ public class FeedQuotaService : IFeedQuotaService
     public async Task<MonthlyFeedQuotaEntry?> GetMonthlyQuotaAsync(long loId, int year, int month)
     {
         var targetMonth = new DateTime(year, month, 1);
-        var entity = await _db.KeHoachCams.AsNoTracking()
+        var entity = await _db.KeHoachCams.AsNoTracking().Include(k => k.CacTuan)
             .FirstOrDefaultAsync(k => k.LoId == loId && k.Thang == targetMonth);
 
         return entity == null ? null : MapToEntry(entity);
@@ -120,26 +117,26 @@ public class FeedQuotaService : IFeedQuotaService
     public async Task<Dictionary<long, MonthlyFeedQuotaEntry>> GetAllQuotasForMonthAsync(int year, int month)
     {
         var targetMonth = new DateTime(year, month, 1);
-        var list = await _db.KeHoachCams.AsNoTracking()
+        var list = await _db.KeHoachCams.AsNoTracking().Include(k => k.CacTuan)
             .Where(k => k.Thang == targetMonth)
             .ToListAsync();
 
         return list.ToDictionary(k => k.LoId, MapToEntry);
     }
 
-    public async Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string updatedBy)
+    public async Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string userId, string updatedBy)
     {
         var targetMonth = new DateTime(year, month, 1);
-        var existing = await _db.KeHoachCams.FirstOrDefaultAsync(x => x.LoId == loId && x.Thang == targetMonth);
+        var existing = await _db.KeHoachCams.Include(k => k.CacTuan).FirstOrDefaultAsync(x => x.LoId == loId && x.Thang == targetMonth);
         if (existing != null)
         {
             decimal quota = Math.Max(0m, Math.Round(quotaKg, 1));
-            decimal allocated = (existing.Week1Kg ?? 0m) + (existing.Week2Kg ?? 0m)
-                + (existing.Week3Kg ?? 0m) + (existing.Week4Kg ?? 0m);
+            decimal allocated = existing.CacTuan.Sum(t => t.SoKg);
             if (quota < allocated)
                 throw new InvalidOperationException($"Đã phân bổ {allocated:N1} kg cho các tuần. Hãy giảm phân bổ trước khi hạ hạn mức tháng.");
             existing.QuotaKg = quota;
-            existing.NguoiCapNhatTen = updatedBy;
+            existing.NguoiCapNhatId = userId;
+            existing.TenKhiCapNhat = updatedBy;
             existing.CapNhatLuc = DateTime.Now;
         }
         else
@@ -149,7 +146,8 @@ public class FeedQuotaService : IFeedQuotaService
                 LoId = loId,
                 Thang = targetMonth,
                 QuotaKg = Math.Max(0m, Math.Round(quotaKg, 1)),
-                NguoiCapNhatTen = updatedBy,
+                NguoiCapNhatId = userId,
+                TenKhiCapNhat = updatedBy,
                 CapNhatLuc = DateTime.Now
             });
         }
@@ -158,13 +156,13 @@ public class FeedQuotaService : IFeedQuotaService
     }
 
     public async Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(
-        long loId, int year, int month, decimal w1, decimal w2, decimal w3, decimal w4, int baselineStock, string dividedBy)
+        long loId, int year, int month, decimal w1, decimal w2, decimal w3, decimal w4, int baselineStock, string userId, string dividedBy)
     {
         if (w1 < 0 || w2 < 0 || w3 < 0 || w4 < 0)
             return (false, "Số kg phân bổ các tuần không được âm.");
 
         var targetMonth = new DateTime(year, month, 1);
-        var existing = await _db.KeHoachCams.FirstOrDefaultAsync(x => x.LoId == loId && x.Thang == targetMonth);
+        var existing = await _db.KeHoachCams.Include(k => k.CacTuan).FirstOrDefaultAsync(x => x.LoId == loId && x.Thang == targetMonth);
         if (existing == null || existing.QuotaKg <= 0)
         {
             return (false, "Chủ trang trại chưa cấp Quỹ cám tháng cho lô này. Vui lòng chờ Chủ trại cấp hạn mức tháng trước.");
@@ -180,13 +178,17 @@ public class FeedQuotaService : IFeedQuotaService
             return (false, $"Tổng 4 tuần ({totalWeeks:N1} kg) vượt quá Quỹ tháng Chủ trại đã cấp ({existing.QuotaKg:N1} kg).");
         }
 
-        existing.Week1Kg = w1;
-        existing.Week2Kg = w2;
-        existing.Week3Kg = w3;
-        existing.Week4Kg = w4;
+        foreach (var week in BuildWeeks([w1, w2, w3, w4]))
+        {
+            var current = existing.CacTuan.SingleOrDefault(t => t.TuanSo == week.TuanSo);
+            if (current == null) existing.CacTuan.Add(week);
+            else current.SoKg = week.SoKg;
+        }
         existing.WeekBaselineStock = baselineStock;
-        existing.NguoiPhanChiaTen = dividedBy;
+        existing.NguoiPhanChiaId = userId;
+        existing.TenKhiPhanChia = dividedBy;
         existing.PhanChiaLuc = DateTime.Now;
+        _db.Entry(existing).Property(k => k.PhanChiaLuc).IsModified = true;
 
         try
         {
@@ -232,19 +234,24 @@ public class FeedQuotaService : IFeedQuotaService
         return (Math.Round(adjustedDaily, 1), true, weekNum, weekBudget);
     }
 
+    private static IEnumerable<KeHoachCamTuan> BuildWeeks(decimal?[] amounts) =>
+        amounts.Select((amount, index) => (amount, index))
+            .Where(week => week.amount.HasValue)
+            .Select(week => new KeHoachCamTuan { TuanSo = week.index + 1, SoKg = week.amount!.Value });
+
     private static MonthlyFeedQuotaEntry MapToEntry(KeHoachCam entity) => new()
     {
         LoId = entity.LoId,
         YearMonth = entity.Thang.ToString("yyyy-MM"),
         QuotaKg = entity.QuotaKg,
-        UpdatedBy = entity.NguoiCapNhatTen,
+        UpdatedBy = entity.TenKhiCapNhat,
         UpdatedAt = entity.CapNhatLuc,
-        Week1Kg = entity.Week1Kg,
-        Week2Kg = entity.Week2Kg,
-        Week3Kg = entity.Week3Kg,
-        Week4Kg = entity.Week4Kg,
+        Week1Kg = entity.CacTuan.SingleOrDefault(t => t.TuanSo == 1)?.SoKg,
+        Week2Kg = entity.CacTuan.SingleOrDefault(t => t.TuanSo == 2)?.SoKg,
+        Week3Kg = entity.CacTuan.SingleOrDefault(t => t.TuanSo == 3)?.SoKg,
+        Week4Kg = entity.CacTuan.SingleOrDefault(t => t.TuanSo == 4)?.SoKg,
         WeekBaselineStock = entity.WeekBaselineStock,
-        DividedBy = entity.NguoiPhanChiaTen,
+        DividedBy = entity.TenKhiPhanChia,
         DividedAt = entity.PhanChiaLuc,
         RowVersion = entity.RowVersion
     };

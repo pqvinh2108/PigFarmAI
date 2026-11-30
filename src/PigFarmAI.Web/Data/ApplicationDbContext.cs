@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using PigFarmAI.Web.Models;
+using PigFarmAI.Web.Models.Constants;
 using PigFarmAI.Web.Models.Entities;
 using PigFarmAI.Web.Services;
 
@@ -21,6 +23,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<LoginAuditEvent> LoginAuditEvents => Set<LoginAuditEvent>();
     public DbSet<AiUsageEvent> AiUsageEvents => Set<AiUsageEvent>();
     public DbSet<LichSuHoiDapAI> LichSuHoiDapAIs => Set<LichSuHoiDapAI>();
+    public DbSet<NguonHoiDapAI> NguonHoiDapAIs => Set<NguonHoiDapAI>();
     public DbSet<CauHinhHeThong> CauHinhHeThongs => Set<CauHinhHeThong>();
 
     public DbSet<KyKhoa> KyKhoas => Set<KyKhoa>();
@@ -28,6 +31,22 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        foreach (var entry in ChangeTracker.Entries<PhieuNghiepVu>().Where(e => e.State == EntityState.Added))
+        {
+            var ticket = entry.Entity;
+            if (ticket.LoaiPhieu != LoaiPhieuConstants.DieuChinh)
+            {
+                ticket.LoGocId = ticket.LoId;
+                continue;
+            }
+
+            if (ticket.PhieuGocId is not { } sourceId)
+                throw new InvalidOperationException("Phiếu điều chỉnh cần có phiếu gốc.");
+            var sourceLot = await PhieuNghiepVus.AsNoTracking()
+                .Where(p => p.PhieuId == sourceId).Select(p => (long?)p.LoId).SingleOrDefaultAsync(cancellationToken);
+            if (sourceLot is null or <= 0 || sourceLot.Value != ticket.LoId)
+                throw new InvalidOperationException("Phiếu điều chỉnh và phiếu gốc phải thuộc cùng lô.");
+        }
         var touches = await PeriodWriteGuard.CollectAsync(this, cancellationToken);
         if (touches.Count == 0) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         var ownTransaction = Database.CurrentTransaction == null
@@ -60,6 +79,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(h => h.NguoiDungId);
             entity.HasIndex(h => new { h.NguoiDungId, h.PhamVi, h.LoId, h.KhoaQuyen, h.Id });
+            entity.HasMany(h => h.CacNguon).WithOne().HasForeignKey(s => s.LichSuId);
+        });
+
+        builder.Entity<NguonHoiDapAI>(entity =>
+        {
+            entity.HasKey(s => new { s.LichSuId, s.ThuTu });
+            entity.HasIndex(s => new { s.LoId, s.Ngay });
         });
 
         builder.Entity<TepDinhKem>(entity =>
@@ -123,12 +149,29 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<PhieuNghiepVu>(entity =>
         {
             entity.HasKey(p => p.PhieuId);
-            entity.HasIndex(p => new { p.LoId, p.TrangThai, p.LoaiPhieu });
+            entity.HasIndex(p => new { p.LoGocId, p.TrangThai, p.LoaiPhieu });
             entity.HasIndex(p => p.MaPhieu).IsUnique();
             entity.HasIndex(p => p.RequestKey).IsUnique();
             entity.Property(p => p.MaPhieu).HasMaxLength(50).IsRequired();
             entity.Property(p => p.LoaiPhieu).HasMaxLength(30).IsRequired();
             entity.Property(p => p.TrangThai).HasMaxLength(30).IsRequired();
+
+            entity.Ignore(p => p.PhieuGocId);
+            entity.ToTable(table => table.HasCheckConstraint("CK_PhieuNghiepVu_LoGoc",
+                $"([LoaiPhieu] = N'{LoaiPhieuConstants.DieuChinh}' AND [LoGocId] IS NULL) " +
+                $"OR ([LoaiPhieu] <> N'{LoaiPhieuConstants.DieuChinh}' AND [LoGocId] IS NOT NULL)"));
+            entity.HasOne<LoNuoi>().WithMany().HasForeignKey(p => p.LoGocId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(p => p.LienKetDieuChinh).WithOne()
+                .HasForeignKey<PhieuDieuChinh>(p => p.PhieuId);
+            entity.Navigation(p => p.LienKetDieuChinh).AutoInclude();
+
+            // LoId is calculated on read. LoGocId is the stored foreign key.
+            var effectiveLot = entity.Property(p => p.LoId)
+                .HasComputedColumnSql("COALESCE([LoGocId], [dbo].[LoCuaPhieuGoc]([PhieuId]))", stored: false)
+                .ValueGeneratedNever().Metadata;
+            effectiveLot.SetBeforeSaveBehavior(PropertySaveBehavior.Ignore);
+            effectiveLot.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+            entity.Property(p => p.LoGocId).Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
 
             entity.HasOne(p => p.LoNuoi)
                 .WithMany(l => l.PhieuNghiepVus)
@@ -143,6 +186,18 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasOne(p => p.NguoiXacNhan)
                 .WithMany()
                 .HasForeignKey(p => p.NguoiXacNhanId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<PhieuDieuChinh>(entity =>
+        {
+            entity.HasKey(p => p.PhieuId);
+            entity.ToTable("PhieuDieuChinhs", table =>
+            {
+                table.HasCheckConstraint("CK_PhieuDieuChinh_ThuTu", "[PhieuGocId] < [PhieuId]");
+                table.UseSqlOutputClause(false);
+            });
+            entity.HasOne<PhieuNghiepVu>().WithMany().HasForeignKey(p => p.PhieuGocId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -166,23 +221,26 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.HasKey(s => s.ButToanId);
 
-            entity.ToTable(t => t.HasCheckConstraint("CK_SoPhatSinh_Nguon", 
-                "([ChiTietNguonId] IS NOT NULL AND [DaoButToanId] IS NULL) OR ([ChiTietNguonId] IS NULL AND [DaoButToanId] IS NOT NULL)"));
-
-            entity.HasOne(s => s.ChiTietNguon)
-                .WithOne(c => c.SoPhatSinh)
-                .HasForeignKey<SoPhatSinh>(s => s.ChiTietNguonId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            entity.HasOne(s => s.DaoButToan)
-                .WithMany()
-                .HasForeignKey(s => s.DaoButToanId)
-                .OnDelete(DeleteBehavior.Restrict);
+            entity.UseTptMappingStrategy();
 
             entity.HasOne(s => s.PhieuCanCu)
                 .WithMany(p => p.SoPhatSinhs)
                 .HasForeignKey(s => s.PhieuCanCuId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ButToanGoc>(entity =>
+        {
+            entity.ToTable("ButToanGocs");
+            entity.HasOne(s => s.ChiTiet).WithOne(c => c.SoPhatSinh)
+                .HasForeignKey<ButToanGoc>(s => s.ChiTietId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ButToanDao>(entity =>
+        {
+            entity.ToTable("ButToanDaos");
+            entity.HasOne(s => s.ButToanGoc).WithOne()
+                .HasForeignKey<ButToanDao>(s => s.ButToanGocId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<KyKhoa>(entity =>
@@ -201,10 +259,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.Property(k => k.Thang).HasColumnType("date");
             entity.HasIndex(k => new { k.LoId, k.Thang }).IsUnique();
             entity.Property(k => k.QuotaKg).HasPrecision(12, 1);
-            entity.Property(k => k.Week1Kg).HasPrecision(12, 1);
-            entity.Property(k => k.Week2Kg).HasPrecision(12, 1);
-            entity.Property(k => k.Week3Kg).HasPrecision(12, 1);
-            entity.Property(k => k.Week4Kg).HasPrecision(12, 1);
+            entity.HasMany(k => k.CacTuan).WithOne(t => t.KeHoach).HasForeignKey(t => t.KeHoachId);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(k => k.NguoiCapNhatId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(k => k.NguoiPhanChiaId).OnDelete(DeleteBehavior.Restrict);
             entity.Property(k => k.RowVersion).IsRowVersion();
 
             entity.HasOne(k => k.LoNuoi)
@@ -217,6 +274,16 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 t.HasCheckConstraint("CK_KeHoachCam_DauThang", "DAY([Thang]) = 1");
                 t.HasCheckConstraint("CK_KeHoachCam_QuotaDuong", "[QuotaKg] >= 0");
             });
+        });
+        builder.Entity<KeHoachCamTuan>(entity =>
+        {
+            entity.ToTable("KeHoachCamTuans", t =>
+            {
+                t.HasCheckConstraint("CK_KeHoachCamTuan_TuanSo", "[TuanSo] BETWEEN 1 AND 4");
+                t.HasCheckConstraint("CK_KeHoachCamTuan_SoKg", "[SoKg] >= 0");
+            });
+            entity.HasKey(t => new { t.KeHoachId, t.TuanSo });
+            entity.Property(t => t.SoKg).HasPrecision(12, 1);
         });
         // NhatKyNgay
         builder.Entity<NhatKyNgay>(entity =>

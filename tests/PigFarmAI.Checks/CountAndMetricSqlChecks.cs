@@ -142,8 +142,8 @@ static class CountAndMetricSqlChecks
     {
         public Task<MonthlyFeedQuotaEntry?> GetMonthlyQuotaAsync(long loId, int year, int month) => Task.FromResult<MonthlyFeedQuotaEntry?>(null);
         public Task<Dictionary<long, MonthlyFeedQuotaEntry>> GetAllQuotasForMonthAsync(int year, int month) => Task.FromResult(new Dictionary<long, MonthlyFeedQuotaEntry>());
-        public Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string updatedBy) => throw new NotSupportedException();
-        public Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(long loId, int year, int month, decimal a, decimal b, decimal c, decimal d, int stock, string by) => throw new NotSupportedException();
+        public Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string userId, string updatedBy) => throw new NotSupportedException();
+        public Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(long loId, int year, int month, decimal a, decimal b, decimal c, decimal d, int stock, string userId, string by) => throw new NotSupportedException();
         public (decimal DailyCommandKg, bool IsFromWeeklyPlan, int WeekNumber, decimal WeekBudgetKg) ComputeDailyCommand(MonthlyFeedQuotaEntry? e, DateTime d, int stock, decimal fallback) => (fallback, false, 1, 0);
     }
 }

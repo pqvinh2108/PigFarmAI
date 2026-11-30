@@ -13,7 +13,7 @@ public interface ISoPhatSinhService
     Task<int> GetStockAtTimeAsync(long loId, DateTime atTime);
     Task<List<SoPhatSinhHistoryItemViewModel>> GetLedgerHistoryAsync(long loId);
     Task<(bool Success, string? ErrorMessage)> PostApprovedPhieuAsync(long phieuId, string userId);
-    Task<(bool Success, string? ErrorMessage)> PostDieuChinhPhieuAsync(long dieuChinhPhieuId, long phieuGocId, string userId);
+    Task<(bool Success, string? ErrorMessage)> PostDieuChinhPhieuAsync(long dieuChinhPhieuId, string userId);
     Task<(bool IsValid, string? ErrorMessage)> ValidateStockTimelineAsync(long loId, DateTime atTime, int deltaSoCon);
     Task AddAuditLogAsync(string userId, long? phieuId, string hanhDong, string? noiDung, string? truocJson = null, string? sauJson = null);
 }
@@ -45,12 +45,10 @@ public class SoPhatSinhService : ISoPhatSinhService
             .Select(s => new
             {
                 LoId = s.PhieuCanCu!.LoId,
-                HasNguon = s.ChiTietNguon != null,
-                NguonLoai = s.ChiTietNguon != null ? s.ChiTietNguon.LoaiGhiNhan : null,
-                NguonSoCon = s.ChiTietNguon != null ? (s.ChiTietNguon.SoCon ?? 0) : 0,
-                HasDao = s.DaoButToan != null && s.DaoButToan.ChiTietNguon != null,
-                DaoLoai = s.DaoButToan != null && s.DaoButToan.ChiTietNguon != null ? s.DaoButToan.ChiTietNguon.LoaiGhiNhan : null,
-                DaoSoCon = s.DaoButToan != null && s.DaoButToan.ChiTietNguon != null ? (s.DaoButToan.ChiTietNguon.SoCon ?? 0) : 0
+                NguonLoai = (s as ButToanGoc)!.ChiTiet!.LoaiGhiNhan,
+                NguonSoCon = (s as ButToanGoc)!.ChiTiet!.SoCon ?? 0,
+                DaoLoai = (s as ButToanDao)!.ButToanGoc!.ChiTiet!.LoaiGhiNhan,
+                DaoSoCon = (s as ButToanDao)!.ButToanGoc!.ChiTiet!.SoCon ?? 0
             })
             .ToListAsync();
 
@@ -60,7 +58,7 @@ public class SoPhatSinhService : ISoPhatSinhService
         {
             if (!result.ContainsKey(s.LoId)) continue;
 
-            if (s.HasNguon)
+            if (s.NguonLoai != null)
             {
                 switch (s.NguonLoai)
                 {
@@ -73,7 +71,7 @@ public class SoPhatSinhService : ISoPhatSinhService
                         break;
                 }
             }
-            else if (s.HasDao)
+            else if (s.DaoLoai != null)
             {
                 switch (s.DaoLoai)
                 {
@@ -94,10 +92,11 @@ public class SoPhatSinhService : ISoPhatSinhService
     public async Task<int> GetStockAtTimeAsync(long loId, DateTime atTime)
     {
         var entries = await _context.SoPhatSinhs
-            .Include(s => s.ChiTietNguon)
-            .Include(s => s.DaoButToan)
-                .ThenInclude(d => d!.ChiTietNguon)
-            .Where(s => s.PhieuCanCu!.LoId == loId && (s.ChiTietNguon != null ? s.ChiTietNguon.PhatSinhLuc : (s.PhatSinhLuc ?? s.GhiSoLuc)) <= atTime)
+            .Include(s => (s as ButToanGoc)!.ChiTiet)
+            .Include(s => (s as ButToanDao)!.ButToanGoc)
+                .ThenInclude(d => d!.ChiTiet)
+            .Where(s => s.PhieuCanCu!.LoId == loId &&
+                ((DateTime?)(s as ButToanGoc)!.ChiTiet!.PhatSinhLuc ?? (s as ButToanDao)!.PhatSinhLuc ?? s.GhiSoLuc) <= atTime)
             .ToListAsync();
 
         int stock = 0;
@@ -149,11 +148,11 @@ public class SoPhatSinhService : ISoPhatSinhService
     {
         var entries = await _context.SoPhatSinhs
             .Include(s => s.PhieuCanCu)
-            .Include(s => s.ChiTietNguon)
-            .Include(s => s.DaoButToan)
-                .ThenInclude(d => d!.ChiTietNguon)
+            .Include(s => (s as ButToanGoc)!.ChiTiet)
+            .Include(s => (s as ButToanDao)!.ButToanGoc)
+                .ThenInclude(d => d!.ChiTiet)
             .Where(s => s.PhieuCanCu!.LoId == loId)
-            .OrderBy(s => s.ChiTietNguon != null ? s.ChiTietNguon.PhatSinhLuc : (s.PhatSinhLuc ?? s.GhiSoLuc))
+            .OrderBy(s => (DateTime?)(s as ButToanGoc)!.ChiTiet!.PhatSinhLuc ?? (s as ButToanDao)!.PhatSinhLuc ?? s.GhiSoLuc)
             .ThenBy(s => s.ButToanId)
             .ToListAsync();
 
@@ -165,7 +164,7 @@ public class SoPhatSinhService : ISoPhatSinhService
             string loaiBienDong = "";
             int change = 0;
             string noiDung = "";
-            DateTime phatSinhLuc = s.ChiTietNguon?.PhatSinhLuc ?? s.PhatSinhLuc ?? s.GhiSoLuc;
+            DateTime phatSinhLuc = s.ChiTietNguon?.PhatSinhLuc ?? (s as ButToanDao)?.PhatSinhLuc ?? s.GhiSoLuc;
 
             if (s.ChiTietNguon != null)
             {
@@ -281,9 +280,9 @@ public class SoPhatSinhService : ISoPhatSinhService
 
         // Kiểm tra xem tất cả các dòng đã được ghi sổ chưa (Idempotency)
         var detailIds = eligibleDetails.Select(ct => ct.ChiTietId).ToList();
-        var existingPostedIds = await _context.SoPhatSinhs
-            .Where(s => s.ChiTietNguonId.HasValue && detailIds.Contains(s.ChiTietNguonId.Value))
-            .Select(s => s.ChiTietNguonId!.Value)
+        var existingPostedIds = await _context.SoPhatSinhs.OfType<ButToanGoc>()
+            .Where(s => detailIds.Contains(s.ChiTietId))
+            .Select(s => s.ChiTietId)
             .ToListAsync();
 
         var unpostedDetails = eligibleDetails.Where(ct => !existingPostedIds.Contains(ct.ChiTietId)).ToList();
@@ -327,9 +326,9 @@ public class SoPhatSinhService : ISoPhatSinhService
         // Ghi các bút toán vào sổ phát sinh
         foreach (var ct in unpostedDetails)
         {
-            var butToan = new SoPhatSinh
+            var butToan = new ButToanGoc
             {
-                ChiTietNguonId = ct.ChiTietId,
+                ChiTietId = ct.ChiTietId,
                 PhieuCanCuId = phieu.PhieuId,
                 GhiSoLuc = DateTime.Now
             };
@@ -344,7 +343,7 @@ public class SoPhatSinhService : ISoPhatSinhService
         return (true, null);
     }
 
-    public async Task<(bool Success, string? ErrorMessage)> PostDieuChinhPhieuAsync(long dieuChinhPhieuId, long phieuGocId, string userId)
+    public async Task<(bool Success, string? ErrorMessage)> PostDieuChinhPhieuAsync(long dieuChinhPhieuId, string userId)
     {
         if (_context.Database.CurrentTransaction == null)
             return (false, "Điều chỉnh phải được thực hiện trong một giao dịch database.");
@@ -353,11 +352,14 @@ public class SoPhatSinhService : ISoPhatSinhService
             .Include(p => p.ChiTietGhiNhans)
             .FirstOrDefaultAsync(p => p.PhieuId == dieuChinhPhieuId);
 
+        if (phieuDieuChinh == null || phieuDieuChinh.PhieuGocId is not { } phieuGocId)
+            return (false, "Không tìm thấy phiếu điều chỉnh hoặc liên kết phiếu gốc.");
+
         var phieuGoc = await _context.PhieuNghiepVus
             .Include(p => p.ChiTietGhiNhans)
             .FirstOrDefaultAsync(p => p.PhieuId == phieuGocId);
 
-        if (phieuDieuChinh == null || phieuGoc == null)
+        if (phieuGoc == null)
             return (false, "Không tìm thấy phiếu điều chỉnh hoặc phiếu gốc.");
 
         if (phieuDieuChinh.TrangThai != TrangThaiPhieuConstants.ChinhThuc)
@@ -382,7 +384,7 @@ public class SoPhatSinhService : ISoPhatSinhService
         if (phieuDieuChinh.LoaiPhieu != LoaiPhieuConstants.DieuChinh
             || phieuDieuChinh.TrangThai != TrangThaiPhieuConstants.ChinhThuc
             || phieuDieuChinh.LoId != phieuGoc.LoId
-            || phieuDieuChinh.MaNguonNgoai != $"DIEUCHINH_PHIEU:{phieuGocId}")
+            || phieuDieuChinh.PhieuGocId != phieuGocId)
             return (false, "Phiếu điều chỉnh không khớp phiếu gốc hoặc không còn hợp lệ.");
         var batch = await _context.LoNuois.Include(l => l.Chuongs).SingleAsync(l => l.LoId == phieuGoc.LoId);
         if (!batch.DangHoatDong) return (false, "Lô đã kết thúc; cần mở lại trước khi điều chỉnh.");
@@ -400,14 +402,11 @@ public class SoPhatSinhService : ISoPhatSinhService
             count.DoiChieuLuc = count.SoCon == count.SoSachTaiKiemDem ? DateTime.Now : null;
         }
         // Tìm các bút toán của phiếu gốc chưa từng bị đảo
-        var reversedIds = await _context.SoPhatSinhs
-            .Where(s => s.DaoButToanId.HasValue)
-            .Select(s => s.DaoButToanId!.Value)
-            .ToListAsync();
+        var reversals = _context.SoPhatSinhs.OfType<ButToanDao>();
 
-        var originalEntries = await _context.SoPhatSinhs
-            .Include(s => s.ChiTietNguon)
-            .Where(s => s.PhieuCanCuId == phieuGocId && s.ChiTietNguonId.HasValue && !reversedIds.Contains(s.ButToanId))
+        var originalEntries = await _context.SoPhatSinhs.OfType<ButToanGoc>()
+            .Include(s => s.ChiTiet)
+            .Where(s => s.PhieuCanCuId == phieuGocId && !reversals.Any(r => r.ButToanGocId == s.ButToanId))
             .ToListAsync();
 
         var newEligibleDetails = phieuDieuChinh.ChiTietGhiNhans
@@ -441,21 +440,21 @@ public class SoPhatSinhService : ISoPhatSinhService
         // 1. Ghi các bút toán đảo cho phiếu gốc
         foreach (var orig in originalEntries)
         {
-            _context.SoPhatSinhs.Add(new SoPhatSinh
+            _context.SoPhatSinhs.Add(new ButToanDao
             {
-                DaoButToanId = orig.ButToanId,
+                ButToanGocId = orig.ButToanId,
                 PhieuCanCuId = phieuDieuChinh.PhieuId,
                 GhiSoLuc = DateTime.Now,
-                PhatSinhLuc = orig.ChiTietNguon?.PhatSinhLuc ?? orig.PhatSinhLuc ?? orig.GhiSoLuc
+                PhatSinhLuc = orig.ChiTiet?.PhatSinhLuc ?? orig.GhiSoLuc
             });
         }
 
         // 2. Ghi các bút toán mới từ phiếu điều chỉnh
         foreach (var ct in newEligibleDetails)
         {
-            _context.SoPhatSinhs.Add(new SoPhatSinh
+            _context.SoPhatSinhs.Add(new ButToanGoc
             {
-                ChiTietNguonId = ct.ChiTietId,
+                ChiTietId = ct.ChiTietId,
                 PhieuCanCuId = phieuDieuChinh.PhieuId,
                 GhiSoLuc = DateTime.Now
             });

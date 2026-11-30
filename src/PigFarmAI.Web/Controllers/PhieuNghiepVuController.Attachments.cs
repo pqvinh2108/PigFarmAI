@@ -30,7 +30,8 @@ public partial class PhieuNghiepVuController
         ViewBag.Attachments = await _context.TepDinhKems.AsNoTracking()
             .Where(t => t.PhieuId == ticket.PhieuId)
             .OrderByDescending(t => t.TaiLenLuc)
-            .Select(t => new AttachmentItem(t.TepId, t.TenTep, t.KichThuoc, t.TaiLenLuc))
+            .Select(t => new AttachmentItem(t.TepId, t.TenTep,
+                (long?)EF.Functions.DataLength(t.NoiDung) ?? 0, t.TaiLenLuc))
             .ToListAsync(HttpContext.RequestAborted);
     }
 
@@ -71,7 +72,7 @@ public partial class PhieuNghiepVuController
         _context.TepDinhKems.Add(new TepDinhKem
         {
             PhieuId = id, TenTep = name, ContentType = type,
-            KichThuoc = bytes.Length, TaiLenLuc = DateTime.Now, NoiDung = bytes
+            TaiLenLuc = DateTime.Now, NoiDung = bytes
         });
         await _soPhatSinhService.AddAuditLogAsync(userId, id, LichSuHanhDongConstants.CapNhat, $"Đính kèm chứng từ {name}.");
         await _context.SaveChangesAsync(ct);

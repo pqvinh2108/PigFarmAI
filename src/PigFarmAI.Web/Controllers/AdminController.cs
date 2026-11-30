@@ -49,8 +49,8 @@ public partial class AdminController : Controller
             .Where(e => e.OccurredUtc >= recentFrom)
             .GroupBy(_ => 1).Select(g => new
             {
-                Success = g.Count(e => e.Succeeded),
-                Failed = g.Count(e => !e.Succeeded && e.Result != "TWO_FACTOR")
+                Success = g.Count(e => e.Result == "SUCCESS"),
+                Failed = g.Count(e => e.Result != "SUCCESS" && e.Result != "TWO_FACTOR")
             }).SingleOrDefaultAsync();
         var aiSummary = await _context.AiUsageEvents.AsNoTracking()
             .Where(e => e.OccurredUtc >= recentFrom)
@@ -177,13 +177,13 @@ public partial class AdminController : Controller
             var events = _context.LoginAuditEvents.AsNoTracking()
                 .Where(e => e.OccurredUtc >= startUtc && e.OccurredUtc <= endUtc);
             if (!string.IsNullOrEmpty(userId)) events = events.Where(e => e.UserId == userId);
-            if (result == "success") events = events.Where(e => e.Succeeded);
-            if (result == "failed") events = events.Where(e => !e.Succeeded && e.Result != "TWO_FACTOR");
+            if (result == "success") events = events.Where(e => e.Result == "SUCCESS");
+            if (result == "failed") events = events.Where(e => e.Result != "SUCCESS" && e.Result != "TWO_FACTOR");
             if (result == "pending") events = events.Where(e => e.Result == "TWO_FACTOR");
             var stats = await events.GroupBy(_ => 1).Select(g => new
             {
                 Count = g.Count(),
-                Success = g.Count(e => e.Succeeded),
+                Success = g.Count(e => e.Result == "SUCCESS"),
                 Pending = g.Count(e => e.Result == "TWO_FACTOR")
             }).SingleOrDefaultAsync(cancellationToken);
             count = stats?.Count ?? 0;
@@ -227,7 +227,7 @@ public partial class AdminController : Controller
         var rolesByUserId = userRolesLookup.GroupBy(x => x.UserId)
                                            .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName ?? "").ToList());
         var lastLogins = await _context.LoginAuditEvents.AsNoTracking()
-            .Where(e => e.UserId != null && e.Succeeded)
+            .Where(e => e.UserId != null && e.Result == "SUCCESS")
             .GroupBy(e => e.UserId!)
             .Select(g => new { UserId = g.Key, LastLoginUtc = g.Max(e => e.OccurredUtc) })
             .ToDictionaryAsync(e => e.UserId, e => e.LastLoginUtc);

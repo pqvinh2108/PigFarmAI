@@ -28,6 +28,6 @@ public class ChiTietGhiNhan
 
     // Navigation properties
     public PhieuNghiepVu? PhieuNghiepVu { get; set; }
-    public SoPhatSinh? SoPhatSinh { get; set; }
+    public ButToanGoc? SoPhatSinh { get; set; }
 }
 

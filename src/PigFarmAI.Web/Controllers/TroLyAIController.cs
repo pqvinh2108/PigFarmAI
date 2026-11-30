@@ -2,7 +2,6 @@ using System.Data;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -69,7 +68,7 @@ public class TroLyAIController(
         }).ToList();
 
         string? systemContext = null;
-        List<AiSource> sources = [];
+        List<NguonHoiDapAI> sources = [];
         if (scope.Mode != "CHUNG")
         {
             await using var snapshot = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -80,7 +79,7 @@ public class TroLyAIController(
         if (systemContext != null && sources.Count > 0)
         {
             systemContext += "\nNguồn kiểm chứng do hệ thống đính kèm sau câu trả lời. Không tự tạo mã phiếu hoặc đường dẫn.";
-            if (sources.Any(s => s.NhatKy != "Đã chốt"))
+            if (sources.Any(s => s.TrangThaiNhatKyKhiTraLoi != "Đã chốt"))
                 systemContext += "\nMột số ngày trong nguồn chưa chốt nhật ký hoặc chưa có nhật ký. Nhắc người dùng số liệu có thể thay đổi.";
         }
 
@@ -104,11 +103,11 @@ public class TroLyAIController(
         var entry = new LichSuHoiDapAI
         {
             NguoiDungId = scope.UserId, PhamVi = scope.Mode, LoId = scope.LoId, KhoaQuyen = scope.AccessKey,
-            CauHoi = message, TraLoi = result.Answer, NguonJson = JsonSerializer.Serialize(sources), TaoLuc = DateTimeOffset.UtcNow
+            CauHoi = message, TraLoi = result.Answer, CacNguon = sources, TaoLuc = DateTimeOffset.UtcNow
         };
         context.LichSuHoiDapAIs.Add(entry);
         await context.SaveChangesAsync(cancellationToken);
-        return Ok(new { answer = result.Answer, sources, at = entry.TaoLuc });
+        return Ok(new { answer = result.Answer, sources = sources.Select(ToSource), at = entry.TaoLuc });
     }
 
     [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -117,11 +116,12 @@ public class TroLyAIController(
         if (!ModelState.IsValid) return BadRequest();
         var (access, error) = await ResolveScopeAsync(scope, loId, ct);
         if (access == null) return error!;
-        var rows = await ScopedHistory(access).OrderByDescending(h => h.Id).Take(30).ToListAsync(ct);
+        var rows = await ScopedHistory(access).OrderByDescending(h => h.Id).Take(30)
+            .Include(h => h.CacNguon).ToListAsync(ct);
         return Ok(new { items = rows.AsEnumerable().Reverse().Select(h => new
         {
             question = h.CauHoi, answer = h.TraLoi, at = h.TaoLuc,
-            sources = JsonSerializer.Deserialize<List<AiSource>>(h.NguonJson) ?? []
+            sources = h.CacNguon.OrderBy(s => s.ThuTu).Select(ToSource)
         }).ToList() });
     }
 
@@ -143,6 +143,10 @@ public class TroLyAIController(
     private sealed record AiScope(string UserId, string Mode, long? LoId, string AccessKey, List<long> LoIds);
     private sealed record AiSource(long LoId, string MaLo, DateTime Ngay, string Nguon, long? PhieuId,
         string? MaPhieu, string TrangThaiPhieu, string NhatKy);
+
+    private static AiSource ToSource(NguonHoiDapAI source) =>
+        new(source.LoId, source.MaLoKhiTraLoi, source.Ngay, source.Nguon, source.PhieuId,
+            source.MaPhieuKhiTraLoi, source.TrangThaiPhieuKhiTraLoi, source.TrangThaiNhatKyKhiTraLoi);
 
     private async Task<(AiScope? Access, IActionResult? Error)> ResolveScopeAsync(string? mode, long? loId, CancellationToken ct)
     {
@@ -173,9 +177,9 @@ public class TroLyAIController(
         return (new AiScope(userId, scope, scope == "MOT_LO" ? loId : null, key, loIds), null);
     }
 
-    private async Task<List<AiSource>> BuildSourcesAsync(AiScope scope, CancellationToken ct)
+    private async Task<List<NguonHoiDapAI>> BuildSourcesAsync(AiScope scope, CancellationToken ct)
     {
-        List<AiSource> sources = [];
+        List<NguonHoiDapAI> sources = [];
         if (scope.LoIds.Count == 0) return sources;
         var canReadRestrictedTickets = User.IsInRole(AppRoles.ChuTrai) || User.IsInRole(AppRoles.QuanLy);
         var details = context.ChiTietGhiNhans.AsNoTracking()
@@ -195,8 +199,8 @@ public class TroLyAIController(
             if (scope.Mode == "TOAN_TRAI" && kind == LoaiGhiNhanConstants.CanMau) continue;
             var matching = details.Where(d => d.LoaiGhiNhan == kind);
             if (fromLedger)
-                matching = matching.Where(d => d.SoPhatSinh != null && !context.SoPhatSinhs
-                    .Any(s => s.DaoButToanId == d.SoPhatSinh.ButToanId));
+                matching = matching.Where(d => d.SoPhatSinh != null && !context.SoPhatSinhs.OfType<ButToanDao>()
+                    .Any(s => s.ButToanGocId == d.SoPhatSinh.ButToanId));
             var selected = await matching.OrderByDescending(d => d.PhatSinhLuc).ThenByDescending(d => d.ChiTietId)
                 .Take(2).Select(d => new
                 {
@@ -208,9 +212,13 @@ public class TroLyAIController(
             foreach (var row in selected)
             {
                 var canReadTicket = canReadRestrictedTickets || row.LoaiPhieu is LoaiPhieuConstants.ChamSoc or LoaiPhieuConstants.CanMau;
-                sources.Add(new AiSource(row.LoId, row.MaLo, row.PhatSinhLuc.Date, label,
-                    canReadTicket ? row.PhieuId : null, canReadTicket ? row.MaPhieu : null, "Chính thức",
-                    row.Closed == true ? "Đã chốt" : row.Closed == false ? "Chưa chốt" : "Chưa có nhật ký"));
+                sources.Add(new NguonHoiDapAI
+                {
+                    ThuTu = sources.Count, LoId = row.LoId, MaLoKhiTraLoi = row.MaLo, Ngay = row.PhatSinhLuc.Date,
+                    Nguon = label, PhieuId = canReadTicket ? row.PhieuId : null,
+                    MaPhieuKhiTraLoi = canReadTicket ? row.MaPhieu : null, TrangThaiPhieuKhiTraLoi = "Chính thức",
+                    TrangThaiNhatKyKhiTraLoi = row.Closed == true ? "Đã chốt" : row.Closed == false ? "Chưa chốt" : "Chưa có nhật ký"
+                });
             }
         }
         return sources;
@@ -239,8 +247,8 @@ public class TroLyAIController(
             if (batch == null) return null;
 
             var entries = await context.SoPhatSinhs.AsNoTracking()
-                .Include(s => s.ChiTietNguon)
-                .Include(s => s.DaoButToan).ThenInclude(d => d!.ChiTietNguon)
+                .Include(s => (s as ButToanGoc)!.ChiTiet)
+                .Include(s => (s as ButToanDao)!.ButToanGoc).ThenInclude(d => d!.ChiTiet)
                 .Where(s => s.PhieuCanCu != null && s.PhieuCanCu.LoId == batch.LoId)
                 .ToListAsync(ct);
 
@@ -323,8 +331,8 @@ public class TroLyAIController(
             var loIds = batches.Select(b => b.LoId).ToList();
             var entries = loIds.Count == 0 ? [] : await context.SoPhatSinhs.AsNoTracking()
                 .Include(s => s.PhieuCanCu)
-                .Include(s => s.ChiTietNguon)
-                .Include(s => s.DaoButToan).ThenInclude(d => d!.ChiTietNguon)
+                .Include(s => (s as ButToanGoc)!.ChiTiet)
+                .Include(s => (s as ButToanDao)!.ButToanGoc).ThenInclude(d => d!.ChiTiet)
                 .Where(s => s.PhieuCanCu != null && loIds.Contains(s.PhieuCanCu.LoId))
                 .ToListAsync(ct);
 

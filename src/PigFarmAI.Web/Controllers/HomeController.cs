@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models.Entities;
 using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Constants;
 using PigFarmAI.Web.Models.ViewModels;
@@ -156,8 +157,8 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             var loIds = batches.Select(b => b.LoId).ToList();
             var ledgerEntries = loIds.Count == 0 ? [] : await context.SoPhatSinhs.AsNoTracking()
                 .Include(s => s.PhieuCanCu)
-                .Include(s => s.ChiTietNguon)
-                .Include(s => s.DaoButToan).ThenInclude(d => d!.ChiTietNguon)
+                .Include(s => (s as ButToanGoc)!.ChiTiet)
+                .Include(s => (s as ButToanDao)!.ButToanGoc).ThenInclude(d => d!.ChiTiet)
                 .Where(s => s.PhieuCanCu != null && loIds.Contains(s.PhieuCanCu.LoId))
                 .ToListAsync();
 

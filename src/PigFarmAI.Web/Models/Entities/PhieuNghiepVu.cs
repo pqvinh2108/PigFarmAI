@@ -14,6 +14,13 @@ public class PhieuNghiepVu
     public string? MaPhieuCu { get; set; }
 
     public long LoId { get; set; }
+    public long? LoGocId { get; set; }
+    public PhieuDieuChinh? LienKetDieuChinh { get; set; }
+    public long? PhieuGocId
+    {
+        get => LienKetDieuChinh?.PhieuGocId;
+        set => LienKetDieuChinh = value is { } id ? new PhieuDieuChinh { PhieuGocId = id } : null;
+    }
 
     [Required]
     [MaxLength(450)]
@@ -69,5 +76,11 @@ public class PhieuNghiepVu
     public ICollection<ChiTietGhiNhan> ChiTietGhiNhans { get; set; } = new List<ChiTietGhiNhan>();
     public ICollection<SoPhatSinh> SoPhatSinhs { get; set; } = new List<SoPhatSinh>();
     public ICollection<LichSuXuLy> LichSuXuLys { get; set; } = new List<LichSuXuLy>();
+}
+
+public sealed class PhieuDieuChinh
+{
+    public long PhieuId { get; set; }
+    public long PhieuGocId { get; set; }
 }
 
