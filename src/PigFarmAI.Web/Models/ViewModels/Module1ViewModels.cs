@@ -167,7 +167,7 @@ public class AdminCreateUserViewModel
     public string HoTen { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Mật khẩu là bắt buộc")]
-    [StringLength(100, MinimumLength = 6, ErrorMessage = "Mật khẩu tối thiểu 6 ký tự")]
+    [StringLength(100, MinimumLength = 8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt")]
     [DataType(DataType.Password)]
     [Display(Name = "Mật khẩu khởi tạo")]
     public string Password { get; set; } = string.Empty;
@@ -185,7 +185,7 @@ public class AdminResetPasswordViewModel
     public string UserName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Mật khẩu mới là bắt buộc")]
-    [StringLength(100, MinimumLength = 6, ErrorMessage = "Mật khẩu tối thiểu 6 ký tự")]
+    [StringLength(100, MinimumLength = 8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt")]
     [DataType(DataType.Password)]
     [Display(Name = "Mật khẩu mới")]
     public string NewPassword { get; set; } = string.Empty;

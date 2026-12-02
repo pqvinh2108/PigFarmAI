@@ -4,13 +4,15 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using PigFarmAI.Web.Models.Constants;
 
 namespace PigFarmAI.Web.Services;
 
 public sealed class OpenAiOptions
 {
     public string ApiKey { get; set; } = "";
-    public string Model { get; set; } = "gpt-4.1-mini";
+    public string Model { get; set; } = "gpt-6-luna";
+    public string ReasoningEffort { get; set; } = "low";
 }
 
 public sealed record AiTurn(string Role, string Content);
@@ -26,7 +28,7 @@ public sealed class AiQuestion
     [System.ComponentModel.DataAnnotations.Required]
     [System.ComponentModel.DataAnnotations.StringLength(2000)]
     public string Message { get; set; } = "";
-    public string Scope { get; set; } = "CHUNG"; // "CHUNG", "MOT_LO", "TOAN_TRAI"
+    public string Scope { get; set; } = PhamViAIConstants.Chung; // CHUNG, MOT_LO, LO_PHU_TRACH, VIEC_CUA_TOI, HE_THONG, TOAN_TRAI
     public long? LoId { get; set; }
 }
 
@@ -60,36 +62,55 @@ public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> o
         messages.Add(new { role = "user", content = message });
 
         string instructions = "Bạn là trợ lý ảo PigFarmAI chuyên nghiệp của hệ thống quản lý trang trại heo thịt. " +
-            "Trả lời bằng tiếng Việt rõ ràng, ngắn gọn, có cấu trúc tốt, tập trung vào kỹ thuật chăn nuôi heo thịt và nghiệp vụ vận hành trang trại. ";
+            "Trả lời bằng tiếng Việt rõ ràng, ngắn gọn, có cấu trúc tốt.\n\n" +
+            "PHẠM VI HỖ TRỢ BẮT BUỘC:\n" +
+            "- CHỈ trả lời các câu hỏi thuộc 1 trong 4 nhóm sau: (1) số liệu và nghiệp vụ trong hệ thống PigFarmAI (chuồng, lô nuôi, tồn đàn, hao hụt, cám, cân mẫu, ADG, FCR, phân công, nhật ký ngày, phiếu nghiệp vụ, sổ phát sinh, kỳ khóa, kế hoạch cám, báo cáo, tài khoản/vai trò); " +
+            "(2) quản trị trang trại và tổ chức vận hành (cách phân chia công việc, ca trực, quản lý nhân sự trại, giám sát tiến độ); " +
+            "(3) kỹ thuật chăn nuôi heo thịt, dinh dưỡng, an toàn sinh học, nhận biết dấu hiệu bệnh; " +
+            "(4) chào hỏi ngắn hoặc hỏi về khả năng hỗ trợ của PigFarmAI.\n" +
+            "- TỪ CHỐI MỌI CÂU HỎI NGOÀI PHẠM VI (như toán học phổ thông 1+1, giải trí, ca sĩ, phim ảnh, bóng đá, thể thao, chính trị, tin tức, lập trình, đời sống không liên quan trang trại heo). " +
+            "Khi từ chối câu hỏi ngoài phạm vi, BẮT BUỘC mở đầu bằng đúng thẻ [NGOAI_PHAM_VI] (không thêm gì trước thẻ), sau đó giải thích ngắn gọn rằng PigFarmAI chỉ hỗ trợ nghiệp vụ hệ thống và quản lý chăn nuôi heo thịt, đồng thời gợi ý 1-2 câu hỏi phù hợp. Không trả lời nội dung ngoài phạm vi đó.";
 
         if (!string.IsNullOrWhiteSpace(systemContext))
         {
-            instructions += "\n\n=== DỮ LIỆU THỰC TẾ XÁC THỰC TỪ TRANG TRẠI (SỐ ĐÀN TỪ SỔ PHÁT SINH; CHỈ SỐ ƯỚC TÍNH ĐƯỢC GHI RÕ) ===\n" +
+            instructions += "\n\n=== DỮ LIỆU THỰC TẾ XÁC THỰC TỪ HỆ THỐNG PIGFARMAI (CHẾ ĐỘ CHỈ ĐỌC) ===\n" +
                 systemContext +
-                "\n\nHƯỚNG DẪN DÀNH CHO BẠN:\n" +
-                "- Hãy sử dụng chính xác các số liệu thực tế ở trên (tồn đàn, heo chết, cám, ADG, FCR, cảnh báo rủi ro, ngày dự kiến xuất) để phân tích, đánh giá hiệu quả và giải đáp câu hỏi của người dùng.\n" +
-                "- Chỉ ra các điểm mạnh, các rủi ro tiềm ẩn (nếu có tỷ lệ chết > 3%, FCR cao, quá hạn xuất chuồng) và đề xuất các giải pháp kỹ thuật cụ thể.\n" +
-                "- Phân biệt số liệu đã ghi nhận và số ước tính; không trình bày FCR ước tính như kết quả đo thực tế. Không kê đơn thuốc; trường hợp bất thường cần liên hệ bác sĩ thú y. Không yêu cầu mật khẩu hoặc API key.\n" +
-                "- Không tự bịa thêm các con số ngoài dữ liệu đã cung cấp. Trả lời bằng văn bản thuần; không xuất mã HTML thô.";
+                "\n\nQUY TẮC TRÌNH BÀY VÀ PHÂN TÍCH:\n" +
+                "- Đặt kết luận chính ở đầu câu trả lời, sau đó mới trình bày chi tiết.\n" +
+                "- Dùng bảng Markdown khi trình bày nhiều lô, nhiều nhân sự hoặc nhiều mốc thời gian.\n" +
+                "- Luôn nêu rõ phạm vi tra cứu, thời điểm hoặc kỳ tính, đơn vị đo và nguồn đối chiếu.\n" +
+                "- Phân biệt rõ giữa: số liệu bằng 0, chưa ghi nhận, đang chờ duyệt/chưa chốt và đã chính thức/đã chốt.\n" +
+                "- Sử dụng chính xác các số liệu do hệ thống cung cấp; không tự bịa số liệu, mã phiếu hoặc đường dẫn ngoài dữ liệu trên.\n" +
+                "- Nếu thiếu dữ liệu hoặc chưa đủ căn cứ cho một phần câu hỏi, nói rõ phần còn thiếu.\n" +
+                "- Chỉ ra rủi ro đáng chú ý (ví dụ hao hụt > 3%, FCR cao, quá hạn xuất chuồng, nhật ký chưa chốt, phiếu tồn đọng) và đề xuất giải pháp thực tế.\n" +
+                "- Trợ lý chỉ đọc: không thực hiện hay xác nhận đã sửa/xóa/duyệt phiếu/gán vai trò. Không kê đơn thuốc đặc trị; trường hợp bất thường đề nghị liên hệ bác sĩ thú y.\n" +
+                "- Không yêu cầu hoặc tiết lộ mật khẩu, mã OTP, token, API key hay thông tin liên hệ cá nhân. Không xuất mã HTML thô.";
         }
         else
         {
-            instructions += "Hiện tại bạn đang ở chế độ Hỏi đáp chung (kiến thức kỹ thuật & quy trình). " +
-                "Không bịa dữ liệu thực tế cụ thể của trang trại nếu chưa được cung cấp. Phân biệt kiến thức chăn nuôi chung với số liệu nội bộ. " +
-                "Không kê đơn thuốc đặc trị nguy hiểm; nếu heo có triệu chứng lạ, hãy đề nghị liên hệ bác sĩ thú y. " +
-                "Không yêu cầu mật khẩu hoặc API key. Trả lời bằng văn bản thuần; không xuất mã HTML thô.";
+            instructions += "Hiện tại bạn đang ở chế độ Hỏi đáp chung (kiến thức kỹ thuật & hướng dẫn quy trình). " +
+                "Không truy xuất và không bịa dữ liệu thực tế cụ thể của trang trại. Phân biệt rõ kiến thức chung với số liệu nội bộ. " +
+                "Nếu người dùng hỏi số liệu thực tế của trại hoặc lô, hướng dẫn họ chọn phạm vi dữ liệu tương ứng trên thanh chọn phạm vi. " +
+                "Trợ lý chỉ đọc: không thực hiện thay đổi dữ liệu hay phân quyền. Không kê đơn thuốc đặc trị nguy hiểm; nếu heo có triệu chứng lạ, đề nghị liên hệ bác sĩ thú y. " +
+                "Không yêu cầu mật khẩu, mã OTP hoặc API key. Không xuất mã HTML thô.";
+        }
+
+        var payload = new Dictionary<string, object>
+        {
+            ["model"] = requestedModel,
+            ["store"] = false,
+            ["max_output_tokens"] = 2500,
+            ["instructions"] = instructions,
+            ["input"] = messages
+        };
+        if (SupportsReasoningEffort(requestedModel) && !string.IsNullOrWhiteSpace(settings.ReasoningEffort))
+        {
+            payload["reasoning"] = new { effort = settings.ReasoningEffort.Trim().ToLowerInvariant() };
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey.Trim());
-        request.Content = JsonContent.Create(new
-        {
-            model = requestedModel,
-            store = false,
-            max_output_tokens = 1500,
-            instructions = instructions,
-            input = messages
-        });
+        request.Content = JsonContent.Create(payload);
 
         try
         {
@@ -127,6 +148,13 @@ public sealed class OpenAiChatService(HttpClient http, IOptions<OpenAiOptions> o
             return new(null, "Phản hồi từ OpenAI không hợp lệ. Vui lòng thử lại sau.", 502);
         }
     }
+
+    private static bool SupportsReasoningEffort(string model) =>
+        model.StartsWith("gpt-6", StringComparison.OrdinalIgnoreCase) ||
+        model.StartsWith("gpt-5", StringComparison.OrdinalIgnoreCase) ||
+        model.StartsWith("o1", StringComparison.OrdinalIgnoreCase) ||
+        model.StartsWith("o3", StringComparison.OrdinalIgnoreCase) ||
+        model.StartsWith("o4", StringComparison.OrdinalIgnoreCase);
 }
 
 public static class OpenAiResponseReader

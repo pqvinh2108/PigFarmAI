@@ -1222,6 +1222,21 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
+a.auth-ghost-btn {
+  text-decoration: none;
+}
+
+.auth-notice-success {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  color: #166534;
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.55;
+  margin-top: 12px;
+}
+
 @media (max-width: 440px) {
   .otp-modal {
     padding: 24px 18px 20px;

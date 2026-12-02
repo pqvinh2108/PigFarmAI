@@ -48,14 +48,21 @@ builder.Services
                 "Authentication:RequireConfirmedEmail",
                 false);
 
-        // Giữ chính sách mật khẩu hiện tại.
-        if (builder.Environment.IsDevelopment())
-        {
-            options.Password.RequireUppercase = false;
-            options.Password.RequireNonAlphanumeric = false;
-        }
+        // Chính sách mật khẩu mạnh (áp dụng thống nhất mọi môi trường).
+        options.Password.RequiredLength = StrongPasswordValidator.MinLength;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireNonAlphanumeric = true;
+        options.Password.RequiredUniqueChars = StrongPasswordValidator.MinUniqueChars;
+
+        // Khóa tạm khi nhập sai mật khẩu quá 5 lần liên tiếp.
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     })
     .AddRoles<IdentityRole>()
+    .AddPasswordValidator<StrongPasswordValidator>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
 
@@ -146,6 +153,8 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<PeriodLockService>();
 builder.Services.AddScoped<AdminTelemetryService>();
 builder.Services.AddScoped<AiRuntimeSettings>();
+builder.Services.AddScoped<PigFarmAI.Web.Services.AiAssistant.IAiScopeResolver, PigFarmAI.Web.Services.AiAssistant.AiScopeResolver>();
+builder.Services.AddScoped<PigFarmAI.Web.Services.AiAssistant.IAiFarmDataService, PigFarmAI.Web.Services.AiAssistant.AiFarmDataService>();
 builder.Services.AddSingleton<AccountAvatarStore>();
 
 builder.Services.Configure<OpenAiOptions>(

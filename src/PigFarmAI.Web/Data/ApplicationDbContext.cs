@@ -86,6 +86,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.HasKey(s => new { s.LichSuId, s.ThuTu });
             entity.HasIndex(s => new { s.LoId, s.Ngay });
+            entity.Property(s => s.LoaiNguon).HasDefaultValue(LoaiNguonAIConstants.Phieu);
         });
 
         builder.Entity<TepDinhKem>(entity =>

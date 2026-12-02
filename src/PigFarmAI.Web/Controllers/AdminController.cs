@@ -349,9 +349,9 @@ public partial class AdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ResetPassword(AdminResetPasswordViewModel model)
     {
-        if (string.IsNullOrWhiteSpace(model.UserId) || string.IsNullOrWhiteSpace(model.NewPassword) || model.NewPassword.Length < 6)
+        if (string.IsNullOrWhiteSpace(model.UserId) || string.IsNullOrWhiteSpace(model.NewPassword) || model.NewPassword.Length < StrongPasswordValidator.MinLength)
         {
-            TempData["ErrorMessage"] = "Mật khẩu mới phải có tối thiểu 6 ký tự.";
+            TempData["ErrorMessage"] = $"Mật khẩu mới phải có tối thiểu {StrongPasswordValidator.MinLength} ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.";
             return RedirectToAction(nameof(Users));
         }
 
@@ -546,7 +546,7 @@ public partial class AdminController : Controller
     }
 
     private void SetIdentityError(IdentityResult result) =>
-        TempData["ErrorMessage"] = "Không thể lưu thay đổi: " + string.Join(", ", result.Errors.Select(e => e.Description));
+        TempData["ErrorMessage"] = "Không thể lưu thay đổi: " + string.Join(" ", result.Errors.Select(StrongPasswordValidator.TranslateError));
 
     private async Task<IDbContextTransaction> BeginAdminTransactionAsync()
     {

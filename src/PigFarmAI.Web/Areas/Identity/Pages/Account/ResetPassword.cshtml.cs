@@ -30,7 +30,7 @@ public class ResetPasswordModel(
         public string Email { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Vui lòng nhập mật khẩu mới")]
-        [StringLength(100, ErrorMessage = "{0} phải có từ {2} đến {1} ký tự.", MinimumLength = 6)]
+        [StringLength(100, ErrorMessage = "{0} phải có từ {2} đến {1} ký tự.", MinimumLength = 8)]
         [DataType(DataType.Password)]
         [Display(Name = "Mật khẩu mới")]
         public string Password { get; set; } = string.Empty;
@@ -91,12 +91,7 @@ public class ResetPasswordModel(
     private static string TranslateError(IdentityError error) => error.Code switch
     {
         "InvalidToken" => "Mã xác thực đã hết hạn hoặc không hợp lệ. Vui lòng yêu cầu lại liên kết mới.",
-        "PasswordTooShort" => "Mật khẩu phải có ít nhất 6 ký tự.",
-        "PasswordRequiresDigit" => "Mật khẩu phải chứa ít nhất một chữ số (0-9).",
-        "PasswordRequiresLower" => "Mật khẩu phải chứa ít nhất một chữ cái thường (a-z).",
-        "PasswordRequiresUpper" => "Mật khẩu phải chứa ít nhất một chữ cái in hoa (A-Z).",
-        "PasswordRequiresNonAlphanumeric" => "Mật khẩu phải chứa ít nhất một ký tự đặc biệt.",
-        _ => error.Description
+        _ => PigFarmAI.Web.Services.StrongPasswordValidator.TranslateError(error)
     };
 }
 

@@ -694,15 +694,25 @@ namespace PigFarmAI.Web.Migrations
                     b.Property<int>("ThuTu")
                         .HasColumnType("int");
 
-                    b.Property<long>("LoId")
+                    b.Property<long?>("LoId")
                         .HasColumnType("bigint");
 
-                    b.Property<string>("MaLoKhiTraLoi")
+                    b.Property<string>("LoaiNguon")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("PHIEU");
+
+                    b.Property<string>("MaLoKhiTraLoi")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("MaPhieuKhiTraLoi")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MaThamChieu")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<DateTime>("Ngay")
                         .HasColumnType("datetime2");
@@ -711,11 +721,14 @@ namespace PigFarmAI.Web.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("PhamViKhiTraLoi")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<long?>("PhieuId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("TrangThaiNhatKyKhiTraLoi")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("TrangThaiPhieuKhiTraLoi")

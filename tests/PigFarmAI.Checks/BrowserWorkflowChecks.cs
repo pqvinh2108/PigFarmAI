@@ -149,6 +149,8 @@ static class BrowserWorkflowChecks
                 await db.SaveChangesAsync();
                 await owner.GotoAsync("/TroLyAI");
                 var aiPage = owner.Locator("[data-ai-root='page']");
+                await Expect(owner.Locator("#scopeRole")).ToBeCheckedAsync();
+                await owner.Locator("label[for='scopeChung']").ClickAsync();
                 await Expect(aiPage.GetByText("Câu trả lời chung đã lưu", new() { Exact = true })).ToBeVisibleAsync();
                 await owner.Locator("label[for='scopeMotLo']").ClickAsync();
                 await owner.Locator("#aiSelectedLoId").SelectOptionAsync(loId.ToString(CultureInfo.InvariantCulture));
@@ -160,6 +162,8 @@ static class BrowserWorkflowChecks
                 await owner.GotoAsync("/");
                 await owner.Locator("#aiChatbotToggle").ClickAsync();
                 var widget = owner.Locator("#aiChatbotPanel");
+                await Expect(widget.Locator("#wScopeRole")).ToBeCheckedAsync();
+                await widget.Locator("label[for='wScopeChung']").ClickAsync();
                 await Expect(widget.GetByText("Câu trả lời chung đã lưu", new() { Exact = true })).ToBeVisibleAsync();
                 owner.Dialog += AcceptDialog;
                 try { await widget.GetByRole(AriaRole.Button, new() { Name = "Xóa lịch sử chat" }).ClickAsync(); }

@@ -1,27 +1,40 @@
+@using System.Text.Json
+@using PigFarmAI.Web.Models.Constants
+@using PigFarmAI.Web.Services.AiAssistant
 @{
     ViewData["Title"] = "Trợ lý AI";
     bool configured = ViewBag.IsConfigured == true;
     bool enabled = ViewBag.AiEnabled != false;
-    bool isChuTrai = ViewBag.IsChuTrai == true;
-    bool isQuanLy = ViewBag.IsQuanLy == true;
-    bool isNhanVien = ViewBag.IsNhanVien == true;
+    string roleTitle = ViewBag.RoleTitle as string ?? "Người dùng";
     var batches = ViewBag.Batches as IEnumerable<dynamic> ?? [];
-    string roleTitle = isChuTrai ? "Chủ Trang Trại" : (isQuanLy ? "Quản Lý Trại" : "Nhân Viên Chăm Sóc");
+    var scopes = ViewBag.Scopes as IReadOnlyList<AiScopeOption> ?? [AiScopeCatalog.Chung, AiScopeCatalog.MotLo];
+    var defaultScope = ViewBag.DefaultScope as AiScopeOption ?? scopes[0];
+    var suggestionsByScope = ViewBag.SuggestionsByScope as Dictionary<string, IReadOnlyList<string>> ?? [];
+    var initialSuggestions = suggestionsByScope.GetValueOrDefault(defaultScope.Code) ?? [];
+    var suggestionsJson = JsonSerializer.Serialize(suggestionsByScope);
+    var logoUrl = Url.Content("~/images/brand/pigfarm-barn-logo.svg");
+
+    static string RadioId(string code) => code switch
+    {
+        PhamViAIConstants.Chung => "scopeChung",
+        PhamViAIConstants.MotLo => "scopeMotLo",
+        _ => "scopeRole"
+    };
 }
 
 <div class="page-container">
     <div class="overview-heading mb-4">
         <div>
-            <div class="eyebrow">PIGFARM COPILOT · TRỢ LÝ PHÂN TÍCH & KỸ THUẬT</div>
-            <h1 class="header-title fs-2 mb-1">Trợ lý ảo chăn nuôi thông minh<span class="text-success">.</span></h1>
+            <div class="eyebrow">PIGFARMAI · TRỢ LÝ PHÂN TÍCH &amp; GIÁM SÁT CHỈ ĐỌC</div>
+            <h1 class="header-title fs-2 mb-1">Trợ lý AI PigFarmAI<span class="text-success">.</span></h1>
             <p class="text-muted small mb-0">
-                Phân tích dữ liệu thực tế từ Database (Tồn đàn, Cám, Cân mẫu, FCR, ADG, Cảnh báo) và hướng dẫn kỹ thuật cho <strong class="text-success">@roleTitle</strong>.
+                Tra cứu số liệu thực tế, phân công, nhật ký, phiếu nghiệp vụ và cảnh báo theo đúng phạm vi phân quyền của <strong class="text-success">@roleTitle</strong>.
             </p>
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="subtle-chip">
                 <span class="status-dot" style="background:@(configured ? "#4b9256" : "#b68b45")"></span>
-                @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? "Đã cấu hình API key · chưa kiểm tra kết nối" : "Chưa cấu hình API key")
+                @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? "Sẵn sàng · Chế độ chỉ đọc" : "Chưa cấu hình API key")
             </span>
         </div>
     </div>
@@ -33,65 +46,72 @@
         </div>
     }
 
-    <!-- THANH CHỌN PHẠM VI PHÂN TÍCH (Mục 20) -->
+    <!-- THANH CHỌN PHẠM VI PHÂN TÍCH THEO VAI TRÒ -->
     <div class="card-modern mb-4 p-3 border shadow-xs" style="background: #f8fafc;">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div class="d-flex align-items-center gap-3">
+            <div class="d-flex flex-wrap align-items-center gap-3">
                 <span class="fw-semibold text-secondary small d-flex align-items-center gap-1">
-                    <i class="bi bi-funnel text-success"></i> Phạm vi phân tích:
+                    <i class="bi bi-funnel text-success"></i> Phạm vi tra cứu:
                 </span>
-                <div class="btn-group btn-group-sm js-ai-scope-group" role="group" aria-label="Phạm vi phân tích">
-                    <input type="radio" class="btn-check js-ai-scope-radio" name="aiScope" id="scopeChung" value="CHUNG" autocomplete="off" checked>
-                    <label class="btn btn-outline-success" for="scopeChung">
-                        <i class="bi bi-globe me-1"></i> Hỏi đáp chung
-                    </label>
-
-                    <input type="radio" class="btn-check js-ai-scope-radio" name="aiScope" id="scopeMotLo" value="MOT_LO" autocomplete="off">
-                    <label class="btn btn-outline-success" for="scopeMotLo">
-                        <i class="bi bi-collection me-1"></i> Theo 1 lô cụ thể
-                    </label>
-
-                    <input type="radio" class="btn-check js-ai-scope-radio" name="aiScope" id="scopeToanTrai" value="TOAN_TRAI" autocomplete="off">
-                    <label class="btn btn-outline-success" for="scopeToanTrai">
-                        <i class="bi bi-buildings me-1"></i> Toàn trang trại
-                    </label>
+                <div class="btn-group btn-group-sm js-ai-scope-group" role="group" aria-label="Phạm vi tra cứu">
+                    @foreach (var s in scopes)
+                    {
+                        var id = RadioId(s.Code);
+                        bool isDefault = s.Code == defaultScope.Code;
+                        <input type="radio" class="btn-check js-ai-scope-radio" name="aiScope" id="@id"
+                               value="@s.Code" data-scope-label="@s.Label" data-scope-desc="@s.Description"
+                               autocomplete="off" checked="@isDefault">
+                        <label class="btn btn-outline-success" for="@id" title="@s.Description">
+                            <i class="bi @s.Icon me-1"></i> @s.Label
+                        </label>
+                    }
                 </div>
             </div>
 
             <!-- Dropdown chọn lô khi Scope == MOT_LO -->
             <div class="js-ai-batch-wrapper d-none align-items-center gap-2">
                 <label for="aiSelectedLoId" class="small fw-semibold text-muted mb-0">Chọn lô:</label>
-                <select id="aiSelectedLoId" class="form-select form-select-sm" style="min-width: 220px;">
+                <select id="aiSelectedLoId" class="form-select form-select-sm" style="min-width: 240px;">
                     @foreach (var b in batches)
                     {
-                        <option value="@b.LoId">@b.MaLo (@b.TenChuong)</option>
+                        string suffix = b.DangHoatDong ? "" : " · Đã kết thúc";
+                        <option value="@b.LoId">@b.MaLo (@b.TenChuong@suffix)</option>
                     }
                 </select>
             </div>
 
             <div class="small text-muted ms-auto">
                 <span class="badge bg-light text-dark border">
-                    <i class="bi bi-shield-check text-success"></i> Dữ liệu thật từ Sổ phát sinh
+                    <i class="bi bi-shield-check text-success"></i> Chỉ đọc · Kèm nguồn kiểm chứng
                 </span>
             </div>
         </div>
+        <div class="small text-muted mt-2 js-ai-scope-desc">@defaultScope.Description</div>
     </div>
 
     <div class="ai-workspace">
-        <section class="ai-chatbot-page card-modern" aria-label="Khung chatbot Trợ lý AI" data-ai-root="page"
-                 data-configured="@configured.ToString().ToLowerInvariant()" data-history-url="@Url.Action("History", "TroLyAI")"
-                 data-clear-url="@Url.Action("ClearHistory", "TroLyAI")" data-ticket-url="@Url.Action("Details", "PhieuNghiepVu", new { id = "" })"
-                 data-ledger-url="@Url.Action("Index", "SoPhatSinh")">
+        <section class="ai-chatbot-page card-modern" aria-label="Khung chatbot PigFarmAI" data-ai-root="page"
+                 data-configured="@configured.ToString().ToLowerInvariant()"
+                 data-logo-url="@logoUrl"
+                 data-history-url="@Url.Action("History", "TroLyAI")"
+                 data-clear-url="@Url.Action("ClearHistory", "TroLyAI")"
+                 data-ticket-url="@Url.Action("Details", "PhieuNghiepVu", new { id = "" })"
+                 data-ledger-url="@Url.Action("Index", "SoPhatSinh")"
+                 data-assignment-url="@Url.Action("Index", "PhanCong")"
+                 data-journal-url="@Url.Action("Index", "NhatKyNgay")"
+                 data-lock-url="@Url.Action("Index", "KhoaKy")"
+                 data-report-url="@Url.Action("Index", "BaoCao")"
+                 data-suggestions="@suggestionsJson">
             <header class="ai-chatbot-header">
                 <div class="ai-chatbot-identity">
                     <div class="ai-bot-avatar">
-                        <i class="bi bi-robot" aria-hidden="true"></i>
+                        <img src="@logoUrl" alt="PigFarmAI" class="ai-brand-logo" />
                     </div>
                     <div>
-                        <strong>PigFarm Copilot</strong>
+                        <strong class="ai-brand-title">PigFarmAI</strong>
                         <small>
                             <span class="ai-fab-dot @(configured ? "online" : "offline")"></span>
-                            @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? $"Sẵn sàng phục vụ {roleTitle}" : "Tạm ngưng do thiếu API key")
+                            @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? $"Trợ lý chỉ đọc · {roleTitle}" : "Tạm ngưng do thiếu API key")
                         </small>
                     </div>
                 </div>
@@ -102,41 +122,33 @@
 
             <div class="ai-messages ai-messages-page js-ai-messages" role="log" aria-live="polite" aria-relevant="additions text">
                 <article class="ai-bubble ai-bubble-bot">
-                    <div class="ai-bubble-avatar"><i class="bi bi-robot" aria-hidden="true"></i></div>
+                    <div class="ai-bubble-avatar">
+                        <img src="@logoUrl" alt="" class="ai-brand-logo" aria-hidden="true" />
+                    </div>
                     <div class="ai-bubble-content">
-                        <span class="ai-speaker">PIGFARM COPILOT</span>
+                        <div class="ai-bubble-meta">
+                            <span class="ai-speaker">PIGFARMAI</span>
+                        </div>
                         <p>
-                            Xin chào <strong>@roleTitle</strong>! Tôi là trợ lý ảo PigFarmAI.
-                            Tôi có thể trả lời các câu hỏi về kỹ thuật nuôi heo thịt, hoặc <strong>kết nối trực tiếp dữ liệu cơ sở dữ liệu</strong> để phân tích số đàn, lượng cám, cân mẫu, FCR và các cảnh báo rủi ro theo phạm vi bạn chọn ở trên.
+                            Xin chào <strong>@roleTitle</strong>! Tôi là trợ lý <strong>PigFarmAI</strong> (chế độ chỉ đọc).
+                            Hãy chọn phạm vi tra cứu ở phía trên để hỏi kiến thức chung hoặc phân tích số liệu thực tế, phân công, nhật ký và phiếu nghiệp vụ kèm nguồn đối chiếu.
                         </p>
                     </div>
                 </article>
             </div>
 
-            <!-- CÁC NÚT GỢI Ý CÂU HỎI THÔNG MINH THEO ROLE (Mục 20) -->
-            <div class="ai-quick-chips px-3 py-2 border-top bg-light bg-opacity-50">
-                <div class="small text-muted mb-1 fw-semibold"><i class="bi bi-lightbulb text-warning me-1"></i>Gợi ý câu hỏi thông minh:</div>
-                @if (isChuTrai)
-                {
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Phân tích hiệu quả tiêu thụ cám và FCR của các lô đang nuôi?</button>
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Đánh giá tỷ lệ hao hụt toàn trại và chỉ ra các lô có nguy cơ cao?</button>
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Dự báo kế hoạch xuất chuồng các lô sắp đến hạn?</button>
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Đề xuất các biện pháp giảm thiểu FCR và tiết kiệm thức ăn?</button>
-                }
-                else if (isQuanLy)
-                {
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Lô nào có tốc độ tăng trọng (ADG) chậm cần kiểm tra lại khẩu phần?</button>
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Tóm tắt kết quả cân mẫu gần nhất của các lô đang nuôi.</button>
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Rà soát các lô chưa cấp cám hoặc chưa chốt nhật ký ngày hôm nay?</button>
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Quy trình chốt ca ngày và điều kiện đủ 3 cờ kiểm tra?</button>
-                }
-                else
-                {
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Checklist các công việc hằng ngày cần hoàn thành cho lô phụ trách?</button>
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Dấu hiệu nhận biết heo ốm, bỏ ăn và cách ly kịp thời?</button>
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Quy trình lập phiếu chăm sóc cấp cám và nguyên tắc không tích khống?</button>
-                    <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">Cách chọn và bắt heo cân mẫu đại diện đạt độ chính xác cao?</button>
-                }
+            <!-- GỢI Ý CÂU HỎI ĐỘNG THEO VAI TRÒ & PHẠM VI (CÓ NÚT ẨN/HIỆN) -->
+            <div class="ai-suggestions-panel">
+                <button type="button" class="ai-suggestions-toggle js-ai-suggestions-toggle" aria-expanded="true">
+                    <span><i class="bi bi-lightbulb text-warning me-1"></i>Gợi ý câu hỏi</span>
+                    <i class="bi bi-chevron-down ai-suggestions-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="ai-quick-chips js-ai-suggestions">
+                    @foreach (var tip in initialSuggestions)
+                    {
+                        <button type="button" class="ai-chip-btn js-ai-suggestion" disabled="@(!configured)">@tip</button>
+                    }
+                </div>
             </div>
 
             <div class="alert alert-danger mx-3 mb-2 py-2 small js-ai-error" role="alert" hidden></div>
@@ -147,7 +159,7 @@
                     <textarea class="form-control js-ai-input" maxlength="2000" rows="2" placeholder="Nhập câu hỏi của bạn (Enter để gửi, Shift+Enter xuống dòng)..." required disabled="@(!configured)"></textarea>
                     <div class="d-flex justify-content-between mt-1 px-1">
                         <small class="text-muted"><span class="js-ai-length">0</span>/2000 ký tự</small>
-                        <small class="text-muted">Đang phân tích: <strong class="text-success js-ai-scope-label">Chung</strong></small>
+                        <small class="text-muted">Phạm vi: <strong class="text-success js-ai-scope-label">@defaultScope.Label</strong></small>
                     </div>
                 </div>
                 <button type="submit" class="btn btn-farm-primary px-4 align-self-start js-ai-submit" style="min-height: 46px;" disabled="@(!configured)">
@@ -157,25 +169,22 @@
         </section>
 
         <aside class="surface-panel ai-guide">
-            <span class="eyebrow">TÍNH NĂNG NỔI BẬT</span>
-            <h2>AI Phân Tích Dữ Liệu</h2>
+            <span class="eyebrow">NGUYÊN TẮC HOẠT ĐỘNG</span>
+            <h2>Trợ lý chỉ đọc &amp; có nguồn</h2>
             <div class="form-section-box mt-3">
                 <p class="small text-muted mb-2">
                     <i class="bi bi-database-check text-success me-1"></i>
-                    <strong>Dữ liệu đối soát thật:</strong> Tự động truy xuất tồn đàn, cám, cân mẫu, hao hụt trực tiếp từ Database.
+                    <strong>Số liệu tính tại máy chủ:</strong> Tồn đàn, hao hụt, cám, ADG, FCR, phân công và tiến độ đều được đối soát trực tiếp từ cơ sở dữ liệu.
                 </p>
                 <p class="small text-muted mb-2">
                     <i class="bi bi-shield-lock text-success me-1"></i>
-                    <strong>Bảo mật theo Role:</strong> Mỗi vai trò chỉ phân tích được các lô trong phạm vi được phân công.
+                    <strong>Phân quyền chặt chẽ:</strong> Dữ liệu và lịch sử hỏi đáp luôn lọc theo vai trò và phân công hiện hành của bạn; không lộ mật khẩu, OTP hay thông tin bí mật.
                 </p>
                 <p class="small text-muted mb-0">
-                    <i class="bi bi-exclamation-triangle text-warning me-1"></i>
-                    <strong>Cảnh báo thông minh:</strong> AI phát hiện và nhắc nhở tỷ lệ chết > 3%, FCR bất thường hoặc sắp đến hạn xuất chuồng.
+                    <i class="bi bi-eye text-success me-1"></i>
+                    <strong>Chỉ đọc an toàn:</strong> Trợ lý không sửa, xóa, duyệt phiếu hay thay đổi phân quyền; mọi nguồn kiểm chứng đều có liên kết đối chiếu.
                 </p>
             </div>
-            <p class="small text-muted mt-3 mb-0">
-                Mẹo: Bạn có thể chọn phạm vi <strong>"Theo 1 lô cụ thể"</strong> để AI phân tích chi tiết hồ sơ cá biệt của từng lô!
-            </p>
         </aside>
     </div>
 </div>

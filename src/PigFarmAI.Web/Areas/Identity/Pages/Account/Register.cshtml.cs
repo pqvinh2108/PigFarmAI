@@ -48,7 +48,7 @@ public class RegisterModel(
         public string Email { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Vui lòng nhập mật khẩu")]
-        [StringLength(100, ErrorMessage = "{0} phải có từ {2} đến {1} ký tự.", MinimumLength = 6)]
+        [StringLength(100, ErrorMessage = "{0} phải có từ {2} đến {1} ký tự.", MinimumLength = 8)]
         [DataType(DataType.Password)]
         [Display(Name = "Mật khẩu")]
         public string Password { get; set; } = string.Empty;
@@ -112,8 +112,8 @@ public class RegisterModel(
 
         if (string.IsNullOrWhiteSpace(password))
             fieldErrors["Password"] = "Vui lòng nhập mật khẩu.";
-        else if (password.Length < 6 || password.Length > 100)
-            fieldErrors["Password"] = "Mật khẩu phải có từ 6 đến 100 ký tự.";
+        else if (password.Length < StrongPasswordValidator.MinLength || password.Length > 100)
+            fieldErrors["Password"] = $"Mật khẩu phải có từ {StrongPasswordValidator.MinLength} đến 100 ký tự.";
 
         if (string.IsNullOrWhiteSpace(confirmPassword))
             fieldErrors["ConfirmPassword"] = "Vui lòng xác nhận mật khẩu.";
@@ -367,11 +367,14 @@ public class RegisterModel(
     private static string TranslateError(IdentityError error) => error.Code switch
     {
         "DuplicateUserName" or "DuplicateEmail" => "Email này đã được đăng ký trong hệ thống.",
-        "PasswordTooShort" => "Mật khẩu phải có ít nhất 6 ký tự.",
+        "PasswordTooShort" => $"Mật khẩu phải có ít nhất {StrongPasswordValidator.MinLength} ký tự.",
         "PasswordRequiresDigit" => "Mật khẩu phải chứa ít nhất một chữ số (0-9).",
         "PasswordRequiresLower" => "Mật khẩu phải chứa ít nhất một chữ cái thường (a-z).",
         "PasswordRequiresUpper" => "Mật khẩu phải chứa ít nhất một chữ cái in hoa (A-Z).",
-        "PasswordRequiresNonAlphanumeric" => "Mật khẩu phải chứa ít nhất một ký tự đặc biệt.",
+        "PasswordRequiresNonAlphanumeric" => "Mật khẩu phải chứa ít nhất một ký tự đặc biệt (!@#$...).",
+        "PasswordRequiresUniqueChars" => $"Mật khẩu phải có ít nhất {StrongPasswordValidator.MinUniqueChars} ký tự khác nhau.",
+        "PasswordContainsAccountInfo" => "Mật khẩu không được chứa tên đăng nhập hoặc email của bạn.",
+        "PasswordTooCommon" => "Mật khẩu quá phổ biến và dễ đoán. Vui lòng chọn mật khẩu mạnh hơn.",
         _ => error.Description
     };
 }

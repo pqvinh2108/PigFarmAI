@@ -36,7 +36,7 @@ public class ChangePasswordModel(
         public string OldPassword { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Vui lòng nhập mật khẩu mới")]
-        [StringLength(100, ErrorMessage = "{0} phải có từ {2} đến {1} ký tự.", MinimumLength = 6)]
+        [StringLength(100, ErrorMessage = "{0} phải có từ {2} đến {1} ký tự.", MinimumLength = 8)]
         [DataType(DataType.Password)]
         [Display(Name = "Mật khẩu mới")]
         public string NewPassword { get; set; } = string.Empty;
@@ -54,7 +54,11 @@ public class ChangePasswordModel(
         if (user == null) return NotFound("Không tìm thấy thông tin tài khoản hiện tại.");
 
         var hasPassword = await _userManager.HasPasswordAsync(user);
-        if (!hasPassword) return RedirectToPage("./SetPassword");
+        if (!hasPassword)
+        {
+            StatusMessage = "Tài khoản này chưa thiết lập mật khẩu nội bộ. Vui lòng liên hệ Quản trị viên để cấp mật khẩu mới.";
+            return RedirectToPage("./Index");
+        }
 
         await LoadAccountSummaryAsync(user);
         return Page();
@@ -74,6 +78,12 @@ public class ChangePasswordModel(
         await LoadAccountSummaryAsync(user);
 
         if (!ModelState.IsValid) return Page();
+
+        if (string.Equals(Input.OldPassword, Input.NewPassword, StringComparison.Ordinal))
+        {
+            ModelState.AddModelError("Input.NewPassword", "Mật khẩu mới không được trùng với mật khẩu hiện tại.");
+            return Page();
+        }
 
         var changeResult = await _userManager.ChangePasswordAsync(user, Input.OldPassword, Input.NewPassword);
         if (!changeResult.Succeeded)
@@ -106,15 +116,7 @@ public class ChangePasswordModel(
         };
     }
 
-    private static string TranslateIdentityError(IdentityError error) => error.Code switch
-    {
-        "PasswordMismatch" => "Mật khẩu hiện tại không chính xác.",
-        "PasswordTooShort" => "Mật khẩu mới phải có ít nhất 6 ký tự.",
-        "PasswordRequiresDigit" => "Mật khẩu mới phải chứa ít nhất một chữ số (0-9).",
-        "PasswordRequiresLower" => "Mật khẩu mới phải chứa ít nhất một chữ cái thường (a-z).",
-        "PasswordRequiresUpper" => "Mật khẩu mới phải chứa ít nhất một chữ cái in hoa (A-Z).",
-        "PasswordRequiresNonAlphanumeric" => "Mật khẩu mới phải chứa ít nhất một ký tự đặc biệt.",
-        _ => error.Description
-    };
+    private static string TranslateIdentityError(IdentityError error) =>
+        PigFarmAI.Web.Services.StrongPasswordValidator.TranslateError(error);
 }
 

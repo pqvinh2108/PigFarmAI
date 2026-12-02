@@ -26,6 +26,7 @@ AdminChecks.Run();
 BackendOptimizationChecks.Run();
 ExcelImportChecks.Run();
 await OtpChecks.RunAsync();
+await PasswordPolicyChecks.RunAsync();
 if (args.Contains("--sql")) await SqlRegressionChecks.RunAsync();
 if (args.Contains("--http")) await HttpWorkflowChecks.RunAsync();
 if (args.Contains("--browser")) await HttpWorkflowChecks.RunAsync(withBrowser: true);
@@ -248,8 +249,20 @@ static class OpenAiChecks
         using (var body = System.Text.Json.JsonDocument.Parse(handler.Body!))
         {
             Check(handler.Endpoint == "https://api.openai.com/v1/responses" && handler.Authorization == "Bearer test-key-not-real" &&
-                body.RootElement.GetProperty("store").GetBoolean() == false && body.RootElement.GetProperty("input").GetArrayLength() == 2,
-                "Uses Responses endpoint, backend bearer key, stateless storage and supplied turns");
+                body.RootElement.GetProperty("store").GetBoolean() == false && body.RootElement.GetProperty("input").GetArrayLength() == 2 &&
+                body.RootElement.GetProperty("model").GetString() == "gpt-6-luna" &&
+                body.RootElement.GetProperty("reasoning").GetProperty("effort").GetString() == "low",
+                "Uses Responses endpoint, backend bearer key, stateless storage, supplied turns and low reasoning effort for gpt-6-luna");
+        }
+        var legacyHandler = new FakeOpenAiHandler(System.Net.HttpStatusCode.OK, success);
+        var legacyService = new OpenAiChatService(new HttpClient(legacyHandler),
+            Microsoft.Extensions.Options.Options.Create(new OpenAiOptions { ApiKey = "test-key-not-real", Model = "gpt-4.1-mini" }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiChatService>.Instance);
+        await legacyService.AskAsync("test", [], default);
+        using (var legacyBody = System.Text.Json.JsonDocument.Parse(legacyHandler.Body!))
+        {
+            Check(!legacyBody.RootElement.TryGetProperty("reasoning", out _),
+                "Omits reasoning parameter for non-reasoning models like gpt-4.1-mini");
         }
         foreach (var status in new[] { System.Net.HttpStatusCode.Unauthorized, System.Net.HttpStatusCode.TooManyRequests, System.Net.HttpStatusCode.InternalServerError })
         {
