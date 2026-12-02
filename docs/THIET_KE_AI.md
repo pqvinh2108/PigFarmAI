@@ -4,7 +4,14 @@
 
 Chủ trại dùng tài khoản của mình để hỏi về số liệu toàn trại, tiến độ công việc và thông tin quản trị phục vụ giám sát. Ví dụ, Chủ trại có thể hỏi hôm nay ai phụ trách từng lô, lô nào còn phiếu chờ duyệt và số liệu đó lấy từ đâu. Trợ lý tra cứu ở chế độ chỉ đọc để giữ nguyên số liệu gốc và quyền thao tác của từng vai trò.
 
-Thiết kế này mô tả yêu cầu triển khai. Các phạm vi mở rộng bên dưới là chức năng đề xuất.
+Thiết kế này mô tả yêu cầu triển khai. Năm phạm vi ở mục 3 đã có trong mã nguồn. Mục dưới đây ghi rõ cách sử dụng tra cứu đích danh hiện tại.
+
+### Tra cứu đích danh
+
+- Dùng mã lô hoặc mã phiếu. Có thể đặt mã trong dấu ngoặc kép, ví dụ “Xem phiếu "PC-001" của lô "LO-A"”.
+- Dùng tên hiển thị trong dấu ngoặc kép sau từ chỉ vai trò hoặc đối tượng, ví dụ “Nhân viên "Nguyễn Văn A" đang phụ trách lô nào?”. Nếu trùng tên, thêm mã lô để thu hẹp kết quả.
+- Dùng ngày theo dạng ngày/tháng/năm hoặc năm-tháng-ngày. Khoảng ngày hiện áp dụng cho ngày lập phiếu, ngày nhật ký và khoảng phân công theo tên. Kết quả ghi số bản ghi hiển thị trên tổng số bản ghi phù hợp.
+- Máy chủ lọc phạm vi được cấp quyền trước khi truy vấn theo tên, mã hoặc ngày. Kết quả và các nguồn dùng cùng phạm vi đã lọc.
 
 ## 2. Hiện trạng
 

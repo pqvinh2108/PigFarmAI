@@ -4,7 +4,7 @@
     <h1 class="h3">Kiểm đếm và đối chiếu số đàn</h1>
     <p>Chênh lệch = số thực tế − số sổ tại thời điểm kiểm đếm. Nếu lệch, bổ sung chứng từ còn thiếu hoặc điều chỉnh phiếu sai rồi đối chiếu lại.</p>
     <a asp-action="Create" class="btn btn-farm-primary mb-3">Lập phiếu kiểm đếm</a>
-    <div class="table-responsive surface-panel"><table class="table"><caption>100 phiếu gần nhất trong phạm vi được xem</caption><thead><tr><th scope="col">Phiếu / lô</th><th scope="col">Thời điểm</th><th scope="col">Thực tế</th><th scope="col">Số sổ hiện đối chiếu</th><th scope="col">Số sổ khi duyệt</th><th scope="col">Chênh lệch / trạng thái</th><th scope="col">Xử lý</th></tr></thead><tbody>
+    <div class="table-responsive surface-panel" tabindex="0" role="region" aria-label="Danh sách kiểm đếm"><table class="table align-middle"><caption>Tối đa 100 phiếu gần nhất trong phạm vi được xem</caption><thead><tr><th scope="col">Phiếu / lô</th><th scope="col">Thời điểm</th><th scope="col">Thực tế</th><th scope="col">Số sổ hiện đối chiếu</th><th scope="col">Số sổ khi duyệt</th><th scope="col">Chênh lệch / trạng thái</th><th scope="col">Xử lý</th></tr></thead><tbody>
     @foreach (var p in Model)
     {
         var diff = p.ThucTe - p.SoSachHienTai;

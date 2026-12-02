@@ -12,7 +12,7 @@
             <div class="col-md-6"><label asp-for="PhatSinhLuc" class="form-label">Thời điểm kiểm đếm</label><input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" required /></div>
             <div class="col-md-6"><label asp-for="SoThucTe" class="form-label">Số con thực tế</label><input asp-for="SoThucTe" type="number" min="0" max="100000" step="1" class="form-control" required /></div>
             <div class="col-12"><label asp-for="PhuongPhap" class="form-label">Cách kiểm đếm / ghi chú hiện trường</label><textarea asp-for="PhuongPhap" rows="3" class="form-control" maxlength="1000" required></textarea></div>
-            <div class="col-12 d-flex gap-2"><button type="submit" class="btn btn-farm-primary">Gửi phiếu kiểm đếm để duyệt</button><a asp-action="Index" class="btn btn-outline-secondary">Danh sách kiểm đếm</a></div>
+            <div class="col-12 d-grid d-sm-flex gap-2"><button type="submit" class="btn btn-farm-primary">Gửi phiếu kiểm đếm để duyệt</button><a asp-action="Index" class="btn btn-outline-secondary">Danh sách kiểm đếm</a></div>
         </div>
     </form>
 </div>

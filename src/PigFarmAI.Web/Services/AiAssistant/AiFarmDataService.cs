@@ -23,7 +23,7 @@ public interface IAiFarmDataService
 /// Dịch vụ truy vấn chỉ đọc phục vụ Trợ lý AI PigFarmAI (nhóm use case 06.01 - 06.05).
 /// Toàn bộ số liệu, tổng hợp, lọc trường theo vai trò và nguồn kiểm chứng được tính tại máy chủ.
 /// </summary>
-public sealed class AiFarmDataService(
+public sealed partial class AiFarmDataService(
     ApplicationDbContext context,
     ILivestockMetricService metricService,
     IFeedQuotaService? feedQuotaService = null) : IAiFarmDataService
@@ -91,7 +91,8 @@ public sealed class AiFarmDataService(
                 }
             }
 
-            var bundle = scope.Mode switch
+            var targeted = await TryBuildTargetedContextAsync(scope, question, intent, ct);
+            var bundle = targeted ?? (scope.Mode switch
             {
                 PhamViAIConstants.MotLo => await BuildSingleLotAsync(scope, intent, ct),
                 PhamViAIConstants.LoPhuTrach => await BuildManagerAssignedLotsAsync(scope, intent, ct),
@@ -99,7 +100,7 @@ public sealed class AiFarmDataService(
                 PhamViAIConstants.HeThong => await BuildOwnerSystemAsync(scope, intent, ct),
                 PhamViAIConstants.ToanTrai => await BuildLegacyFarmSummaryAsync(scope, ct),
                 _ => new AiContextBundle(null, [], "Phạm vi phân tích không được hỗ trợ.")
-            };
+            });
 
             await snapshot.CommitAsync(ct);
             return bundle;
@@ -277,12 +278,15 @@ public sealed class AiFarmDataService(
             if (scope.Role == AiRole.NhanVien)
                 ticketQuery = ticketQuery.Where(p => p.NguoiLapId == scope.UserId);
 
-            var openTickets = await ticketQuery.OrderByDescending(p => p.TaoLuc).Take(10).ToListAsync(ct);
+            var counts = await ticketQuery.GroupBy(p => p.TrangThai)
+                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.Status, g => g.Count, ct);
+            var openTickets = await ticketQuery.OrderByDescending(p => p.TaoLuc).ThenByDescending(p => p.PhieuId).Take(5).ToListAsync(ct);
             sb.AppendLine($"- Phiếu chưa chính thức ({(scope.Role == AiRole.NhanVien ? "do bạn lập" : "của lô")}): " +
-                          $"{openTickets.Count(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)} chờ xác nhận, " +
-                          $"{openTickets.Count(p => p.TrangThai == TrangThaiPhieuConstants.TraLai)} bị trả lại, " +
-                          $"{openTickets.Count(p => p.TrangThai == TrangThaiPhieuConstants.Nhap)} bản nháp.");
-            foreach (var t in openTickets.Take(5))
+                          $"{counts.GetValueOrDefault(TrangThaiPhieuConstants.ChoXacNhan)} chờ xác nhận, " +
+                          $"{counts.GetValueOrDefault(TrangThaiPhieuConstants.TraLai)} bị trả lại, " +
+                          $"{counts.GetValueOrDefault(TrangThaiPhieuConstants.Nhap)} bản nháp. Hiển thị {openTickets.Count}/{counts.Values.Sum()} phiếu.");
+            foreach (var t in openTickets)
             {
                 var statusText = TicketStatusLabel(t.TrangThai);
                 sb.AppendLine($"  * {t.MaPhieu} ({TicketTypeLabel(t.LoaiPhieu)}) | Trạng thái: {statusText} | Người lập: {DisplayName(t.NguoiLap)} | Lập lúc: {t.TaoLuc:dd/MM/yyyy HH:mm}");
@@ -664,10 +668,11 @@ public sealed class AiFarmDataService(
         });
 
         // Danh sách phiếu chờ duyệt
-        var pendingOnly = pendingTickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan).Take(MaxPendingTickets).ToList();
+        var allPending = pendingTickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan).ToList();
+        var pendingOnly = allPending.Take(MaxPendingTickets).ToList();
         if (pendingOnly.Count > 0)
         {
-            sb.AppendLine($"\nPHIẾU CHỜ XÁC NHẬN ({pendingOnly.Count} phiếu gần nhất):");
+            sb.AppendLine($"\nPHIẾU CHỜ XÁC NHẬN (hiển thị {pendingOnly.Count}/{allPending.Count} phiếu):");
             foreach (var p in pendingOnly)
             {
                 sb.AppendLine($"- {p.MaPhieu} | Lô {p.LoNuoi?.MaLo} | {TicketTypeLabel(p.LoaiPhieu)} | Người lập: {DisplayName(p.NguoiLap)} | Lập lúc: {p.TaoLuc:dd/MM/yyyy HH:mm}");
@@ -891,7 +896,8 @@ public sealed class AiFarmDataService(
 
         sb.AppendLine("| Tên hiển thị | Vai trò | Trạng thái | Lô đang phụ trách |");
         sb.AppendLine("|---|---|---|---|");
-        foreach (var u in users.OrderBy(u => u.HoTen).Take(MaxAccountRows))
+        sb.AppendLine($"Hiển thị {Math.Min(users.Count, MaxAccountRows)}/{users.Count} tài khoản.");
+        foreach (var u in users.OrderBy(u => u.HoTen).ThenBy(u => u.Id).Take(MaxAccountRows))
         {
             var rList = roleByUser.TryGetValue(u.Id, out var rl) && rl.Count > 0
                 ? string.Join(", ", rl.Select(RoleDisplayName)) : "Chưa gán vai trò";

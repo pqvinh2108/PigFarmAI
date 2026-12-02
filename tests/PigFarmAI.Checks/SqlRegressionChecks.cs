@@ -308,6 +308,34 @@ static class SqlRegressionChecks
                 !capture.Context.Contains("SecurityStamp", StringComparison.OrdinalIgnoreCase),
                 "owner HE_THONG includes ended batches, pending tickets, assignments, and safe account fields only");
 
+            var targetedTicket = await Controller(owner).Ask(new()
+            {
+                Message = $"Xem phiếu {pendingStaffTicket.MaPhieu} từ {pendingStaffTicket.TaoLuc:dd/MM/yyyy} đến {pendingStaffTicket.TaoLuc:dd/MM/yyyy}",
+                Scope = PhamViAIConstants.HeThong
+            }, default);
+            Require(targetedTicket is OkObjectResult && capture.Context != null &&
+                capture.Context.Contains("Hiển thị 1/1 phiếu") && capture.Context.Contains(pendingStaffTicket.MaPhieu),
+                "owner sees an exact ticket within the requested date range");
+
+            var targetedPerson = await Controller(owner).Ask(new()
+            {
+                Message = "Quản lý \"manager\" đang phụ trách lô nào?",
+                Scope = PhamViAIConstants.HeThong
+            }, default);
+            Require(targetedPerson is OkObjectResult && capture.Context != null &&
+                capture.Context.Contains("manager |") && capture.Context.Contains(batches[0].MaLo) &&
+                !capture.Context.Contains("THỐNG KÊ TÀI KHOẢN"),
+                "owner gets a named manager and assignments instead of the account summary");
+
+            var callsBeforeOutsideLot = capture.Calls;
+            var outsideLot = JsonResult(await Controller(manager).Ask(new()
+            {
+                Message = "Xem lô \"LEGACY-BATCH\"",
+                Scope = PhamViAIConstants.LoPhuTrach
+            }, default));
+            Require(capture.Calls == callsBeforeOutsideLot && outsideLot.GetProperty("sources").GetArrayLength() == 0,
+                "targeted lookup does not send data about an out-of-scope lot");
+
             // 3. 06.03 Quản lý: chỉ tổng hợp lô có phân công hiệu lực, không gom lô đã kết thúc phân công
             var mgrAgg = await Controller(manager).Ask(new()
             {

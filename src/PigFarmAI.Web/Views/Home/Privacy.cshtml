@@ -16,7 +16,7 @@
                 <div class="card-body-modern small text-secondary">
                     <div class="form-section-box">
                         <h6 class="fw-bold text-dark mb-2"><i class="bi bi-lock me-1 text-success"></i>1. Phân quyền truy cập theo vai trò & phân công</h6>
-                        <p class="mb-0">Mọi dữ liệu chuồng nuôi, lô heo, phiếu nghiệp vụ và sổ phát sinh chỉ hiển thị trong phạm vi lô mà tài khoản được phân công phụ trách. Tài khoản Quản trị viên (<code>ADMIN</code>) được tách biệt khỏi dữ liệu vận hành chăn nuôi.</p>
+                        <p class="mb-0">Chủ trại có quyền xem dữ liệu toàn trại. Quản lý và Nhân viên xem dữ liệu theo vai trò và phạm vi phân công. Tài khoản Quản trị viên (<code>ADMIN</code>) được tách biệt khỏi dữ liệu vận hành chăn nuôi.</p>
                     </div>
                     <div class="form-section-box">
                         <h6 class="fw-bold text-dark mb-2"><i class="bi bi-journal-bookmark me-1 text-success"></i>2. Toàn vẹn sổ sách & kiểm toán</h6>
@@ -24,7 +24,8 @@
                     </div>
                     <div class="form-section-box mb-0">
                         <h6 class="fw-bold text-dark mb-2"><i class="bi bi-chat-square-text me-1 text-success"></i>3. Trợ lý AI</h6>
-                        <p class="mb-0">Trợ lý AI chỉ hỗ trợ hỏi đáp kiến thức chung với chế độ không lưu trữ trên OpenAI; không tự động truy cập mật khẩu, API key hoặc dữ liệu bí mật của hệ thống.</p>
+                        <p>Trợ lý AI hỗ trợ hỏi đáp kiến thức chung và tra cứu dữ liệu ở chế độ chỉ đọc. Chủ trại có thể tra cứu toàn hệ thống, gồm thông tin quản trị được phép. Quản lý và Nhân viên tra cứu theo phạm vi quyền được cấp.</p>
+                        <p class="mb-0">PigFarmAI lọc dữ liệu nghiệp vụ theo quyền trước khi gửi câu hỏi và ngữ cảnh sang OpenAI. Yêu cầu được gửi với tùy chọn <code>store=false</code>. PigFarmAI lưu lịch sử hỏi đáp và nguồn kiểm chứng theo tài khoản và phạm vi quyền. Mật khẩu, mã OTP, khóa API và bí mật hệ thống không thuộc dữ liệu tra cứu.</p>
                     </div>
                 </div>
             </div>

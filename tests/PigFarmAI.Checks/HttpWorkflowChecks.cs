@@ -135,6 +135,26 @@ static class HttpWorkflowChecks
                     new() { ["Input.Email"] = id + "@checks.invalid", ["Input.Password"] = password });
                 Check(IsRedirect(result), id + " logs in by email using a real cookie");
             }
+            var handoverLot = new LoNuoi { MaLo = "HTTP-HANDOVER" };
+            var replacement = new ApplicationUser { UserName = "replacement-manager", HoTen = "Replacement manager" };
+            IdentityOk(await users.CreateAsync(replacement));
+            IdentityOk(await users.AddToRoleAsync(replacement, AppRoles.QuanLy));
+            db.LoNuois.Add(handoverLot);
+            var oldAssignment = new PhanCong { LoNuoi = handoverLot, NguoiDungId = "manager", TuLuc = DateTime.Now.AddDays(-1) };
+            db.PhanCongs.Add(oldAssignment);
+            await db.SaveChangesAsync();
+            using (var page = await owner.GetAsync("/PhanCong"))
+                Check(page.IsSuccessStatusCode && (await page.Content.ReadAsStringAsync()).Contains("action=\"/PhanCong/Handover\""),
+                    "handover form targets the registered action");
+            using (var result = await Post(owner, "/PhanCong", "/PhanCong/Handover",
+                new { oldPhanCongId = oldAssignment.PhanCongId, newNguoiDungId = replacement.Id }))
+                Check(IsRedirect(result), "owner submits the handover form");
+            var closedAssignment = await db.PhanCongs.AsNoTracking().SingleAsync(p => p.PhanCongId == oldAssignment.PhanCongId);
+            var newAssignment = await db.PhanCongs.AsNoTracking()
+                .SingleAsync(p => p.LoId == handoverLot.LoId && p.NguoiDungId == replacement.Id);
+            Check(closedAssignment.DenLuc == newAssignment.TuLuc && newAssignment.DenLuc == null,
+                "handover ends and starts assignments at the same instant");
+
             const string profile = "/Identity/Account/Manage";
             var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRpgAAAAASUVORK5CYII=");
             using (var upload = new MultipartFormDataContent())
@@ -239,6 +259,11 @@ static class HttpWorkflowChecks
                 Check(result.IsSuccessStatusCode && (await result.Content.ReadAsStringAsync()).Contains("http-check-model"),
                     "admin AI usage renders reported tokens with account and success filters");
             using (var result = await admin.GetAsync("/KiemDem")) Check(Denied(result), "admin cannot access livestock counts");
+            foreach (var path in new[] { "/KiemDem/Create", $"/KiemDem/Create?loId={batch.LoId}" })
+            {
+                using var result = await admin.GetAsync(path);
+                Check(Denied(result), "admin cannot open count form: " + path);
+            }
             await CheckAdminMaintenanceAsync(db, admin, owner, staff, password);
             foreach (var route in new[] { "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateChamSoc", "/PhieuNghiepVu/CreateCanMau", "/PhieuNghiepVu/CreateXuatBan", "/KiemDem/Create" })
             {

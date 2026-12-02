@@ -8,6 +8,7 @@
     {
         <form asp-action="SetLock" method="post" class="surface-panel mb-4">
             <input name="locked" value="true" type="hidden" />
+            <h2 class="h5 mb-3">Khóa một kỳ đã đối chiếu</h2>
             <div class="row g-3">
                 <div class="col-md-4"><label for="lock-batch" class="form-label">Lô nuôi</label><select id="lock-batch" name="loId" class="form-select" required>@foreach (var b in Model.Batches) { <option value="@b.LoId">@b.MaLo</option> }</select></div>
                 <div class="col-md-4"><label for="lock-month" class="form-label">Tháng cần khóa</label><input id="lock-month" name="month" type="month" class="form-control" value="@DateTime.Today.AddMonths(-1).ToString("yyyy-MM")" max="@DateTime.Today.AddMonths(-1).ToString("yyyy-MM")" required /></div>
