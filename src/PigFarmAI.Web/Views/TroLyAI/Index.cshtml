@@ -9,9 +9,14 @@
     var batches = ViewBag.Batches as IEnumerable<dynamic> ?? [];
     var scopes = ViewBag.Scopes as IReadOnlyList<AiScopeOption> ?? [AiScopeCatalog.Chung, AiScopeCatalog.MotLo];
     var defaultScope = ViewBag.DefaultScope as AiScopeOption ?? scopes[0];
+    var initialScope = ViewBag.InitialScope as AiScopeOption ?? defaultScope;
+    long? initialLoId = ViewBag.InitialLoId as long?;
+    string initialPrompt = ViewBag.InitialPrompt as string ?? "";
+    bool autoSend = ViewBag.AutoSend == true;
     var suggestionsByScope = ViewBag.SuggestionsByScope as Dictionary<string, IReadOnlyList<string>> ?? [];
-    var initialSuggestions = suggestionsByScope.GetValueOrDefault(defaultScope.Code) ?? [];
+    var initialSuggestions = suggestionsByScope.GetValueOrDefault(initialScope.Code) ?? [];
     var suggestionsJson = JsonSerializer.Serialize(suggestionsByScope);
+    var quickBriefingPrompt = ViewBag.QuickBriefingPrompt as string ?? "";
     var logoUrl = Url.Content("~/images/brand/pigfarm-barn-logo.svg");
 
     static string RadioId(string code) => code switch
@@ -57,7 +62,7 @@
                     @foreach (var s in scopes)
                     {
                         var id = RadioId(s.Code);
-                        bool isDefault = s.Code == defaultScope.Code;
+                        bool isDefault = s.Code == initialScope.Code;
                         <input type="radio" class="btn-check js-ai-scope-radio" name="aiScope" id="@id"
                                value="@s.Code" data-scope-label="@s.Label" data-scope-desc="@s.Description"
                                autocomplete="off" checked="@isDefault">
@@ -69,13 +74,14 @@
             </div>
 
             <!-- Dropdown chọn lô khi Scope == MOT_LO -->
-            <div class="js-ai-batch-wrapper d-none align-items-center gap-2">
+            <div class="js-ai-batch-wrapper @(initialScope.Code == PhamViAIConstants.MotLo ? "d-flex" : "d-none") align-items-center gap-2">
                 <label for="aiSelectedLoId" class="small fw-semibold text-muted mb-0">Chọn lô:</label>
                 <select id="aiSelectedLoId" class="form-select form-select-sm" style="min-width: 240px;">
                     @foreach (var b in batches)
                     {
                         string suffix = b.DangHoatDong ? "" : " · Đã kết thúc";
-                        <option value="@b.LoId">@b.MaLo (@b.TenChuong@suffix)</option>
+                        bool isSelectedLot = initialLoId.HasValue && (long)b.LoId == initialLoId.Value;
+                        <option value="@b.LoId" selected="@isSelectedLot">@b.MaLo (@b.TenChuong@suffix)</option>
                     }
                 </select>
             </div>
@@ -86,13 +92,16 @@
                 </span>
             </div>
         </div>
-        <div class="small text-muted mt-2 js-ai-scope-desc">@defaultScope.Description</div>
+        <div class="small text-muted mt-2 js-ai-scope-desc">@initialScope.Description</div>
     </div>
 
     <div class="ai-workspace">
         <section class="ai-chatbot-page card-modern" aria-label="Khung chatbot PigFarmAI" data-ai-root="page"
                  data-configured="@configured.ToString().ToLowerInvariant()"
                  data-logo-url="@logoUrl"
+                 data-initial-prompt="@initialPrompt"
+                 data-auto-send="@autoSend.ToString().ToLowerInvariant()"
+                 data-stream-url="@Url.Action("AskStream", "TroLyAI")"
                  data-history-url="@Url.Action("History", "TroLyAI")"
                  data-clear-url="@Url.Action("ClearHistory", "TroLyAI")"
                  data-ticket-url="@Url.Action("Details", "PhieuNghiepVu", new { id = "" })"
@@ -115,9 +124,18 @@
                         </small>
                     </div>
                 </div>
-                <button type="button" class="btn btn-sm btn-light bg-white text-success fw-semibold js-ai-reset">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i> Xóa lịch sử
-                </button>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-warning text-dark fw-semibold js-ai-briefing"
+                            data-briefing-scope="@defaultScope.Code"
+                            data-briefing-prompt="@quickBriefingPrompt"
+                            disabled="@(!configured)"
+                            title="Tạo bản tin tóm tắt nhanh tình hình hôm nay">
+                        <i class="bi bi-lightning-charge-fill me-1"></i> Tóm tắt hôm nay
+                    </button>
+                    <button type="button" class="btn btn-sm btn-light bg-white text-success fw-semibold js-ai-reset">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Xóa lịch sử
+                    </button>
+                </div>
             </header>
 
             <div class="ai-messages ai-messages-page js-ai-messages" role="log" aria-live="polite" aria-relevant="additions text">

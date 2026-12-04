@@ -657,6 +657,26 @@ public sealed partial class AiFarmDataService(
             foreach (var row in lotRows) sb.AppendLine(row);
         }
 
+        if (scope.Role == AiRole.ChuTrai && scope.Mode == PhamViAIConstants.HeThong)
+        {
+            var allBarns = await context.Chuongs.AsNoTracking()
+                .Include(c => c.LoNuois)
+                .OrderBy(c => c.MaChuong)
+                .ToListAsync(ct);
+            int activeBarns = allBarns.Count(c => c.DangHoatDong);
+            sb.AppendLine($"\nDANH MỤC CHUỒNG NUÔI TOÀN TRẠI (tổng {allBarns.Count} chuồng: {activeBarns} đang hoạt động, {allBarns.Count - activeBarns} ngừng hoạt động; hiển thị {Math.Min(40, allBarns.Count)}/{allBarns.Count}):");
+            sb.AppendLine("| Mã chuồng | Tên chuồng | Sức chứa | Trạng thái | Lô đang nuôi | Lô đã kết thúc |");
+            sb.AppendLine("|---|---|---:|---|---|---|");
+            foreach (var c in allBarns.Take(40))
+            {
+                var activeLotCodes = c.LoNuois.Where(l => l.DangHoatDong).Select(l => l.MaLo).OrderBy(m => m).ToList();
+                var endedLotCodes = c.LoNuois.Where(l => !l.DangHoatDong).Select(l => l.MaLo).OrderBy(m => m).ToList();
+                sb.AppendLine($"| {c.MaChuong} | {c.TenChuong} | {c.SucChua:N0} | {(c.DangHoatDong ? "Hoạt động" : "Ngừng")} | " +
+                              $"{(activeLotCodes.Count == 0 ? "Trống" : string.Join(", ", activeLotCodes))} | " +
+                              $"{(endedLotCodes.Count == 0 ? "Không" : string.Join(", ", endedLotCodes))} |");
+            }
+        }
+
         List<NguonHoiDapAI> sources = [];
         sources.Add(new NguonHoiDapAI
         {

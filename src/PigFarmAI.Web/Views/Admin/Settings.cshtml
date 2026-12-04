@@ -18,12 +18,24 @@
         </div>
         <div class="mb-3">
             <label asp-for="ModelOverride" class="form-label"></label>
-            <input asp-for="ModelOverride" class="form-control" maxlength="100" placeholder="@Model.DefaultModel"
-                   aria-describedby="aiModelHint" autocomplete="off" />
-            <div class="form-text" id="aiModelHint">Để trống để dùng mô hình mặc định <strong>@Model.DefaultModel</strong>.</div>
+            <input asp-for="ModelOverride" class="form-control" maxlength="100" list="aiModelSuggestions"
+                   placeholder="@Model.DefaultModel" aria-describedby="aiModelHint" autocomplete="off" />
+            <datalist id="aiModelSuggestions">
+                <option value="gemini-3.5-flash-lite"></option>
+                <option value="gemini-4-hydro"></option>
+                <option value="gpt-6-luna"></option>
+                <option value="gpt-4.1-mini"></option>
+            </datalist>
+            <div class="form-text" id="aiModelHint">
+                Nhập tên mô hình Gemini (vd: <code>gemini-3.5-flash-lite</code>, <code>gemini-4-hydro</code>) hoặc OpenAI (vd: <code>gpt-6-luna</code>, <code>gpt-4.1-mini</code>).
+                Để trống để dùng mặc định <strong>@Model.DefaultModel</strong>. Nếu mô hình chính bị giới hạn (429), hệ thống tự động xoay vòng sang các mô hình dự phòng (Gemini mặc định: <strong>@Model.DefaultGeminiModel</strong>).
+            </div>
             <span asp-validation-for="ModelOverride" class="text-danger"></span>
         </div>
-        <p class="small text-muted">Khóa OpenAI trên máy chủ: @(Model.ApiKeyConfigured ? "Đã cấu hình" : "Chưa cấu hình").</p>
+        <div class="small text-muted mb-3">
+            <div>Khóa OpenAI trên máy chủ: <strong>@(Model.ApiKeyConfigured ? "Đã cấu hình" : "Chưa cấu hình")</strong>.</div>
+            <div>Khóa Gemini trên máy chủ: <strong>@(Model.GeminiKeyConfigured ? "Đã cấu hình" : "Chưa cấu hình")</strong>.</div>
+        </div>
         <button type="submit" class="btn btn-farm-primary">Lưu cấu hình</button>
     </form>
 </div>

@@ -271,7 +271,122 @@ static class OpenAiChecks
         }
         var invalid = await Create(new FakeOpenAiHandler(System.Net.HttpStatusCode.OK, "not-json"), "test-key-not-real").AskAsync("test", [], default);
         Check(invalid.StatusCode == 502 && invalid.Answer == null, "Malformed response is handled");
-        Console.WriteLine("All OpenAI adapter checks passed (fake HTTP transport; no external API calls).");
+
+        const string sseStream =
+            "event: response.output_text.delta\n" +
+            "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Xin \"}\n\n" +
+            "event: response.output_text.delta\n" +
+            "data: {\"type\":\"response.output_text.delta\",\"delta\":\"chào!\"}\n\n" +
+            "event: response.completed\n" +
+            "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6-luna\",\"usage\":{\"input_tokens\":10,\"output_tokens\":4,\"total_tokens\":14},\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"Xin chào!\"}]}]}}\n\n";
+        var streamHandler = new FakeOpenAiHandler(System.Net.HttpStatusCode.OK, sseStream, "text/event-stream");
+        var streamedChunks = new List<string>();
+        var streamed = await Create(streamHandler, "test-key-not-real").AskStreamAsync("Chào", [], chunk =>
+        {
+            streamedChunks.Add(chunk);
+            return Task.CompletedTask;
+        }, default);
+        Check(streamed.StatusCode == 200 && streamed.Answer == "Xin chào!" &&
+            streamedChunks.SequenceEqual(["Xin ", "chào!"]) &&
+            streamed.Usage == new AiTokenUsage(10, 4, 14),
+            "Streams SSE deltas in order and captures final usage");
+
+        const string visionResp = """{"status":"completed","model":"gpt-6-luna","output":[{"type":"message","content":[{"type":"output_text","text":"{\"soKgCam\":52.5,\"soConChet\":1}"}]}]}""";
+        var visionHandler = new FakeOpenAiHandler(System.Net.HttpStatusCode.OK, visionResp);
+        var vision = await Create(visionHandler, "test-key-not-real")
+            .ExtractFromImageAsync([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], "image/png", "Extract", default);
+        Check(vision.StatusCode == 200 && vision.Answer!.Contains("52.5") &&
+            visionHandler.Body!.Contains("\"input_image\"") &&
+            visionHandler.Body!.Contains("data:image/png;base64,"),
+            "Extracts structured draft fields via Responses API multimodal input_image");
+
+        // Gemini direct routing, thought-part filtering, SSE streaming, Vision OCR, and OpenAI 429 -> Gemini auto-fallback
+        const string geminiJson = """{"modelVersion":"gemini-2.5-flash","usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":8,"totalTokenCount":28},"candidates":[{"content":{"role":"model","parts":[{"text":"suy nghĩ nội bộ","thought":true},{"text":"Chào từ Gemini!"}]}}]}""";
+        Check(GeminiResponseReader.Read(geminiJson, out var gModel, out var gUsage) == "Chào từ Gemini!" &&
+            gModel == "gemini-2.5-flash" && gUsage == new AiTokenUsage(20, 8, 28),
+            "GeminiResponseReader parses text, skips thought parts, and captures token usage");
+
+        var geminiHandler = new FakeOpenAiHandler(System.Net.HttpStatusCode.OK, geminiJson);
+        var geminiDirect = new OpenAiChatService(new HttpClient(geminiHandler),
+            Microsoft.Extensions.Options.Options.Create(new OpenAiOptions { ApiKey = "", Model = "gemini-2.5-flash" }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiChatService>.Instance,
+            null,
+            Microsoft.Extensions.Options.Options.Create(new GeminiOptions { ApiKey = "fake-gemini-key", Model = "gemini-2.5-flash" }));
+        var geminiReply = await geminiDirect.AskAsync("Xin chào", [new AiTurn("assistant", "Trước đó")], default);
+        Check(geminiReply.StatusCode == 200 && geminiReply.Answer == "Chào từ Gemini!" &&
+            geminiHandler.Endpoint == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent" &&
+            geminiHandler.GeminiKey == "fake-gemini-key" &&
+            geminiHandler.Body!.Contains("\"role\":\"model\""),
+            "Routes gemini-* models directly to Gemini generateContent with x-goog-api-key header");
+
+        const string geminiSse =
+            "data: {\"modelVersion\":\"gemini-2.5-flash\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Đàn heo \"}]}}]}\n\n" +
+            "data: {\"modelVersion\":\"gemini-2.5-flash\",\"usageMetadata\":{\"promptTokenCount\":15,\"candidatesTokenCount\":6,\"totalTokenCount\":21},\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ổn định.\"}]}}]}\n\n";
+        var geminiStreamHandler = new FakeOpenAiHandler(System.Net.HttpStatusCode.OK, geminiSse, "text/event-stream");
+        var geminiStreamService = new OpenAiChatService(new HttpClient(geminiStreamHandler),
+            Microsoft.Extensions.Options.Options.Create(new OpenAiOptions { ApiKey = "", Model = "gemini-2.5-flash" }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiChatService>.Instance,
+            null,
+            Microsoft.Extensions.Options.Options.Create(new GeminiOptions { ApiKey = "fake-gemini-key", Model = "gemini-2.5-flash" }));
+        var geminiChunks = new List<string>();
+        var geminiStreamed = await geminiStreamService.AskStreamAsync("Tình hình đàn?", [], c => { geminiChunks.Add(c); return Task.CompletedTask; }, default);
+        Check(geminiStreamed.StatusCode == 200 && geminiStreamed.Answer == "Đàn heo ổn định." &&
+            geminiChunks.SequenceEqual(["Đàn heo ", "ổn định."]) &&
+            geminiStreamed.Usage == new AiTokenUsage(15, 6, 21) &&
+            geminiStreamHandler.Endpoint!.EndsWith(":streamGenerateContent?alt=sse", StringComparison.Ordinal),
+            "Streams Gemini SSE chunks and captures final usageMetadata");
+
+        const string geminiVisionResp = """{"modelVersion":"gemini-2.5-flash","candidates":[{"content":{"parts":[{"text":"{\"soKgCam\":88.5}"}]}}]}""";
+        var geminiVisionHandler = new FakeOpenAiHandler(System.Net.HttpStatusCode.OK, geminiVisionResp);
+        var geminiVisionService = new OpenAiChatService(new HttpClient(geminiVisionHandler),
+            Microsoft.Extensions.Options.Options.Create(new OpenAiOptions { ApiKey = "", Model = "gemini-2.5-flash" }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiChatService>.Instance,
+            null,
+            Microsoft.Extensions.Options.Options.Create(new GeminiOptions { ApiKey = "fake-gemini-key", Model = "gemini-2.5-flash" }));
+        var geminiVision = await geminiVisionService.ExtractFromImageAsync([0x89, 0x50, 0x4E, 0x47], "image/png", "Extract", default);
+        Check(geminiVision.StatusCode == 200 && geminiVision.Answer!.Contains("88.5") &&
+            geminiVisionHandler.Body!.Contains("\"inline_data\"") &&
+            geminiVisionHandler.Body!.Contains("\"responseMimeType\":\"application/json\""),
+            "Extracts structured draft fields via Gemini multimodal inline_data");
+
+        // Auto-fallback: OpenAI returns 429 -> automatically falls back to Gemini
+        var fallbackHandler = new SequenceHttpHandler(
+            (System.Net.HttpStatusCode.TooManyRequests, "{\"error\":{\"code\":\"insufficient_quota\"}}", "application/json"),
+            (System.Net.HttpStatusCode.OK, geminiSse, "text/event-stream"));
+        var dualService = new OpenAiChatService(new HttpClient(fallbackHandler),
+            Microsoft.Extensions.Options.Options.Create(new OpenAiOptions { ApiKey = "openai-key", Model = "gpt-6-luna" }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiChatService>.Instance,
+            null,
+            Microsoft.Extensions.Options.Options.Create(new GeminiOptions { ApiKey = "gemini-key", Model = "gemini-2.5-flash" }));
+        var fbChunks = new List<string>();
+        var fbResult = await dualService.AskStreamAsync("Hỏi thử", [], c => { fbChunks.Add(c); return Task.CompletedTask; }, default);
+        Check(fbResult.StatusCode == 200 && fbResult.Answer == "Đàn heo ổn định." &&
+            fbResult.Model == "gemini-2.5-flash" && fallbackHandler.Endpoints.Count == 2 &&
+            fallbackHandler.Endpoints[0] == "https://api.openai.com/v1/responses" &&
+            fallbackHandler.Endpoints[1].Contains("generativelanguage.googleapis.com", StringComparison.Ordinal),
+            "Automatically falls back from OpenAI (429) to Gemini on AskStreamAsync");
+
+        // Multi-model Gemini rotation: primary Gemini 429 -> fallback Gemini model 200
+        var multiGeminiHandler = new SequenceHttpHandler(
+            (System.Net.HttpStatusCode.TooManyRequests, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\",\"message\":\"quota\"}}", "application/json"),
+            (System.Net.HttpStatusCode.OK, geminiJson, "application/json"));
+        var multiGeminiService = new OpenAiChatService(new HttpClient(multiGeminiHandler),
+            Microsoft.Extensions.Options.Options.Create(new OpenAiOptions { ApiKey = "", Model = "gemini-3.5-flash-lite" }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiChatService>.Instance,
+            null,
+            Microsoft.Extensions.Options.Options.Create(new GeminiOptions
+            {
+                ApiKey = "gemini-key",
+                Model = "gemini-3.5-flash-lite",
+                FallbackModels = ["gemini-4-hydro"]
+            }));
+        var multiGeminiReply = await multiGeminiService.AskAsync("Kiểm tra xoay vòng Gemini", [], default);
+        Check(multiGeminiReply.StatusCode == 200 && multiGeminiHandler.Endpoints.Count == 2 &&
+            multiGeminiHandler.Endpoints[0].Contains("gemini-3.5-flash-lite:generateContent", StringComparison.Ordinal) &&
+            multiGeminiHandler.Endpoints[1].Contains("gemini-4-hydro:generateContent", StringComparison.Ordinal),
+            "Rotates across multiple Gemini fallback models when primary Gemini hits 429");
+
+        Console.WriteLine("All OpenAI + Gemini adapter checks passed (fake HTTP transport; no external API calls).");
     }
     public static async Task RunLiveAsync()
     {
@@ -304,19 +419,37 @@ static class OpenAiChecks
     }
 }
 
-sealed class FakeOpenAiHandler(System.Net.HttpStatusCode status, string json) : HttpMessageHandler
+sealed class FakeOpenAiHandler(System.Net.HttpStatusCode status, string json, string mediaType = "application/json") : HttpMessageHandler
 {
     public int Calls { get; private set; }
     public string? Endpoint { get; private set; }
     public string? Authorization { get; private set; }
+    public string? GeminiKey { get; private set; }
     public string? Body { get; private set; }
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Calls++;
         Endpoint = request.RequestUri?.ToString();
         Authorization = request.Headers.Authorization?.ToString();
+        GeminiKey = request.Headers.TryGetValues("x-goog-api-key", out var values) ? string.Join(",", values) : null;
         Body = await request.Content!.ReadAsStringAsync(cancellationToken);
-        return new HttpResponseMessage(status) { Content = new StringContent(json) };
+        return new HttpResponseMessage(status) { Content = new StringContent(json, System.Text.Encoding.UTF8, mediaType) };
+    }
+}
+
+sealed class SequenceHttpHandler(params (System.Net.HttpStatusCode Status, string Body, string MediaType)[] responses) : HttpMessageHandler
+{
+    private int index;
+    public List<string> Endpoints { get; } = [];
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Endpoints.Add(request.RequestUri?.ToString() ?? "");
+        var item = responses[Math.Min(index++, responses.Length - 1)];
+        return Task.FromResult(new HttpResponseMessage(item.Status)
+        {
+            Content = new StringContent(item.Body, System.Text.Encoding.UTF8, item.MediaType)
+        });
     }
 }
 

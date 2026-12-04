@@ -197,9 +197,24 @@
                                     </div>
                                     @if (alert.LoId.HasValue)
                                     {
-                                        <a asp-controller="@alert.Controller" asp-action="@alert.Action" asp-route-id="@alert.LoId" asp-route-loId="@alert.LoId" class="btn btn-sm btn-white bg-white border text-dark fw-semibold text-nowrap shadow-xs py-1 px-2" style="font-size: 0.78rem;">
-                                            @alert.ActionText <i class="bi bi-arrow-right ms-1"></i>
-                                        </a>
+                                        var alertAiPrompt = $"Phân tích cảnh báo \"{alert.Title}\" ({alert.Description}): nguyên nhân rủi ro và đề xuất hướng xử lý cụ thể cho lô này?";
+                                        <div class="d-flex flex-column gap-1 flex-shrink-0">
+                                            <a asp-controller="@alert.Controller" asp-action="@alert.Action" asp-route-id="@alert.LoId" asp-route-loId="@alert.LoId" class="btn btn-sm btn-white bg-white border text-dark fw-semibold text-nowrap shadow-xs py-1 px-2" style="font-size: 0.78rem;">
+                                                @alert.ActionText <i class="bi bi-arrow-right ms-1"></i>
+                                            </a>
+                                            <a asp-controller="TroLyAI" asp-action="Index"
+                                               asp-route-scope="@PigFarmAI.Web.Models.Constants.PhamViAIConstants.MotLo"
+                                               asp-route-loId="@alert.LoId"
+                                               asp-route-prompt="@alertAiPrompt"
+                                               asp-route-autoSend="true"
+                                               data-ai-widget-ask="true"
+                                               data-ai-lo-id="@alert.LoId"
+                                               data-ai-lot-label="@alert.Title"
+                                               data-ai-prompt="@alertAiPrompt"
+                                               class="btn btn-sm btn-outline-success bg-white fw-semibold text-nowrap shadow-xs py-1 px-2" style="font-size: 0.76rem;">
+                                                <i class="bi bi-stars me-1"></i>Hỏi PigFarmAI
+                                            </a>
+                                        </div>
                                     }
                                     else
                                     {

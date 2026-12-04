@@ -1817,6 +1817,72 @@ body {
   white-space: nowrap;
 }
 
+.ai-briefing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #f0d38c;
+  background: #fffbeb;
+  color: #8a5607;
+  border-radius: 9999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.ai-briefing-pill:hover:not(:disabled) {
+  background: #fef3c7;
+  transform: translateY(-1px);
+}
+
+.ai-briefing-pill:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ai-streaming-text::after {
+  content: "▍";
+  margin-left: 2px;
+  color: #21683d;
+  animation: aiTypingBounce 0.9s infinite ease-in-out;
+}
+
+.ai-widget-lot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  background: #eaf5e6;
+  border-bottom: 1px solid #d4e8cd;
+  font-size: 11.5px;
+  color: #1f5332;
+}
+
+.ai-widget-lot-bar[hidden] {
+  display: none;
+}
+
+.ai-widget-lot-clear {
+  border: 0;
+  background: transparent;
+  color: #2f5e3e;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ai-widget-lot-clear:hover {
+  background: rgba(31, 83, 50, 0.12);
+}
+
 .ai-scope-pills {
   display: inline-flex;
   align-items: center;

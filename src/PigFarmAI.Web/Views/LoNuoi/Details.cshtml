@@ -69,6 +69,23 @@
             <a asp-controller="PhieuNghiepVu" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
                 <i class="bi bi-journal-text"></i> Phiếu nghiệp vụ
             </a>
+            @{
+                var aiLotPrompt = tyLeHaoHut > 3.0m
+                    ? $"Lô {Model.MaLo} đang có tỷ lệ hao hụt {tyLeHaoHut:0.0}% vượt ngưỡng 3%. Hãy phân tích tình trạng lô, nguyên nhân rủi ro và đề xuất biện pháp xử lý?"
+                    : $"Đánh giá tổng quan lô {Model.MaLo}: tồn đàn, hao hụt, cám tiêu thụ, ADG, FCR và các điểm cần lưu ý hôm nay?";
+            }
+            <a asp-controller="TroLyAI" asp-action="Index"
+               asp-route-scope="@PhamViAIConstants.MotLo"
+               asp-route-loId="@Model.LoId"
+               asp-route-prompt="@aiLotPrompt"
+               asp-route-autoSend="true"
+               data-ai-widget-ask="true"
+               data-ai-lo-id="@Model.LoId"
+               data-ai-lot-label="Lô @Model.MaLo"
+               data-ai-prompt="@aiLotPrompt"
+               class="btn btn-farm-primary">
+                <i class="bi bi-stars me-1"></i> Hỏi PigFarmAI về lô này
+            </a>
             @if (Model.DangHoatDong && tongMoDan > 0 && soDanHienTai > 0)
             {
                 <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">

@@ -169,6 +169,18 @@ builder.Services.PostConfigure<OpenAiOptions>(options =>
     }
 });
 
+builder.Services.Configure<GeminiOptions>(
+    builder.Configuration.GetSection("Gemini"));
+
+builder.Services.PostConfigure<GeminiOptions>(options =>
+{
+    if (string.IsNullOrWhiteSpace(options.ApiKey))
+    {
+        options.ApiKey =
+            builder.Configuration["GEMINI_API_KEY"] ?? "";
+    }
+});
+
 builder.Services.AddHttpClient<
     IOpenAiChatService,
     OpenAiChatService>(client =>

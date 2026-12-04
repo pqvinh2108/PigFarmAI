@@ -22,11 +22,13 @@ public partial class AdminController : Controller
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IOpenAiChatService _chatService;
     private readonly OpenAiOptions _openAiOptions;
+    private readonly GeminiOptions _geminiOptions;
     private readonly AiRuntimeSettings _aiRuntimeSettings;
 
     public AdminController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager,
         ApplicationDbContext context, SignInManager<ApplicationUser> signInManager,
-        IOpenAiChatService chatService, IOptions<OpenAiOptions> openAiOptions, AiRuntimeSettings aiRuntimeSettings)
+        IOpenAiChatService chatService, IOptions<OpenAiOptions> openAiOptions,
+        IOptions<GeminiOptions> geminiOptions, AiRuntimeSettings aiRuntimeSettings)
     {
         _userManager = userManager;
         _roleManager = roleManager;
@@ -34,6 +36,7 @@ public partial class AdminController : Controller
         _signInManager = signInManager;
         _chatService = chatService;
         _openAiOptions = openAiOptions.Value;
+        _geminiOptions = geminiOptions.Value;
         _aiRuntimeSettings = aiRuntimeSettings;
     }
 

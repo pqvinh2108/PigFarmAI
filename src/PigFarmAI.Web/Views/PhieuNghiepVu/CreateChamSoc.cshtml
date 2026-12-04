@@ -58,6 +58,24 @@
                             <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
                         </div>
 
+                        <div class="form-section-box border-success-subtle bg-success-subtle bg-opacity-10"
+                             data-ai-ocr-ticket="CHAM_SOC"
+                             data-ocr-url="@Url.Action("ExtractTicketFromImage", "TroLyAI")">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <h6 class="fw-bold text-success mb-1"><i class="bi bi-camera-fill me-1"></i>Đọc nhanh từ ảnh phiếu cám / chăm sóc (AI Vision — điền nháp)</h6>
+                                    <div class="small text-muted">Chọn ảnh chụp phiếu giấy (JPG/PNG/WEBP, tối đa 5 MB). AI chỉ điền nháp vào biểu mẫu, không tự lưu hay duyệt phiếu.</div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="file" class="form-control form-control-sm js-ocr-file" accept="image/jpeg,image/png,image/webp" style="max-width: 230px;" />
+                                    <button type="button" class="btn btn-sm btn-farm-primary js-ocr-submit">
+                                        <i class="bi bi-stars me-1"></i>Đọc ảnh
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="small mt-2 js-ocr-status" role="status" hidden></div>
+                        </div>
+
                         <div class="form-section-box">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                                 <h6 class="fw-bold text-success mb-0"><i class="bi bi-bag me-1"></i>1. Lượng thức ăn (Cám đã cấp)</h6>

@@ -37,7 +37,7 @@ public sealed class AdminSettingsViewModel
     [Display(Name = "Bật hỏi đáp AI")]
     public bool AiEnabled { get; set; } = true;
 
-    [Display(Name = "Mô hình OpenAI")]
+    [Display(Name = "Mô hình AI (OpenAI / Gemini)")]
     [RegularExpression(@"[A-Za-z0-9][A-Za-z0-9:._-]{0,99}", ErrorMessage = "Tên mô hình không hợp lệ.")]
     public string? ModelOverride { get; set; }
 
@@ -45,5 +45,9 @@ public sealed class AdminSettingsViewModel
     [BindNever]
     public string DefaultModel { get; set; } = "";
     [BindNever]
+    public string DefaultGeminiModel { get; set; } = "";
+    [BindNever]
     public bool ApiKeyConfigured { get; set; }
+    [BindNever]
+    public bool GeminiKeyConfigured { get; set; }
 }
