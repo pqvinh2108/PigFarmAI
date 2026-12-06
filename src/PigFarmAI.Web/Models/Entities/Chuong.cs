@@ -18,7 +18,7 @@ public class Chuong
 
     [Range(1, int.MaxValue, ErrorMessage = "Sức chứa phải lớn hơn 0")]
     [Display(Name = "Sức chứa tối đa (con)")]
-    public int SucChua { get; set; }
+    public int SucChua { get; set; } = 100;
 
     [Display(Name = "Đang hoạt động")]
     public bool DangHoatDong { get; set; } = true;

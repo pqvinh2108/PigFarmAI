@@ -20,6 +20,23 @@
                    class="btn btn-farm-outline">
                     <i class="bi bi-file-earmark-pdf me-1"></i> Xuất PDF
                 </a>
+                var reportAiScope = Model.LoIdFilter.HasValue
+                    ? PigFarmAI.Web.Models.Constants.PhamViAIConstants.MotLo
+                    : (User.IsInRole(PigFarmAI.Web.Models.Constants.AppRoles.ChuTrai)
+                        ? PigFarmAI.Web.Models.Constants.PhamViAIConstants.HeThong
+                        : PigFarmAI.Web.Models.Constants.PhamViAIConstants.LoPhuTrach);
+                var reportAiPrompt = Model.HasDateFilter
+                    ? $"Nhận xét nhanh báo cáo kỹ thuật kỳ {Model.TuNgay:dd/MM/yyyy} đến {Model.DenNgay:dd/MM/yyyy}: tồn đàn, cám, hao hụt, FCR, ADG và đề xuất cải thiện khẩu phần."
+                    : "Nhận xét nhanh báo cáo kỹ thuật hiện tại: so sánh FCR, ADG, tỷ lệ hao hụt giữa các lô, chỉ ra lô cần chú ý và đề xuất cải thiện.";
+                <button type="button"
+                        class="btn btn-outline-success fw-semibold"
+                        data-ai-commentary-trigger="report"
+                        data-ai-scope="@reportAiScope"
+                        data-ai-lo-id="@Model.LoIdFilter"
+                        data-ai-stream-url="@Url.Action("AskStream", "TroLyAI")"
+                        data-ai-prompt="@reportAiPrompt">
+                    <i class="bi bi-stars me-1"></i> AI nhận xét báo cáo
+                </button>
             }
         </div>
     }
@@ -381,7 +398,7 @@
                                     {
                                         <span class="fw-semibold">@item.HanMucCamThangKg.ToString("N1") kg</span>
                                     }
-                                    @if (item.DangHoatDong)
+                                    @if (item.DangHoatDong && User.IsInRole("QUANLY"))
                                     {
                                         <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 btn-chia-tuan"
                                                 style="font-size: 0.75rem;"
@@ -437,6 +454,24 @@
         </div>
         @{ await RenderExport(); }
     </div>
+
+    <section class="card border-success-subtle shadow-sm mb-4" data-ai-commentary="report" hidden>
+        <div class="card-header bg-success-subtle d-flex align-items-center justify-content-between py-2 px-3">
+            <div class="d-flex align-items-center gap-2 fw-semibold text-success-emphasis small">
+                <i class="bi bi-stars"></i>
+                <span>Nhận xét báo cáo từ PigFarmAI (chế độ chỉ đọc)</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-sm btn-outline-success py-0 px-2">Mở PigFarmAI</a>
+                <button type="button" class="btn-close btn-sm js-ai-commentary-close" aria-label="Đóng nhận xét"></button>
+            </div>
+        </div>
+        <div class="card-body py-3 px-3">
+            @Html.AntiForgeryToken()
+            <div class="alert alert-danger py-2 small mb-2 js-ai-commentary-error" role="alert" hidden></div>
+            <div class="ai-bubble-content border-0 shadow-none p-0 js-ai-commentary-body"></div>
+        </div>
+    </section>
 
     <!-- KPI Grid Chuyên Sâu (Giai đoạn 4) -->
     @{ RenderMetrics(); }

@@ -156,6 +156,7 @@ builder.Services.AddScoped<AiRuntimeSettings>();
 builder.Services.AddScoped<PigFarmAI.Web.Services.AiAssistant.IAiScopeResolver, PigFarmAI.Web.Services.AiAssistant.AiScopeResolver>();
 builder.Services.AddScoped<PigFarmAI.Web.Services.AiAssistant.IAiFarmDataService, PigFarmAI.Web.Services.AiAssistant.AiFarmDataService>();
 builder.Services.AddSingleton<AccountAvatarStore>();
+builder.Services.AddSingleton<IRealtimeNotificationService, RealtimeNotificationService>();
 
 builder.Services.Configure<OpenAiOptions>(
     builder.Configuration.GetSection("OpenAI"));
@@ -166,6 +167,18 @@ builder.Services.PostConfigure<OpenAiOptions>(options =>
     {
         options.ApiKey =
             builder.Configuration["OPENAI_API_KEY"] ?? "";
+    }
+});
+
+builder.Services.Configure<GeminiOptions>(
+    builder.Configuration.GetSection("Gemini"));
+
+builder.Services.PostConfigure<GeminiOptions>(options =>
+{
+    if (string.IsNullOrWhiteSpace(options.ApiKey))
+    {
+        options.ApiKey =
+            builder.Configuration["GEMINI_API_KEY"] ?? "";
     }
 });
 

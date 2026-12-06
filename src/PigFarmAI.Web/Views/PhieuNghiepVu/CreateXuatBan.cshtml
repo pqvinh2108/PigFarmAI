@@ -15,10 +15,7 @@
                         <span>Lập Phiếu Xuất Bán Heo Thương Phẩm (XUAT_BAN)</span>
                     </h5>
                     <div class="d-flex align-items-center gap-2">
-                        @if (Model.LoId > 0)
-                        {
-                            <span class="badge-status active">Đàn hiện tại: @Model.SoDanHienTai con</span>
-                        }
+                        <span id="badgeXuatBanStock" class="badge-status active @(Model.LoId > 0 ? "" : "d-none")">Đàn hiện tại: @Model.SoDanHienTai con</span>
                         <a asp-action="Index" class="btn btn-sm btn-farm-outline">
                             <i class="bi bi-arrow-left"></i> Quay lại
                         </a>
@@ -54,10 +51,19 @@
                             </div>
                         </div>
 
+                        <div id="xuatBanBatchInfo" class="alert alert-success bg-success-subtle bg-opacity-25 border-success-subtle py-2 px-3 small mb-3 d-none" role="status">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div id="xuatBanBatchInfoText"></div>
+                                <button type="button" id="btnFillFullBatchSale" class="btn btn-sm btn-outline-success py-0 px-2 fw-semibold">
+                                    <i class="bi bi-magic me-1"></i>Điền toàn bộ lô
+                                </button>
+                            </div>
+                        </div>
+
                         <div class="row mb-3">
                             <div class="col-md-4">
                                 <label asp-for="PhatSinhLuc" class="form-label"></label>
-                                <input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" />
+                                <input asp-for="PhatSinhLuc" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
                                 <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
                             </div>
                             <div class="col-md-4">
@@ -99,7 +105,7 @@
 
                         <div class="mb-3">
                             <label asp-for="DuKienLuc" class="form-label"></label>
-                            <input asp-for="DuKienLuc" type="datetime-local" class="form-control" />
+                            <input asp-for="DuKienLuc" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
                             <div class="form-text small">Thời điểm dự kiến bàn giao heo hoặc dự kiến thương lái đến bốc hàng.</div>
                             <span asp-validation-for="DuKienLuc" class="text-danger small"></span>
                         </div>
@@ -134,19 +140,64 @@
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
     <script>
-        function updateXuatBinhQuan() {
-            var con = parseFloat(document.getElementById('inputXuatSoLuong')?.value) || 0;
-            var kg = parseFloat(document.getElementById('inputXuatTongKg')?.value) || 0;
-            var txt = document.getElementById('txtXuatBinhQuan');
-            if (con > 0 && kg > 0) {
-                var bq = (kg / con).toFixed(2);
-                txt.textContent = bq + ' kg/con';
-            } else {
-                txt.textContent = '-- kg/con';
+        (function () {
+            const batchMeta = @Html.Raw(ViewBag.XuatBanBatchMetaJson ?? "{}");
+            const loSelect = document.getElementById('LoId');
+            const inputCon = document.getElementById('inputXuatSoLuong');
+            const inputKg = document.getElementById('inputXuatTongKg');
+            const txtBq = document.getElementById('txtXuatBinhQuan');
+            const infoBox = document.getElementById('xuatBanBatchInfo');
+            const infoText = document.getElementById('xuatBanBatchInfoText');
+            const stockBadge = document.getElementById('badgeXuatBanStock');
+            const btnFill = document.getElementById('btnFillFullBatchSale');
+            const fmt = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+
+            function updateXuatBinhQuan() {
+                const con = parseFloat(inputCon?.value) || 0;
+                const kg = parseFloat(inputKg?.value) || 0;
+                if (con > 0 && kg > 0) {
+                    txtBq.textContent = (kg / con).toFixed(2) + ' kg/con';
+                } else {
+                    txtBq.textContent = '-- kg/con';
+                }
             }
-        }
-        document.getElementById('inputXuatSoLuong')?.addEventListener('input', updateXuatBinhQuan);
-        document.getElementById('inputXuatTongKg')?.addEventListener('input', updateXuatBinhQuan);
-        updateXuatBinhQuan();
+
+            function updateSelectedBatchInfo() {
+                const info = loSelect ? batchMeta[loSelect.value] : null;
+                if (!info) {
+                    infoBox?.classList.add('d-none');
+                    stockBadge?.classList.add('d-none');
+                    return;
+                }
+                if (stockBadge) {
+                    stockBadge.textContent = `Đàn hiện tại: ${fmt.format(info.stock)} con`;
+                    stockBadge.classList.remove('d-none');
+                }
+                if (infoBox && infoText) {
+                    const weightHtml = info.avgWeightKg != null
+                        ? ` · Bình quân: <strong>${fmt.format(info.avgWeightKg)} kg/con</strong> <span class="text-muted">(${info.weightSource})</span> · Ước tính tổng: <strong>~${fmt.format(info.estimatedTotalKg)} kg</strong>`
+                        : ' · <span class="text-muted">Chưa có dữ liệu trọng lượng cân mẫu</span>';
+                    infoText.innerHTML = `<i class="bi bi-info-circle-fill text-success me-1"></i>Tồn đàn hiện tại: <strong>${fmt.format(info.stock)} con</strong>${weightHtml}`;
+                    infoBox.classList.remove('d-none');
+                }
+                if (btnFill) {
+                    btnFill.disabled = !(info.stock > 0);
+                }
+            }
+
+            btnFill?.addEventListener('click', () => {
+                const info = loSelect ? batchMeta[loSelect.value] : null;
+                if (!info || info.stock <= 0) return;
+                if (inputCon) inputCon.value = info.stock;
+                if (inputKg && info.estimatedTotalKg != null) inputKg.value = info.estimatedTotalKg;
+                updateXuatBinhQuan();
+            });
+
+            loSelect?.addEventListener('change', updateSelectedBatchInfo);
+            inputCon?.addEventListener('input', updateXuatBinhQuan);
+            inputKg?.addEventListener('input', updateXuatBinhQuan);
+            updateSelectedBatchInfo();
+            updateXuatBinhQuan();
+        })();
     </script>
 }

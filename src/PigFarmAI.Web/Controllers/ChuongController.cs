@@ -54,23 +54,88 @@ public class ChuongController : Controller
             .OrderBy(c => c.MaChuong)
             .ToListAsync();
 
+        var activeBatchIds = chuongList
+            .SelectMany(c => c.LoNuois.Where(l => l.DangHoatDong).Select(l => l.LoId))
+            .Distinct()
+            .ToList();
+        var stocksByLo = activeBatchIds.Count == 0
+            ? new Dictionary<long, int>()
+            : await _soPhatSinhService.GetCurrentStocksAsync(activeBatchIds);
+
         var viewModels = new List<ChuongViewModel>();
         foreach (var c in chuongList)
         {
+            var activeBatchesInBarn = c.LoNuois.Where(l => l.DangHoatDong).ToList();
+            int pigsInBarn = activeBatchesInBarn.Sum(l => stocksByLo.GetValueOrDefault(l.LoId));
             viewModels.Add(new ChuongViewModel
             {
                 ChuongId = c.ChuongId,
                 MaChuong = c.MaChuong,
                 TenChuong = c.TenChuong,
                 SucChua = c.SucChua,
+                SoHeoHienTai = pigsInBarn,
                 DangHoatDong = c.DangHoatDong,
-                SoLoDangNuoi = c.LoNuois.Count(l => l.DangHoatDong),
+                SoLoDangNuoi = activeBatchesInBarn.Count,
                 CoHoSoLo = c.LoNuois.Any()
             });
         }
 
+        var farmTotalCapacity = await GetFarmTotalCapacityAsync();
+        ViewBag.FarmTotalCapacity = farmTotalCapacity;
+        ViewBag.ActiveTotalCapacity = viewModels.Where(c => c.DangHoatDong).Sum(c => c.SucChua);
+        ViewBag.TotalCurrentPigs = stocksByLo.Values.Sum();
         ViewBag.IsChuTrai = isChuTrai;
         return View(viewModels);
+    }
+
+    private async Task<int> GetFarmTotalCapacityAsync()
+    {
+        var saved = await _context.CauHinhHeThongs.AsNoTracking()
+            .Where(s => s.Id == CauHinhHeThong.SingletonId)
+            .Select(s => (int?)s.SucChuaTongTrai)
+            .SingleOrDefaultAsync();
+        return saved is > 0 ? saved.Value : FarmCapacityConstants.DefaultTotalFarmCapacity;
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = AppRoles.ChuTrai)]
+    public async Task<IActionResult> UpdateFarmCapacity(int farmTotalCapacity)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User) || !await _authService.CanManageBarnsAndBatchesAsync(User))
+            return Forbid();
+
+        if (farmTotalCapacity < 1 || farmTotalCapacity > 1000000)
+        {
+            TempData["ErrorMessage"] = "Sức chứa toàn trại phải nằm trong khoảng từ 1 đến 1.000.000 con.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var activeTotalCapacity = await _context.Chuongs.AsNoTracking()
+            .Where(c => c.DangHoatDong)
+            .SumAsync(c => (int?)c.SucChua) ?? 0;
+
+        if (farmTotalCapacity < activeTotalCapacity)
+        {
+            TempData["ErrorMessage"] = $"Sức chứa toàn trại ({farmTotalCapacity:N0} con) không được nhỏ hơn tổng sức chứa các chuồng đang hoạt động ({activeTotalCapacity:N0} con).";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var config = await _context.CauHinhHeThongs.FindAsync(CauHinhHeThong.SingletonId);
+        if (config == null)
+        {
+            config = new CauHinhHeThong { SucChuaTongTrai = farmTotalCapacity };
+            _context.CauHinhHeThongs.Add(config);
+        }
+        else
+        {
+            config.SucChuaTongTrai = farmTotalCapacity;
+            config.PhienBan = Guid.NewGuid();
+        }
+
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = $"Đã cập nhật sức chứa toàn trại thành {farmTotalCapacity:N0} con.";
+        return RedirectToAction(nameof(Index));
     }
 
     // GET: Chuong/Details/5 (Kiểm tra truy cập trực tiếp bằng URL)
@@ -106,6 +171,12 @@ public class ChuongController : Controller
             var allowed = await _authService.GetPermittedLoIdsAsync(User);
             chuong.LoNuois = chuong.LoNuois.Where(l => allowed.Contains(l.LoId)).ToList();
         }
+        var batchIds = chuong.LoNuois.Select(l => l.LoId).Distinct().ToList();
+        var batchStocks = batchIds.Count == 0
+            ? new Dictionary<long, int>()
+            : await _soPhatSinhService.GetCurrentStocksAsync(batchIds);
+        ViewBag.BatchStocks = batchStocks;
+        ViewBag.CurrentPigs = chuong.LoNuois.Where(l => l.DangHoatDong).Sum(l => batchStocks.GetValueOrDefault(l.LoId));
         return View(chuong);
     }
 
@@ -116,7 +187,7 @@ public class ChuongController : Controller
         if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
 
         await LoadActiveBatchOptionsAsync();
-        return View(new ChuongViewModel { DangHoatDong = true, SucChua = 50 });
+        return View(new ChuongViewModel { DangHoatDong = true, SucChua = 100 });
     }
 
     // POST: Chuong/Create
@@ -164,9 +235,20 @@ public class ChuongController : Controller
                         }
                     }
 
-                    if (ModelState.IsValid)
-                    {
-                        var chuong = new Chuong
+                        var maxFarmCapacity = await GetFarmTotalCapacityAsync();
+                        var activeTotalCapacity = await _context.Chuongs
+                            .Where(c => c.DangHoatDong)
+                            .SumAsync(c => (int?)c.SucChua) ?? 0;
+                        if (model.DangHoatDong && activeTotalCapacity + model.SucChua > maxFarmCapacity)
+                        {
+                            var remaining = Math.Max(0, maxFarmCapacity - activeTotalCapacity);
+                            ModelState.AddModelError(nameof(model.SucChua),
+                                $"Tổng sức chứa các chuồng hoạt động ({activeTotalCapacity + model.SucChua:N0} con) vượt quá sức chứa toàn trại ({maxFarmCapacity:N0} con). Còn lại tối đa {remaining:N0} con.");
+                        }
+
+                        if (ModelState.IsValid)
+                        {
+                            var chuong = new Chuong
                         {
                             MaChuong = code,
                             TenChuong = model.TenChuong.Trim(),
@@ -276,6 +358,20 @@ public class ChuongController : Controller
                 if (activeBatchCapacities.Any(l => stocks.GetValueOrDefault(l.LoId) > (long)model.SucChua + l.OtherCapacity))
                 {
                     ModelState.AddModelError(nameof(model.SucChua), "Tổng sức chứa của các chuồng thuộc lô phải đủ cho tồn đàn hiện tại.");
+                    return View(model);
+                }
+            }
+            if (model.DangHoatDong)
+            {
+                var maxFarmCapacity = await GetFarmTotalCapacityAsync();
+                var otherActiveCapacity = await _context.Chuongs
+                    .Where(c => c.DangHoatDong && c.ChuongId != id)
+                    .SumAsync(c => (int?)c.SucChua) ?? 0;
+                if (otherActiveCapacity + model.SucChua > maxFarmCapacity)
+                {
+                    var remaining = Math.Max(0, maxFarmCapacity - otherActiveCapacity);
+                    ModelState.AddModelError(nameof(model.SucChua),
+                        $"Tổng sức chứa các chuồng hoạt động ({otherActiveCapacity + model.SucChua:N0} con) vượt quá sức chứa toàn trại ({maxFarmCapacity:N0} con). Còn lại tối đa {remaining:N0} con.");
                     return View(model);
                 }
             }

@@ -444,6 +444,32 @@ static class SqlRegressionChecks
                 ambiguousLot.GetProperty("answer").GetString()!.Contains(batches[0].MaLo),
                 "ambiguous single-lot question in multi-lot scope asks for clarification with permitted lot codes");
 
+            // 8. Nâng cấp AI: tra cứu đích danh tên người KHÔNG cần ngoặc kép & tổng hợp cám/hao hụt theo khoảng ngày
+            var naturalPerson = await Controller(owner).Ask(new()
+            {
+                Message = "Quản lý manager đang phụ trách lô nào?",
+                Scope = PhamViAIConstants.HeThong
+            }, default);
+            Require(naturalPerson is OkObjectResult &&
+                capture.Context != null &&
+                capture.Context.Contains("TRA CỨU ĐÍCH DANH") &&
+                capture.Context.Contains(batches[0].MaLo),
+                "unquoted person lookup resolves manager assignment directly");
+
+            var rangeStart = openingAt.AddDays(4).ToString("dd/MM/yyyy");
+            var rangeEnd = openingAt.AddDays(6).ToString("dd/MM/yyyy");
+            var periodFeed = await Controller(owner).Ask(new()
+            {
+                Message = $"Từ {rangeStart} đến {rangeEnd} trại cấp bao nhiêu kg cám và chết mấy con?",
+                Scope = PhamViAIConstants.HeThong
+            }, default);
+            Require(periodFeed is OkObjectResult &&
+                capture.Context != null &&
+                capture.Context.Contains("TỔNG HỢP PHÁT SINH CHĂN NUÔI KỲ") &&
+                capture.Context.Contains("Cấp cám: 100") &&
+                capture.Context.Contains("Heo chết: 2 con"),
+                "date-range livestock query aggregates effective feed and mortality excluding reversed entries");
+
             Require(await Controller(owner).ClearHistory(PhamViAIConstants.HeThong, null, default) is NoContentResult &&
                 await Controller(manager).ClearHistory(PhamViAIConstants.LoPhuTrach, null, default) is NoContentResult &&
                 await Controller(staff).ClearHistory(PhamViAIConstants.ViecCuaToi, null, default) is NoContentResult,

@@ -115,8 +115,14 @@
                     </h5>
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
-                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="btn btn-sm btn-farm-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-plus-circle"></i> + Ghi nhận cám &amp; chết
+                    <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-sm btn-outline-success rounded-pill px-3 d-inline-flex align-items-center gap-1 fw-semibold">
+                        <i class="bi bi-lightning-charge-fill"></i> Cấp cám nhanh tuần
+                    </a>
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="feed" class="btn btn-sm btn-farm-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-bag-plus"></i> + Cấp cám tuần
+                    </a>
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="mortality" class="btn btn-sm btn-outline-danger rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-heart-pulse"></i> + Báo heo chết
                     </a>
                     <a asp-controller="NhatKyNgay" asp-action="Index" class="btn btn-sm btn-outline-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
                         <i class="bi bi-calendar2-check"></i> Chốt ca ngày
@@ -154,9 +160,29 @@
                                     <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId" class="fw-bold text-dark text-decoration-none d-block">
                                         @b.MaLo
                                     </a>
-                                    <small class="text-muted">
+                                    <small class="text-muted d-block">
                                         @b.TenChuong · @b.SoConHienTai.ToString("N0") con · @b.SoNgayNuoi ngày
                                     </small>
+                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                        @if (b.HanMucCamThangKg.HasValue)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle fw-normal" style="font-size: 0.72rem;" title="Hạn mức cám tháng Chủ trại đã cấp">
+                                                <i class="bi bi-bag-check me-1"></i>Cám tháng: @b.HanMucCamThangKg.Value.ToString("N1") kg
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-light text-muted border fw-normal" style="font-size: 0.72rem;">
+                                                <i class="bi bi-bag me-1"></i>Cám tháng: Chưa cấp
+                                            </span>
+                                        }
+                                        @if (b.QuyCamTuanHienTaiKg.HasValue)
+                                        {
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-normal" style="font-size: 0.72rem;" title="Quỹ cám tuần hiện tại">
+                                                Tuần @b.TuanCamHienTai: @b.QuyCamTuanHienTaiKg.Value.ToString("N1") kg
+                                            </span>
+                                        }
+                                    </div>
                                 </td>
                                 <td>
                                     <span class="small text-dark fw-semibold text-truncate d-inline-block" style="max-width: 150px;" title="@b.NhanVienPhuTrach">

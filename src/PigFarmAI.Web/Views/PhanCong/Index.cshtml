@@ -1,4 +1,5 @@
 @model PigFarmAI.Web.Models.ViewModels.PhanCongIndexViewModel
+@inject PigFarmAI.Web.Services.AccountAvatarStore AvatarStore
 
 @{
     ViewData["Title"] = "Lịch Sử & Phân Công Nhân Sự";
@@ -113,10 +114,21 @@
                                         </div>
                                         @if (batch.QuanLyPhuTrach != null)
                                         {
+                                            var managerAvatarVer = AvatarStore.GetVersion(batch.QuanLyPhuTrach.NguoiDungId);
                                             <div class="d-flex align-items-center gap-2 mt-1">
-                                                <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 28px; height: 28px; font-size: 0.8rem;">
-                                                    @(batch.QuanLyPhuTrach.TenNguoiDung?.Length > 0 ? batch.QuanLyPhuTrach.TenNguoiDung[..1].ToUpper() : "Q")
-                                                </div>
+                                                @if (managerAvatarVer.HasValue)
+                                                {
+                                                    <img src="@Url.Action("Avatar", "Home", new { userId = batch.QuanLyPhuTrach.NguoiDungId, v = managerAvatarVer.Value })"
+                                                         alt="@batch.QuanLyPhuTrach.TenNguoiDung"
+                                                         class="rounded-circle object-fit-cover flex-shrink-0 border"
+                                                         style="width: 28px; height: 28px;" />
+                                                }
+                                                else
+                                                {
+                                                    <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 28px; height: 28px; font-size: 0.8rem;">
+                                                        @(batch.QuanLyPhuTrach.TenNguoiDung?.Length > 0 ? batch.QuanLyPhuTrach.TenNguoiDung[..1].ToUpper() : "Q")
+                                                    </div>
+                                                }
                                                 <div class="flex-grow-1 min-w-0">
                                                     <div class="fw-bold text-dark text-truncate small">@batch.QuanLyPhuTrach.TenNguoiDung</div>
                                                     <small class="text-muted" style="font-size: 0.7rem;">Từ: @batch.QuanLyPhuTrach.TuLuc.ToString("dd/MM/yyyy")</small>
@@ -149,11 +161,22 @@
                                             <div class="d-flex flex-column gap-2">
                                                 @foreach (var staff in batch.NhanVienPhuTrach)
                                                 {
+                                                    var staffAvatarVer = AvatarStore.GetVersion(staff.NguoiDungId);
                                                     <div class="d-flex align-items-center justify-content-between p-2 rounded-2 border bg-white">
                                                         <div class="d-flex align-items-center gap-2 min-w-0">
-                                                            <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 26px; height: 26px; font-size: 0.75rem;">
-                                                                @(staff.TenNguoiDung?.Length > 0 ? staff.TenNguoiDung[..1].ToUpper() : "N")
-                                                            </div>
+                                                            @if (staffAvatarVer.HasValue)
+                                                            {
+                                                                <img src="@Url.Action("Avatar", "Home", new { userId = staff.NguoiDungId, v = staffAvatarVer.Value })"
+                                                                     alt="@staff.TenNguoiDung"
+                                                                     class="rounded-circle object-fit-cover flex-shrink-0 border"
+                                                                     style="width: 26px; height: 26px;" />
+                                                            }
+                                                            else
+                                                            {
+                                                                <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 26px; height: 26px; font-size: 0.75rem;">
+                                                                    @(staff.TenNguoiDung?.Length > 0 ? staff.TenNguoiDung[..1].ToUpper() : "N")
+                                                                </div>
+                                                            }
                                                             <div class="text-truncate">
                                                                 <div class="fw-semibold text-dark small text-truncate">@staff.TenNguoiDung</div>
                                                                 <small class="text-muted" style="font-size: 0.68rem;">Từ: @staff.TuLuc.ToString("dd/MM") @(staff.DenLuc.HasValue ? $"➔ {staff.DenLuc.Value.ToString("dd/MM")}" : "➔ Nay")</small>
@@ -211,10 +234,32 @@
                             <tbody>
                                 @foreach (var staff in Model.TaiCongViecNhanSu)
                                 {
+                                    var workloadAvatarVer = AvatarStore.GetVersion(staff.UserId);
+                                    var workloadInitial = !string.IsNullOrWhiteSpace(staff.HoTen)
+                                        ? staff.HoTen.Trim()[..1].ToUpper()
+                                        : (!string.IsNullOrWhiteSpace(staff.UserName) ? staff.UserName.Trim()[..1].ToUpper() : "U");
                                     <tr>
                                         <td>
-                                            <div class="fw-bold text-dark">@staff.HoTen</div>
-                                            <small class="text-muted">@staff.Email</small>
+                                            <div class="d-flex align-items-center gap-2">
+                                                @if (workloadAvatarVer.HasValue)
+                                                {
+                                                    <img src="@Url.Action("Avatar", "Home", new { userId = staff.UserId, v = workloadAvatarVer.Value })"
+                                                         alt="@staff.HoTen"
+                                                         class="rounded-circle object-fit-cover flex-shrink-0 border"
+                                                         style="width: 32px; height: 32px;" />
+                                                }
+                                                else
+                                                {
+                                                    <div class="rounded-circle @(staff.Role == "Quản lý" ? "bg-primary text-white" : "bg-success-subtle text-success") d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+                                                         style="width: 32px; height: 32px; font-size: 0.8rem;">
+                                                        @workloadInitial
+                                                    </div>
+                                                }
+                                                <div class="min-w-0">
+                                                    <div class="fw-bold text-dark">@staff.HoTen</div>
+                                                    <small class="text-muted">@staff.Email</small>
+                                                </div>
+                                            </div>
                                         </td>
                                         <td>
                                             <span class="badge @(staff.Role == "Quản lý" ? "bg-primary" : "bg-success") text-white">
@@ -321,8 +366,33 @@
                                     </td>
                                     <td>@item.TenChuong</td>
                                     <td>
-                                        <div class="fw-semibold text-dark">@item.TenNguoiDung</div>
-                                        <div class="text-muted small" style="font-size: 0.75rem;">@item.EmailNguoiDung</div>
+                                        @{
+                                            var historyAvatarVer = AvatarStore.GetVersion(item.NguoiDungId);
+                                            var isHistoryManager = item.VaiTroNguoiDung?.Contains("Quản lý") == true;
+                                            var historyInitial = !string.IsNullOrWhiteSpace(item.TenNguoiDung)
+                                                ? item.TenNguoiDung.Trim()[..1].ToUpper()
+                                                : "U";
+                                        }
+                                        <div class="d-flex align-items-center gap-2">
+                                            @if (historyAvatarVer.HasValue)
+                                            {
+                                                <img src="@Url.Action("Avatar", "Home", new { userId = item.NguoiDungId, v = historyAvatarVer.Value })"
+                                                     alt="@item.TenNguoiDung"
+                                                     class="rounded-circle object-fit-cover flex-shrink-0 border"
+                                                     style="width: 28px; height: 28px;" />
+                                            }
+                                            else
+                                            {
+                                                <div class="rounded-circle @(isHistoryManager ? "bg-primary text-white" : "bg-success-subtle text-success") d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+                                                     style="width: 28px; height: 28px; font-size: 0.75rem;">
+                                                    @historyInitial
+                                                </div>
+                                            }
+                                            <div class="min-w-0">
+                                                <div class="fw-semibold text-dark">@item.TenNguoiDung</div>
+                                                <div class="text-muted small" style="font-size: 0.75rem;">@item.EmailNguoiDung</div>
+                                            </div>
+                                        </div>
                                     </td>
                                     <td>
                                         <span class="badge bg-light text-dark border">@item.VaiTroNguoiDung</span>

@@ -28,6 +28,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
     public DbSet<KyKhoa> KyKhoas => Set<KyKhoa>();
     public DbSet<KeHoachCam> KeHoachCams => Set<KeHoachCam>();
+    public DbSet<DeXuatCamTuan> DeXuatCamTuans => Set<DeXuatCamTuan>();
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {

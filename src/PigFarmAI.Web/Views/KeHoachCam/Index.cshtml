@@ -1,0 +1,126 @@
+@using System.Globalization
+@using PigFarmAI.Web.Models.Constants
+@using PigFarmAI.Web.Models.Entities
+@using PigFarmAI.Web.Services
+@model LoNuoi
+@{
+    ViewData["Title"] = "Kế hoạch cám";
+    var today = DateTime.Today;
+    var currentWeek = Math.Min(4, (today.Day - 1) / 7 + 1);
+    var monthDays = DateTime.DaysInMonth(today.Year, today.Month);
+    var daily = (decimal)(ViewBag.Daily ?? 0m);
+    var plan = ViewBag.Plan as MonthlyFeedQuotaEntry;
+    var batches = (IEnumerable<LoNuoi>)ViewBag.Batches;
+    var proposals = ViewBag.Proposals as IEnumerable<DeXuatCamTuan> ?? [];
+    var canWrite = ViewBag.CanWrite == true;
+    var owner = User.IsInRole(AppRoles.ChuTrai);
+    var manager = User.IsInRole(AppRoles.QuanLy);
+    var staff = !owner && !manager && User.IsInRole(AppRoles.NhanVien);
+    string Number(decimal value) => value.ToString("0.0", CultureInfo.InvariantCulture);
+}
+
+<section class="page-container py-3">
+    <h1 class="h3">Kế hoạch cám tháng @today.ToString("MM/yyyy")</h1>
+    <form method="get" asp-action="Index" class="d-flex align-items-end gap-2 mb-3">
+        <div>
+            <label for="feedBatch" class="form-label">Lô nuôi</label>
+            <select id="feedBatch" name="loId" class="form-select">
+                @foreach (var batch in batches)
+                {
+                    <option value="@batch.LoId" selected="@(Model?.LoId == batch.LoId)">@batch.MaLo</option>
+                }
+            </select>
+        </div>
+        <button class="btn btn-farm-outline" type="submit">Xem kế hoạch</button>
+    </form>
+    @if (Model == null)
+    {
+        <p>Chưa có lô nuôi hoạt động trong phạm vi của bạn.</p>
+        return;
+    }
+    <div class="card-modern p-3 mb-3">
+        <h2 class="h5">Hạn mức cám tháng</h2>
+        <p>Tồn đàn chính thức: @ViewBag.Stock con. Gợi ý theo tồn và tuổi nuôi hiện tại: @((daily * monthDays).ToString("N1")) kg/tháng.</p>
+        <p>Hạn mức đã cấp: @(plan == null ? "Chưa cấp" : $"{plan.QuotaKg:N1} kg")</p>
+        @if (owner)
+        {
+            <form asp-controller="BaoCao" asp-action="SetMonthlyFeedQuota" method="post">
+                <input type="hidden" name="loId" value="@Model.LoId" />
+                <input type="hidden" name="returnToPlan" value="true" />
+                <label class="form-label" for="monthlyKg">Hạn mức tháng (kg)</label>
+                <input class="form-control mb-2" id="monthlyKg" name="quotaKg" type="number" step="0.1" min="0" max="1000000" required value="@Number(plan?.QuotaKg ?? Math.Min(1000000, daily * monthDays))" />
+                <button class="btn btn-farm-primary" type="submit">Lưu hạn mức tháng</button>
+            </form>
+        }
+    </div>
+    <div class="card-modern p-3 mb-3">
+        <h2 class="h5">Phân bổ cám tuần</h2>
+        <form asp-controller="BaoCao" asp-action="SetWeeklyFeedAllocations" method="post">
+            <input type="hidden" name="loId" value="@Model.LoId" />
+            <input type="hidden" name="returnToPlan" value="true" />
+            <div class="row g-2">
+                @{ decimal?[] weeks = [plan?.Week1Kg, plan?.Week2Kg, plan?.Week3Kg, plan?.Week4Kg]; }
+                @for (var week = 1; week <= 4; week++)
+                {
+                    var suggested = daily * (week == 4 ? monthDays - 21 : 7);
+                    <div class="col-sm-6 col-lg-3">
+                        <label class="form-label" for="feedWeek@(week)">Tuần @week (kg)</label>
+                        <input class="form-control" id="feedWeek@(week)" name="week@(week)Kg" type="number" min="0" max="1000000" step="0.1"
+                               value="@Number(weeks[week - 1] ?? 0)" readonly="@(!manager || !canWrite)" />
+                        <small>Gợi ý theo tồn hiện tại: @suggested.ToString("N1") kg</small>
+                    </div>
+                }
+            </div>
+            @if (manager && canWrite && plan?.QuotaKg > 0)
+            {
+                <button class="btn btn-farm-primary mt-2" type="submit">Lưu phân bổ tuần</button>
+            }
+        </form>
+    </div>
+    @if (staff && canWrite)
+    {
+        <form asp-action="Propose" method="post" class="card-modern p-3 mb-3">
+            <h2 class="h5">Đề xuất lượng cám</h2>
+            <input type="hidden" name="loId" value="@Model.LoId" />
+            <input type="hidden" name="requestId" value="@ViewBag.RequestId" />
+            <label class="form-label" for="proposalWeek">Tuần</label>
+            <select class="form-select mb-2" id="proposalWeek" name="tuan">
+                @for (var week = currentWeek; week <= 4; week++)
+                {
+                    <option value="@week">Tuần @week · gợi ý @((daily * (week == 4 ? monthDays - 21 : 7)).ToString("N1")) kg</option>
+                }
+            </select>
+            <label class="form-label" for="proposalKg">Tổng cám đề xuất cho tuần (kg)</label>
+            <input class="form-control mb-2" id="proposalKg" name="soKg" type="number" min="0" max="1000000" step="0.1" required />
+            <label class="form-label" for="proposalReason">Lý do điều chỉnh</label>
+            <textarea class="form-control mb-2" id="proposalReason" name="lyDo" maxlength="500" required></textarea>
+            <button class="btn btn-farm-primary align-self-start" type="submit">Gửi Quản lý</button>
+        </form>
+    }
+    <h2 class="h5">Đề xuất đã gửi</h2>
+    @if (!proposals.Any())
+    {
+        <p>Chưa có đề xuất trong tháng.</p>
+    }
+    @foreach (var proposal in proposals)
+    {
+        <article class="card-modern p-3 mb-2">
+            <p class="mb-1"><strong>Tuần @proposal.Tuan · @proposal.SoKg.ToString("N1") kg</strong> · @(proposal.DaDuyet switch { true => "Đã áp dụng", false => "Từ chối", _ => "Chờ xét" })</p>
+            @if (proposal.SoKgDuyet is decimal approvedKg)
+            {
+                <p class="mb-1">Lượng cám đã chốt: @approvedKg.ToString("N1") kg</p>
+            }
+            <p class="mb-2">@proposal.LyDo</p>
+            @if (manager && canWrite && proposal.XetLuc == null && proposal.Tuan >= currentWeek)
+            {
+                <form asp-action="Review" method="post">
+                    <input type="hidden" name="id" value="@proposal.Id" />
+                    <label class="form-label" for="kg-@(proposal.Id)">Lượng cám chốt cho tuần (kg)</label>
+                    <input class="form-control mb-2" id="kg-@(proposal.Id)" name="soKg" type="number" min="0" max="1000000" step="0.1" value="@Number(proposal.SoKg)" />
+                    <button class="btn btn-farm-primary" type="submit" name="approve" value="true">Duyệt và áp dụng</button>
+                    <button class="btn btn-farm-outline" type="submit" name="approve" value="false" formnovalidate>Từ chối</button>
+                </form>
+            }
+        </article>
+    }
+</section>

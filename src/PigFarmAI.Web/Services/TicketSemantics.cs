@@ -7,6 +7,10 @@ namespace PigFarmAI.Web.Services;
 
 public static class TicketSemantics
 {
+    public static bool HasCareMortality(PhieuNghiepVu ticket) =>
+        ticket.LoaiPhieu == LoaiPhieuConstants.ChamSoc && ticket.ChiTietGhiNhans.Any(
+            row => row.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && row.SoCon > 0);
+
     public static Task<DateTime?> OpeningAtAsync(ApplicationDbContext db, long loId) =>
         db.ChiTietGhiNhans.AsNoTracking().Where(d => d.PhieuNghiepVu!.LoId == loId
             && d.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc && d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)

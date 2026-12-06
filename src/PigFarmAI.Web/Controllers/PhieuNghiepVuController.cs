@@ -26,6 +26,7 @@ public partial class PhieuNghiepVuController : Controller
     private readonly ILivestockAuthorizationService _authService;
     private readonly ILivestockMetricService _metricService;
     private readonly IFeedQuotaService _feedQuotaService;
+    private readonly IRealtimeNotificationService? _realtimeNotifications;
 
     public PhieuNghiepVuController(
         ApplicationDbContext context, 
@@ -33,7 +34,8 @@ public partial class PhieuNghiepVuController : Controller
         ISoPhatSinhService soPhatSinhService,
         ILivestockAuthorizationService authService,
         ILivestockMetricService metricService,
-        IFeedQuotaService feedQuotaService)
+        IFeedQuotaService feedQuotaService,
+        IRealtimeNotificationService? realtimeNotifications = null)
     {
         _context = context;
         _userManager = userManager;
@@ -41,6 +43,69 @@ public partial class PhieuNghiepVuController : Controller
         _authService = authService;
         _metricService = metricService;
         _feedQuotaService = feedQuotaService;
+        _realtimeNotifications = realtimeNotifications;
+    }
+
+    private async Task NotifyBatchStakeholdersAsync(
+        long loId,
+        string actorUserId,
+        string kind,
+        string title,
+        string message,
+        string? url,
+        bool notifyOwners = false,
+        bool notifyAssignedManagers = false,
+        bool notifyAssignedStaff = false,
+        string? specificTargetUserId = null)
+    {
+        if (_realtimeNotifications == null) return;
+
+        var targetUsers = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(specificTargetUserId))
+            targetUsers.Add(specificTargetUserId);
+
+        if (notifyAssignedManagers || notifyAssignedStaff)
+        {
+            var now = DateTime.Now;
+            var assignedUserIds = await _context.PhanCongs.AsNoTracking()
+                .Where(p => p.LoId == loId && p.TuLuc <= now && (p.DenLuc == null || p.DenLuc >= now))
+                .Select(p => p.NguoiDungId)
+                .Distinct()
+                .ToListAsync();
+
+            if (assignedUserIds.Count > 0)
+            {
+                if (notifyAssignedManagers)
+                {
+                    var managers = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
+                    var managerIds = managers.Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
+                    foreach (var uid in assignedUserIds.Where(id => managerIds.Contains(id)))
+                        targetUsers.Add(uid);
+                }
+                if (notifyAssignedStaff)
+                {
+                    var staff = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
+                    var staffIds = staff.Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
+                    foreach (var uid in assignedUserIds.Where(id => staffIds.Contains(id)))
+                        targetUsers.Add(uid);
+                }
+            }
+        }
+
+        string[]? targetRoles = notifyOwners ? [AppRoles.ChuTrai] : null;
+        if (targetUsers.Count == 0 && targetRoles == null) return;
+
+        _realtimeNotifications.Publish(new RealtimeNotificationEvent(
+            Guid.NewGuid().ToString("N"),
+            kind,
+            title,
+            message,
+            url,
+            loId,
+            actorUserId,
+            DateTime.UtcNow,
+            targetUsers.Count > 0 ? targetUsers.ToArray() : null,
+            targetRoles));
     }
 
     // GET: PhieuNghiepVu
@@ -104,7 +169,9 @@ public partial class PhieuNghiepVuController : Controller
                 BenNhan = p.BenNhan,
                 SoChungTu = p.SoChungTu,
                 DuKienLuc = p.DuKienLuc,
-                SoLuongChiTiet = p.ChiTietGhiNhans.Count
+                SoLuongChiTiet = p.ChiTietGhiNhans.Count,
+                CoHaoHutChamSoc = p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
+                    p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon > 0)
             })
             .ToListAsync();
 
@@ -279,6 +346,22 @@ public partial class PhieuNghiepVuController : Controller
             ViewBag.BatchAgeDays = ageDays;
             ViewBag.SuggestedDailyFeedKg = suggestedFeedKg;
             ViewBag.CreatorIsManager = phieu.NguoiLap != null && await _userManager.IsInRoleAsync(phieu.NguoiLap, AppRoles.QuanLy);
+            ViewBag.IsBatchOpened = openedAt.HasValue;
+
+            if (phieu.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)
+            {
+                var postingDays = phieu.ChiTietGhiNhans
+                    .Select(c => c.PhatSinhLuc.Date)
+                    .Distinct()
+                    .ToList();
+                var closedJournals = postingDays.Count == 0
+                    ? new List<NhatKyNgay>()
+                    : await _context.NhatKyNgays.AsNoTracking()
+                        .Where(n => n.LoId == phieu.LoId && postingDays.Contains(n.Ngay) && n.ChotLuc != null)
+                        .OrderBy(n => n.Ngay)
+                        .ToListAsync();
+                ViewBag.ClosedJournals = closedJournals;
+            }
 
             if (TicketSemantics.EffectiveKind(phieu) == LoaiPhieuConstants.CanMau && firstDetail?.SoCon > 0 && currentStock > 0)
             {
@@ -493,6 +576,27 @@ public partial class PhieuNghiepVuController : Controller
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
+                var actorName = user.HoTen ?? user.UserName ?? "Nhân sự";
+                var detailsUrl = Url.Action(nameof(Details), new { id = phieu.PhieuId });
+                if (directConfirm)
+                {
+                    await NotifyBatchStakeholdersAsync(
+                        lo.LoId, user.Id, "APPROVED",
+                        "Đã mở đàn chính thức",
+                        $"{actorName} vừa xác nhận phiếu mở đàn {phieu.MaPhieu} (Lô {lo.MaLo}, +{model.SoLuongHeo} con).",
+                        detailsUrl,
+                        notifyAssignedManagers: true, notifyAssignedStaff: true);
+                }
+                else if (!isDraft)
+                {
+                    await NotifyBatchStakeholdersAsync(
+                        lo.LoId, user.Id, "SUBMITTED",
+                        "Phiếu mở đàn mới chờ duyệt",
+                        $"{actorName} vừa gửi phiếu mở đàn {phieu.MaPhieu} (Lô {lo.MaLo}) chờ phê duyệt.",
+                        detailsUrl,
+                        notifyOwners: true);
+                }
+
                 TempData["SuccessMessage"] = isDraft 
                     ? $"Đã lưu nháp phiếu mở đàn {phieu.MaPhieu}."
                     : (directConfirm 
@@ -514,7 +618,7 @@ public partial class PhieuNghiepVuController : Controller
     }
 
     // GET: PhieuNghiepVu/CreateChamSoc
-    public async Task<IActionResult> CreateChamSoc(long? loId, DateTime? ngay = null)
+    public async Task<IActionResult> CreateChamSoc(long? loId, DateTime? ngay = null, string? mode = null)
     {
         if (loId.HasValue && !await _authService.CanManageLoAsync(User, loId.Value)) return Forbid();
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
@@ -547,89 +651,12 @@ public partial class PhieuNghiepVuController : Controller
             loId = loList.First().LoId;
         }
 
-        var batchIds = loList.Select(x => x.LoId).ToList();
-        var batchStocks = await _soPhatSinhService.GetCurrentStocksAsync(batchIds);
-        var monthQuotas = await _feedQuotaService.GetAllQuotasForMonthAsync(DateTime.Today.Year, DateTime.Today.Month);
-
-        var todayStart = DateTime.Today;
-        var tomorrowStart = todayStart.AddDays(1);
-        var cutoff48h = DateTime.Now.AddHours(-48);
-
-        var fedTodayByLo = batchIds.Count == 0
-            ? new Dictionary<long, decimal>()
-            : await _context.ChiTietGhiNhans.AsNoTracking()
-                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam
-                         && c.PhieuNghiepVu != null
-                         && batchIds.Contains(c.PhieuNghiepVu.LoId)
-                         && (c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc || c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)
-                         && c.PhatSinhLuc >= todayStart && c.PhatSinhLuc < tomorrowStart)
-                .GroupBy(c => c.PhieuNghiepVu!.LoId)
-                .Select(g => new { LoId = g.Key, TotalKg = g.Sum(x => x.SoKg ?? 0m) })
-                .ToDictionaryAsync(x => x.LoId, x => x.TotalKg);
-
-        var recentObsByLo = batchIds.Count == 0
-            ? new Dictionary<long, List<string>>()
-            : (await _context.ChiTietGhiNhans.AsNoTracking()
-                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat
-                         && c.PhieuNghiepVu != null
-                         && batchIds.Contains(c.PhieuNghiepVu.LoId)
-                         && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc
-                         && c.PhatSinhLuc >= cutoff48h)
-                .Select(c => new { LoId = c.PhieuNghiepVu!.LoId, NoiDung = c.NoiDung ?? "" })
-                .ToListAsync())
-                .GroupBy(x => x.LoId)
-                .ToDictionary(g => g.Key, g => g.Select(x => x.NoiDung).ToList());
-
-        var openingDatesForFeed = await _context.ChiTietGhiNhans.AsNoTracking()
-            .Where(d => d.PhieuNghiepVu != null && batchIds.Contains(d.PhieuNghiepVu.LoId)
-                && d.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc && d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)
-            .GroupBy(d => d.PhieuNghiepVu!.LoId).Select(g => new { LoId = g.Key, At = g.Min(d => d.PhatSinhLuc) })
-            .ToDictionaryAsync(x => x.LoId, x => x.At);
-        var feedSuggestions = loList.ToDictionary(
-            x => x.LoId,
-            x =>
-            {
-                int stock = batchStocks.TryGetValue(x.LoId, out var st) ? st : 0;
-                int ageDays = openingDatesForFeed.TryGetValue(x.LoId, out var openedAt) ? _metricService.CalculateAgeInDays(openedAt, DateTime.Today) : 0;
-                decimal ratePerPig = _metricService.GetDailyFeedRatePerPigKg(ageDays);
-                decimal curveDailyKg = _metricService.CalculateSuggestedDailyFeedKg(stock, ageDays);
-
-                monthQuotas.TryGetValue(x.LoId, out var mq);
-                var (dailyCmdKg, isFromWeeklyPlan, weekNum, weekBudgetKg) = _feedQuotaService.ComputeDailyCommand(mq, DateTime.Today, stock, curveDailyKg);
-
-                bool hasHealthReduction = recentObsByLo.TryGetValue(x.LoId, out var obsList) &&
-                    obsList.Any(o => o.Contains("bỏ ăn", StringComparison.OrdinalIgnoreCase) ||
-                                     o.Contains("sốt", StringComparison.OrdinalIgnoreCase) ||
-                                     o.Contains("tiêu chảy", StringComparison.OrdinalIgnoreCase));
-                decimal healthFactor = hasHealthReduction ? 0.75m : 1.0m;
-
-                decimal alreadyFedTodayKg = fedTodayByLo.TryGetValue(x.LoId, out var fed) ? fed : 0m;
-                decimal remainingTodayKg = Math.Max(0m, Math.Round((dailyCmdKg * healthFactor) - alreadyFedTodayKg, 1));
-                decimal bags25Kg = Math.Round(remainingTodayKg / 25m, 1);
-                decimal monthlyQuotaKg = mq != null ? mq.QuotaKg : _metricService.CalculateDefaultMonthlyQuotaKg(stock, ageDays);
-
-                return new
-                {
-                    stock,
-                    ageDays,
-                    ratePerPig,
-                    suggestedKg = remainingTodayKg,
-                    dailyCmdKg,
-                    alreadyFedTodayKg,
-                    hasHealthReduction,
-                    isFromWeeklyPlan,
-                    weekNum,
-                    weekBudgetKg,
-                    bags25Kg,
-                    monthlyQuotaKg
-                };
-            });
-
-        ViewBag.BatchFeedSuggestionsJson = System.Text.Json.JsonSerializer.Serialize(feedSuggestions);
+        await LoadCareFeedSuggestionsAsync(loList.Select(x => x.LoId).ToList());
         ViewBag.LoList = new SelectList(loList, "LoId", "TenHienThi", loId);
         ViewBag.IsQuanLy = isQuanLy;
         ViewBag.IsChuTrai = isChuTrai;
         ViewBag.IsNhanVien = isNhanVien;
+        ViewBag.CareMode = (mode ?? "").Trim().ToLowerInvariant();
 
         DateTime defaultTime = DateTime.Now;
         if (ngay.HasValue && ngay.Value.Date < DateTime.Today)
@@ -683,6 +710,35 @@ public partial class PhieuNghiepVuController : Controller
         }
 
         bool isDraft = submitAction == "draft" || model.LuuNhap;
+        bool confirmNow = isChuTrai && !isDraft && (submitAction == "confirm" || model.XacNhanNgay);
+
+        if (isChuTrai)
+        {
+            model.SoKgCam = null;
+            model.SoKgCamTuan = null;
+            model.BieuHienQuanSat = null;
+            model.DaKiemTraKhongChet = false;
+            model.DaKiemTraKhongQuanSat = false;
+            ModelState.Remove(nameof(model.SoKgCam));
+            ModelState.Remove(nameof(model.SoKgCamTuan));
+            ModelState.Remove(nameof(model.BieuHienQuanSat));
+            ModelState.Remove(nameof(model.DaKiemTraKhongChet));
+            ModelState.Remove(nameof(model.DaKiemTraKhongQuanSat));
+        }
+        else if (isQuanLy)
+        {
+            model.SoKgCam = null;
+            model.HanMucCamThangKg = null;
+            ModelState.Remove(nameof(model.SoKgCam));
+            ModelState.Remove(nameof(model.HanMucCamThangKg));
+        }
+        else
+        {
+            model.HanMucCamThangKg = null;
+            model.SoKgCamTuan = null;
+            ModelState.Remove(nameof(model.HanMucCamThangKg));
+            ModelState.Remove(nameof(model.SoKgCamTuan));
+        }
 
         var lo = await _context.LoNuois.Include(l => l.Chuongs).FirstOrDefaultAsync(l => l.LoId == model.LoId);
         if (lo == null)
@@ -722,7 +778,10 @@ public partial class PhieuNghiepVuController : Controller
             }
 
             // Phải có ít nhất 1 nội dung ghi nhận thực tế hoặc xác nhận kiểm tra (chỉ bắt buộc khi gửi duyệt/xác nhận, cho phép lưu nháp khi đang nhập dở)
-            bool hasValidInput = (model.SoKgCam.HasValue && model.SoKgCam.Value > 0) ||
+            bool hasPlannedFeed = (isQuanLy && model.SoKgCamTuan.HasValue && model.SoKgCamTuan.Value > 0)
+                               || (isChuTrai && model.HanMucCamThangKg.HasValue && model.HanMucCamThangKg.Value > 0);
+            bool hasValidInput = hasPlannedFeed ||
+                                 (model.SoKgCam.HasValue && model.SoKgCam.Value > 0) ||
                                  (model.SoConChet.HasValue && model.SoConChet.Value > 0) ||
                                  !string.IsNullOrWhiteSpace(model.BieuHienQuanSat) ||
                                  model.DaKiemTraKhongChet ||
@@ -730,7 +789,10 @@ public partial class PhieuNghiepVuController : Controller
 
             if (!isDraft && !hasValidInput)
             {
-                ModelState.AddModelError("", "Phiếu chăm sóc phải ghi nhận ít nhất một nội dung (Cám cấp, Heo chết, Quan sát lâm sàng hoặc đánh dấu Đã kiểm tra không có phát sinh).");
+                if (isChuTrai)
+                    ModelState.AddModelError("", "Nhập hạn mức cám tháng hoặc số heo chết (kèm lý do) trước khi xác nhận chính thức.");
+                else
+                    ModelState.AddModelError("", "Nhập lượng cám, ghi nhận heo chết, quan sát sức khỏe hoặc xác nhận đã kiểm tra.");
             }
         }
 
@@ -741,9 +803,6 @@ public partial class PhieuNghiepVuController : Controller
 
         if (ModelState.IsValid && lo != null)
         {
-            // Nhân viên và Quản lý KHÔNG được tự xác nhận ngay (nguyên tắc kiểm soát chéo 4 mắt); chỉ Chủ trại được tự xác nhận
-            bool directConfirm = !isDraft && isChuTrai && (submitAction == "confirm" || model.XacNhanNgay);
-
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
@@ -752,6 +811,20 @@ public partial class PhieuNghiepVuController : Controller
                     "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
                 string summaryNote = BuildChamSocSummaryNote(model, isDraft);
+                int currentWeekNum = Math.Clamp((model.PhatSinhLuc.Day - 1) / 7 + 1, 1, 4);
+                if (isQuanLy && model.SoKgCamTuan.HasValue && model.SoKgCamTuan.Value > 0)
+                {
+                    var weekKgText = model.SoKgCamTuan.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+                    var weekNote = $"Cám theo tuần (Tuần {currentWeekNum} - {model.PhatSinhLuc:MM/yyyy}): {weekKgText} kg";
+                    summaryNote = string.IsNullOrWhiteSpace(summaryNote) ? weekNote : $"{weekNote} | {summaryNote}";
+                    if (summaryNote.Length > 1000) summaryNote = summaryNote.Substring(0, 1000);
+                }
+                else if (isChuTrai && model.HanMucCamThangKg.HasValue && model.HanMucCamThangKg.Value > 0)
+                {
+                    var quotaNote = $"Hạn mức cám tháng {model.PhatSinhLuc:MM/yyyy}: {model.HanMucCamThangKg.Value:N1} kg";
+                    summaryNote = string.IsNullOrWhiteSpace(summaryNote) ? quotaNote : $"{quotaNote} | {summaryNote}";
+                    if (summaryNote.Length > 1000) summaryNote = summaryNote.Substring(0, 1000);
+                }
                 if (!isDraft && model.SoKgCam.HasValue && model.SoKgCam.Value > 0)
                 {
                     var openingAt = await TicketSemantics.OpeningAtAsync(_context, lo.LoId);
@@ -772,96 +845,96 @@ public partial class PhieuNghiepVuController : Controller
                     NguoiLapId = user.Id,
                     LoaiPhieu = LoaiPhieuConstants.ChamSoc,
                     TaoLuc = DateTime.Now,
-                    TrangThai = isDraft ? TrangThaiPhieuConstants.Nhap : (directConfirm ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan),
+                    TrangThai = isDraft
+                        ? TrangThaiPhieuConstants.Nhap
+                        : (confirmNow ? TrangThaiPhieuConstants.ChinhThuc : TrangThaiPhieuConstants.ChoXacNhan),
+                    NguoiXacNhanId = confirmNow ? user.Id : null,
+                    XacNhanLuc = confirmNow ? DateTime.Now : null,
                     GhiChu = summaryNote,
                     RequestKey = model.RequestKey
                 };
 
-                if (directConfirm)
-                {
-                    phieu.NguoiXacNhanId = user.Id;
-                    phieu.XacNhanLuc = DateTime.Now;
-                }
-
-                int stt = 1;
-
-                // 1. Cám đã cấp
-                if (model.SoKgCam.HasValue && model.SoKgCam.Value > 0)
-                {
-                    phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
-                    {
-                        STT = stt++,
-                        LoaiGhiNhan = LoaiGhiNhanConstants.Cam,
-                        PhatSinhLuc = model.PhatSinhLuc,
-                        SoKg = model.SoKgCam.Value,
-                        NoiDung = $"Cấp {model.SoKgCam.Value} kg cám."
-                    });
-                }
-
-                // 2. Heo chết
-                if (model.SoConChet.HasValue && model.SoConChet.Value > 0)
-                {
-                    phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
-                    {
-                        STT = stt++,
-                        LoaiGhiNhan = LoaiGhiNhanConstants.Chet,
-                        PhatSinhLuc = model.PhatSinhLuc,
-                        SoCon = model.SoConChet.Value,
-                        NoiDung = $"Ghi nhận chết {model.SoConChet.Value} con. Lý do: {model.NguyenNhanChet?.Trim()}"
-                    });
-                }
-
-                // 3. Quan sát sức khỏe lâm sàng
-                if (!string.IsNullOrWhiteSpace(model.BieuHienQuanSat))
-                {
-                    phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
-                    {
-                        STT = stt++,
-                        LoaiGhiNhan = LoaiGhiNhanConstants.QuanSat,
-                        PhatSinhLuc = model.PhatSinhLuc,
-                        NoiDung = model.BieuHienQuanSat.Trim()
-                    });
-                }
-
-                if (model.DaKiemTraKhongChet && !(model.SoConChet > 0))
-                    phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan { STT = stt++, LoaiGhiNhan = LoaiGhiNhanConstants.Chet, PhatSinhLuc = model.PhatSinhLuc, SoCon = 0, NoiDung = "Đã kiểm tra: không phát sinh heo chết." });
-                if (model.DaKiemTraKhongQuanSat && string.IsNullOrWhiteSpace(model.BieuHienQuanSat))
-                    phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan { STT = stt++, LoaiGhiNhan = LoaiGhiNhanConstants.QuanSat, PhatSinhLuc = model.PhatSinhLuc, NoiDung = "Đã quan sát: không có biểu hiện bất thường." });
+                foreach (var detail in BuildChamSocDetails(model))
+                    phieu.ChiTietGhiNhans.Add(detail);
                 _context.PhieuNghiepVus.Add(phieu);
                 await _context.SaveChangesAsync();
 
-                // Ghi nhật ký kiểm toán
-                await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
-                    directConfirm ? LichSuHanhDongConstants.PheDuyet : LichSuHanhDongConstants.TaoMoi,
-                    isDraft
-                        ? $"Lưu nháp nhật ký chăm sóc {phieu.MaPhieu}."
-                        : (directConfirm
-                            ? $"Ghi nhận và xác nhận chính thức nhật ký chăm sóc {phieu.MaPhieu}."
-                            : $"Tạo phiếu chăm sóc {phieu.MaPhieu}, gửi chờ Quản lý xác nhận."));
-
-                // Nếu xác nhận chính thức ngay -> cập nhật sổ phát sinh và cờ nhật ký ngày
-                if (directConfirm)
+                if (confirmNow)
                 {
-                    var (postOk, postErr) = await _soPhatSinhService.PostApprovedPhieuAsync(phieu.PhieuId, user.Id);
-                    if (!postOk)
+                    if (model.SoKgCamTuan.HasValue && model.SoKgCamTuan.Value > 0)
                     {
-                        throw new Exception(postErr ?? "Lỗi khi ghi Sổ phát sinh số đàn.");
+                        await _feedQuotaService.SetCurrentWeekQuotaAsync(
+                            lo.LoId,
+                            model.PhatSinhLuc.Year,
+                            model.PhatSinhLuc.Month,
+                            currentWeekNum,
+                            model.SoKgCamTuan.Value,
+                            Math.Max(0, model.SoDanHienTai - (model.SoConChet ?? 0)),
+                            user.Id,
+                            user.HoTen ?? user.UserName ?? "");
+                    }
+                    else if (model.HanMucCamThangKg.HasValue && model.HanMucCamThangKg.Value > 0)
+                    {
+                        await _feedQuotaService.SetMonthlyQuotaAsync(
+                            lo.LoId,
+                            model.PhatSinhLuc.Year,
+                            model.PhatSinhLuc.Month,
+                            model.HanMucCamThangKg.Value,
+                            user.Id,
+                            user.HoTen ?? user.UserName ?? "");
                     }
 
-                    await UpdateDailyCheckFlagsAsync(model.LoId, model.PhatSinhLuc.Date,
-                        model.SoKgCam.HasValue && model.SoKgCam > 0,
-                        (model.SoConChet.HasValue && model.SoConChet > 0) || model.DaKiemTraKhongChet,
-                        !string.IsNullOrWhiteSpace(model.BieuHienQuanSat) || model.DaKiemTraKhongQuanSat);
+                    var (postOk, postErr) = await _soPhatSinhService.PostApprovedPhieuAsync(phieu.PhieuId, user.Id);
+                    if (!postOk)
+                        throw new Exception(postErr ?? "Lỗi khi ghi Sổ phát sinh số đàn.");
+
+                    if (phieu.ChiTietGhiNhans.Any())
+                    {
+                        var minDate = phieu.ChiTietGhiNhans.Min(c => c.PhatSinhLuc).Date;
+                        bool hasCam = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam);
+                        bool hasChet = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet);
+                        bool hasQuanSat = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat);
+                        await UpdateDailyCheckFlagsAsync(phieu.LoId, minDate, hasCam, hasChet, hasQuanSat);
+                    }
                 }
 
+                // Ghi nhật ký kiểm toán
+                await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId,
+                    confirmNow ? LichSuHanhDongConstants.PheDuyet : LichSuHanhDongConstants.TaoMoi,
+                    isDraft ? $"Lưu nháp nhật ký chăm sóc {phieu.MaPhieu}."
+                        : confirmNow ? $"Tạo và xác nhận chính thức phiếu chăm sóc {phieu.MaPhieu}."
+                        : $"Tạo phiếu chăm sóc {phieu.MaPhieu} và gửi chờ xác nhận.");
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
+                var actorName = user.HoTen ?? user.UserName ?? "Nhân sự";
+                var detailsUrl = Url.Action(nameof(Details), new { id = phieu.PhieuId });
+                if (confirmNow)
+                {
+                    await NotifyBatchStakeholdersAsync(
+                        lo.LoId, user.Id, "APPROVED",
+                        "Chủ trại đã xác nhận phiếu chăm sóc",
+                        $"{actorName} vừa xác nhận chính thức phiếu {phieu.MaPhieu} (Lô {lo.MaLo}).",
+                        detailsUrl,
+                        notifyAssignedManagers: true, notifyAssignedStaff: true);
+                }
+                else if (!isDraft)
+                {
+                    bool hasMortality = model.SoConChet.HasValue && model.SoConChet.Value > 0;
+                    await NotifyBatchStakeholdersAsync(
+                        lo.LoId, user.Id, "SUBMITTED",
+                        "Phiếu chăm sóc mới chờ duyệt",
+                        $"{actorName} vừa gửi phiếu {phieu.MaPhieu} (Lô {lo.MaLo}) chờ phê duyệt.",
+                        detailsUrl,
+                        notifyOwners: true,
+                        notifyAssignedManagers: isNhanVien && !hasMortality);
+                }
+
                 TempData["SuccessMessage"] = isDraft
-                    ? $"Đã lưu nháp phiếu chăm sóc {phieu.MaPhieu}. Bạn có thể chỉnh sửa và gửi duyệt bất kỳ lúc nào."
-                    : (directConfirm
-                        ? $"Đã ghi nhận và xác nhận chính thức nhật ký chăm sóc {phieu.MaPhieu}."
-                        : $"Đã gửi phiếu chăm sóc {phieu.MaPhieu} thành công. Phiếu đang ở trạng thái 'Chờ xác nhận'.");
+                    ? $"Đã lưu nháp phiếu chăm sóc {phieu.MaPhieu}."
+                    : confirmNow
+                        ? $"Đã tạo và xác nhận chính thức phiếu chăm sóc {phieu.MaPhieu}."
+                        : $"Đã gửi phiếu chăm sóc {phieu.MaPhieu} chờ xác nhận.";
 
                 return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
             }
@@ -886,11 +959,188 @@ public partial class PhieuNghiepVuController : Controller
             TenHienThi = $"{l.MaLo} - Chuồng {l.TenCacChuong}"
         }).ToListAsync();
 
+        await LoadCareFeedSuggestionsAsync(loListReload.Select(x => x.LoId).ToList());
         ViewBag.LoList = new SelectList(loListReload, "LoId", "TenHienThi", model.LoId);
         ViewBag.IsQuanLy = isQuanLy;
         ViewBag.IsChuTrai = isChuTrai;
         ViewBag.IsNhanVien = isNhanVien;
+        ViewBag.CareMode = "full";
         return View(model);
+    }
+
+    private async Task LoadCareFeedSuggestionsAsync(List<long> batchIds)
+    {
+        var batchStocks = await _soPhatSinhService.GetCurrentStocksAsync(batchIds);
+        var today = DateTime.Today;
+        var monthQuotas = await _feedQuotaService.GetAllQuotasForMonthAsync(today.Year, today.Month);
+
+        var todayStart = today;
+        var tomorrowStart = todayStart.AddDays(1);
+        var cutoff48h = DateTime.Now.AddHours(-48);
+
+        var fedTodayByLo = batchIds.Count == 0
+            ? new Dictionary<long, decimal>()
+            : await _context.ChiTietGhiNhans.AsNoTracking()
+                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam
+                         && c.PhieuNghiepVu != null
+                         && batchIds.Contains(c.PhieuNghiepVu.LoId)
+                         && (c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc || c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)
+                         && c.PhatSinhLuc >= todayStart && c.PhatSinhLuc < tomorrowStart)
+                .GroupBy(c => c.PhieuNghiepVu!.LoId)
+                .Select(g => new { LoId = g.Key, TotalKg = g.Sum(x => x.SoKg ?? 0m) })
+                .ToDictionaryAsync(x => x.LoId, x => x.TotalKg);
+
+        var recentObsByLo = batchIds.Count == 0
+            ? new Dictionary<long, List<string>>()
+            : (await _context.ChiTietGhiNhans.AsNoTracking()
+                .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat
+                         && c.PhieuNghiepVu != null
+                         && batchIds.Contains(c.PhieuNghiepVu.LoId)
+                         && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc
+                         && c.PhatSinhLuc >= cutoff48h)
+                .Select(c => new { LoId = c.PhieuNghiepVu!.LoId, NoiDung = c.NoiDung ?? "" })
+                .ToListAsync())
+                .GroupBy(x => x.LoId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.NoiDung).ToList());
+
+        var openingDatesForFeed = await _context.ChiTietGhiNhans.AsNoTracking()
+            .Where(d => d.PhieuNghiepVu != null && batchIds.Contains(d.PhieuNghiepVu.LoId)
+                && d.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc && d.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)
+            .GroupBy(d => d.PhieuNghiepVu!.LoId).Select(g => new { LoId = g.Key, At = g.Min(d => d.PhatSinhLuc) })
+            .ToDictionaryAsync(x => x.LoId, x => x.At);
+
+        var approvedMortalityRows = batchIds.Count == 0
+            ? []
+            : await _context.ChiTietGhiNhans.AsNoTracking()
+                .Where(d => d.PhieuNghiepVu != null
+                         && batchIds.Contains(d.PhieuNghiepVu.LoId)
+                         && d.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc
+                         && d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet
+                         && (d.SoCon ?? 0) > 0)
+                .OrderByDescending(d => d.PhatSinhLuc)
+                .Select(d => new
+                {
+                    LoId = d.PhieuNghiepVu!.LoId,
+                    PhieuId = d.PhieuId,
+                    MaPhieu = d.PhieuNghiepVu.MaPhieu,
+                    PhatSinhLuc = d.PhatSinhLuc,
+                    SoCon = d.SoCon ?? 0,
+                    LyDo = d.NoiDung ?? ""
+                })
+                .ToListAsync();
+
+        var approvedMortalityByLo = approvedMortalityRows
+            .GroupBy(x => x.LoId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var feedSuggestions = batchIds.ToDictionary(
+            loId => loId,
+            loId =>
+            {
+                int stock = batchStocks.TryGetValue(loId, out var st) ? st : 0;
+                int ageDays = openingDatesForFeed.TryGetValue(loId, out var openedAt) ? _metricService.CalculateAgeInDays(openedAt, DateTime.Today) : 0;
+                decimal ratePerPig = _metricService.GetDailyFeedRatePerPigKg(ageDays);
+                decimal curveDailyKg = _metricService.CalculateSuggestedDailyFeedKg(stock, ageDays);
+
+                monthQuotas.TryGetValue(loId, out var mq);
+                var (dailyCmdKg, isFromWeeklyPlan, weekNum, weekBudgetKg) = _feedQuotaService.ComputeDailyCommand(mq, DateTime.Today, stock, curveDailyKg);
+
+                bool hasHealthReduction = recentObsByLo.TryGetValue(loId, out var obsList) &&
+                    obsList.Any(o => o.Contains("bỏ ăn", StringComparison.OrdinalIgnoreCase) ||
+                                     o.Contains("sốt", StringComparison.OrdinalIgnoreCase) ||
+                                     o.Contains("tiêu chảy", StringComparison.OrdinalIgnoreCase));
+                decimal healthFactor = hasHealthReduction ? 0.75m : 1.0m;
+
+                decimal alreadyFedTodayKg = fedTodayByLo.TryGetValue(loId, out var fed) ? fed : 0m;
+                decimal remainingTodayKg = Math.Max(0m, Math.Round((dailyCmdKg * healthFactor) - alreadyFedTodayKg, 1));
+                decimal bags25Kg = Math.Round(remainingTodayKg / 25m, 1);
+                decimal suggestedMonthlyKg = Math.Min(1000000m, Math.Round(curveDailyKg * DateTime.DaysInMonth(today.Year, today.Month), 1));
+                decimal monthlyBags25Kg = Math.Round(suggestedMonthlyKg / 25m, 1);
+                decimal suggestedWeeklyKg = Math.Min(250000m, Math.Round(curveDailyKg * 7m, 1));
+                decimal weeklyBags25Kg = Math.Round(suggestedWeeklyKg / 25m, 1);
+                decimal? savedWeeklyKg = weekNum switch
+                {
+                    1 => mq?.Week1Kg,
+                    2 => mq?.Week2Kg,
+                    3 => mq?.Week3Kg,
+                    _ => mq?.Week4Kg
+                };
+
+                var mortalityList = approvedMortalityByLo.TryGetValue(loId, out var mRows) ? mRows : [];
+                int approvedDeadTotal = mortalityList.Sum(x => x.SoCon);
+                var approvedMortalityItems = mortalityList.Take(10).Select(x => new
+                {
+                    phieuId = x.PhieuId,
+                    maPhieu = x.MaPhieu,
+                    ngay = x.PhatSinhLuc.ToString("dd/MM/yyyy HH:mm"),
+                    soCon = x.SoCon,
+                    lyDo = string.IsNullOrWhiteSpace(x.LyDo) ? "Chưa ghi rõ lý do" : x.LyDo
+                }).ToList();
+
+                return new
+                {
+                    stock,
+                    ageDays,
+                    ratePerPig,
+                    suggestedKg = remainingTodayKg,
+                    dailyCmdKg,
+                    alreadyFedTodayKg,
+                    hasHealthReduction,
+                    isFromWeeklyPlan,
+                    weekNum,
+                    weekBudgetKg,
+                    bags25Kg,
+                    savedMonthlyKg = mq?.QuotaKg,
+                    suggestedMonthlyKg,
+                    monthlyBags25Kg,
+                    savedWeeklyKg,
+                    suggestedWeeklyKg,
+                    weeklyBags25Kg,
+                    approvedDeadTotal,
+                    approvedMortalityItems
+                };
+            });
+
+        ViewBag.BatchFeedSuggestionsJson = System.Text.Json.JsonSerializer.Serialize(feedSuggestions);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex WeeklyFeedNoteRegex = new(
+        @"Cám theo tuần \(Tuần\s*([1-4])\s*-\s*(\d{2})/(\d{4})\):\s*([0-9]+(?:[.,][0-9]+)?)\s*kg",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private static bool TryParseWeeklyFeedFromNote(string? note, out int weekNum, out int month, out int year, out decimal weekKg)
+    {
+        weekNum = 0; month = 0; year = 0; weekKg = 0m;
+        if (string.IsNullOrWhiteSpace(note)) return false;
+        var match = WeeklyFeedNoteRegex.Match(note);
+        if (!match.Success) return false;
+
+        if (!int.TryParse(match.Groups[1].Value, out weekNum)
+            || !int.TryParse(match.Groups[2].Value, out month)
+            || !int.TryParse(match.Groups[3].Value, out year)
+            || month < 1 || month > 12)
+            return false;
+
+        var rawKg = match.Groups[4].Value.Replace(',', '.');
+        return decimal.TryParse(rawKg, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out weekKg)
+               && weekKg > 0m;
+    }
+
+    private async Task ApplyApprovedWeeklyFeedIfPresentAsync(PhieuNghiepVu phieu, ApplicationUser approver)
+    {
+        if (!TryParseWeeklyFeedFromNote(phieu.GhiChu, out var weekNum, out var month, out var year, out var weekKg))
+            return;
+
+        int currentStock = await _soPhatSinhService.GetCurrentStockAsync(phieu.LoId);
+        await _feedQuotaService.SetCurrentWeekQuotaAsync(
+            phieu.LoId,
+            year,
+            month,
+            weekNum,
+            weekKg,
+            currentStock,
+            approver.Id,
+            approver.HoTen ?? approver.UserName ?? "");
     }
 
     // GET: PhieuNghiepVu/CreateCanMau
@@ -906,17 +1156,12 @@ public partial class PhieuNghiepVuController : Controller
         var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
         var isNhanVien = await _userManager.IsInRoleAsync(user, AppRoles.NhanVien);
 
-        var loSelectList = await BuildOpenedBatchSelectListAsync(isChuTrai, loId);
-        if (!loId.HasValue)
+        await LoadXuatBanBatchListAsync(isChuTrai, loId);
+        if (!loId.HasValue && ViewBag.LoList is List<SelectListItem> items && items.Count > 0 && long.TryParse(items[0].Value, out var firstLoId))
         {
-            var firstItem = loSelectList.FirstOrDefault();
-            if (firstItem != null && long.TryParse(firstItem.Value, out var firstLoId))
-            {
-                loId = firstLoId;
-                loSelectList = await BuildOpenedBatchSelectListAsync(isChuTrai, loId);
-            }
+            loId = firstLoId;
+            items[0].Selected = true;
         }
-        ViewBag.LoList = loSelectList;
         ViewBag.IsChuTrai = isChuTrai;
         ViewBag.IsQuanLy = isQuanLy;
         ViewBag.IsNhanVien = isNhanVien;
@@ -1090,6 +1335,27 @@ public partial class PhieuNghiepVuController : Controller
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
+                var actorName = user.HoTen ?? user.UserName ?? "Nhân sự";
+                var detailsUrl = Url.Action(nameof(Details), new { id = phieu.PhieuId });
+                if (directConfirm)
+                {
+                    await NotifyBatchStakeholdersAsync(
+                        lo.LoId, user.Id, "APPROVED",
+                        "Đã xác nhận phiếu cân mẫu",
+                        $"{actorName} vừa xác nhận phiếu cân mẫu {phieu.MaPhieu} (Lô {lo.MaLo}).",
+                        detailsUrl,
+                        notifyAssignedManagers: true, notifyAssignedStaff: true);
+                }
+                else if (!isDraft)
+                {
+                    await NotifyBatchStakeholdersAsync(
+                        lo.LoId, user.Id, "SUBMITTED",
+                        "Phiếu cân mẫu mới chờ duyệt",
+                        $"{actorName} vừa gửi phiếu cân mẫu {phieu.MaPhieu} (Lô {lo.MaLo}) chờ phê duyệt.",
+                        detailsUrl,
+                        notifyOwners: true, notifyAssignedManagers: isNhanVien);
+                }
+
                 TempData["SuccessMessage"] = isDraft
                     ? $"Đã lưu nháp phiếu cân mẫu {phieu.MaPhieu}. Bạn có thể gửi duyệt bất kỳ lúc nào."
                     : (directConfirm
@@ -1105,7 +1371,7 @@ public partial class PhieuNghiepVuController : Controller
             }
         }
 
-        ViewBag.LoList = await BuildOpenedBatchSelectListAsync(isChuTrai, model.LoId);
+        await LoadXuatBanBatchListAsync(isChuTrai, model.LoId);
         ViewBag.IsChuTrai = isChuTrai;
         ViewBag.IsQuanLy = isQuanLy;
         ViewBag.IsNhanVien = isNhanVien;
@@ -1139,6 +1405,7 @@ public partial class PhieuNghiepVuController : Controller
         if (phieu == null) return NotFound();
         if (LoaiPhieuConstants.IsLifecycle(phieu.LoaiPhieu)) return Forbid();
         if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
+        if (!isChuTrai && TicketSemantics.HasCareMortality(phieu)) return Forbid();
 
         // Idempotency: Nếu phiếu đã chính thức rồi thì trả về thành công không ghi trùng
         if (phieu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
@@ -1166,7 +1433,12 @@ public partial class PhieuNghiepVuController : Controller
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        if (!phieu.ChiTietGhiNhans.Any())
+        bool hasWeeklyFeedNote = phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc
+            && TryParseWeeklyFeedFromNote(phieu.GhiChu, out _, out _, out _, out _);
+        if (!isChuTrai && hasWeeklyFeedNote)
+            return Forbid();
+
+        if (!phieu.ChiTietGhiNhans.Any() && !hasWeeklyFeedNote)
         {
             TempData["ErrorMessage"] = "Phiếu chưa có nội dung ghi nhận chi tiết. Vui lòng cập nhật số liệu trước khi phê duyệt.";
             return RedirectToAction(nameof(Edit), new { id });
@@ -1258,18 +1530,31 @@ public partial class PhieuNghiepVuController : Controller
                 $"Phê duyệt chính thức phiếu {phieu.MaPhieu}.");
 
             // Cập nhật cờ NhatKyNgay nếu là phiếu chăm sóc
-            if (phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc && phieu.ChiTietGhiNhans.Any())
+            if (phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc)
             {
-                var minDate = phieu.ChiTietGhiNhans.Min(c => c.PhatSinhLuc).Date;
-                bool hasCam = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam);
-                bool hasChet = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet);
-                bool hasQuanSat = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat);
+                await ApplyApprovedWeeklyFeedIfPresentAsync(phieu, user);
+                if (phieu.ChiTietGhiNhans.Any())
+                {
+                    var minDate = phieu.ChiTietGhiNhans.Min(c => c.PhatSinhLuc).Date;
+                    bool hasCam = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam);
+                    bool hasChet = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet);
+                    bool hasQuanSat = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat);
 
-                await UpdateDailyCheckFlagsAsync(phieu.LoId, minDate, hasCam, hasChet, hasQuanSat);
+                    await UpdateDailyCheckFlagsAsync(phieu.LoId, minDate, hasCam, hasChet, hasQuanSat);
+                }
             }
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
+
+            var approverName = user.HoTen ?? user.UserName ?? "Người duyệt";
+            await NotifyBatchStakeholdersAsync(
+                phieu.LoId, user.Id, "APPROVED",
+                "Phiếu đã được phê duyệt chính thức",
+                $"{approverName} vừa phê duyệt phiếu {phieu.MaPhieu}.",
+                Url.Action(nameof(Details), new { id = phieu.PhieuId }),
+                notifyAssignedStaff: hasWeeklyFeedNote,
+                specificTargetUserId: phieu.NguoiLapId);
 
             TempData["SuccessMessage"] = $"Đã phê duyệt chính thức phiếu {phieu.MaPhieu}. Số liệu đã được cập nhật an toàn vào Sổ phát sinh.";
         }
@@ -1312,7 +1597,12 @@ public partial class PhieuNghiepVuController : Controller
                 .Include(p => p.ChiTietGhiNhans)
                 .FirstOrDefaultAsync(p => p.PhieuId == id);
 
-            if (phieu == null || phieu.TrangThai != TrangThaiPhieuConstants.ChoXacNhan || !phieu.ChiTietGhiNhans.Any())
+            bool hasWeeklyFeedNote = phieu != null
+                && phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc
+                && TryParseWeeklyFeedFromNote(phieu.GhiChu, out _, out _, out _, out _);
+
+            if (phieu == null || phieu.TrangThai != TrangThaiPhieuConstants.ChoXacNhan
+                || (!phieu.ChiTietGhiNhans.Any() && !hasWeeklyFeedNote))
             {
                 skippedCount++;
                 continue;
@@ -1324,7 +1614,7 @@ public partial class PhieuNghiepVuController : Controller
                 continue;
             }
 
-            if (!isChuTrai && phieu.NguoiLapId == user.Id)
+            if ((!isChuTrai && (phieu.NguoiLapId == user.Id || hasWeeklyFeedNote)) || TicketSemantics.HasCareMortality(phieu))
             {
                 skippedCount++;
                 continue;
@@ -1353,18 +1643,31 @@ public partial class PhieuNghiepVuController : Controller
                 await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId, LichSuHanhDongConstants.PheDuyet,
                     $"Duyệt nhanh hàng loạt phiếu {phieu.MaPhieu}.");
 
-                if (phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc && phieu.ChiTietGhiNhans.Any())
+                if (phieu.LoaiPhieu == LoaiPhieuConstants.ChamSoc)
                 {
-                    var minDate = phieu.ChiTietGhiNhans.Min(c => c.PhatSinhLuc).Date;
-                    bool hasCam = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam);
-                    bool hasChet = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet);
-                    bool hasQuanSat = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat);
-                    await UpdateDailyCheckFlagsAsync(phieu.LoId, minDate, hasCam, hasChet, hasQuanSat);
+                    await ApplyApprovedWeeklyFeedIfPresentAsync(phieu, user);
+                    if (phieu.ChiTietGhiNhans.Any())
+                    {
+                        var minDate = phieu.ChiTietGhiNhans.Min(c => c.PhatSinhLuc).Date;
+                        bool hasCam = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam);
+                        bool hasChet = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet);
+                        bool hasQuanSat = phieu.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat);
+                        await UpdateDailyCheckFlagsAsync(phieu.LoId, minDate, hasCam, hasChet, hasQuanSat);
+                    }
                 }
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
                 approvedCount++;
+
+                var batchApproverName = user.HoTen ?? user.UserName ?? "Người duyệt";
+                await NotifyBatchStakeholdersAsync(
+                    phieu.LoId, user.Id, "APPROVED",
+                    "Phiếu đã được phê duyệt chính thức",
+                    $"{batchApproverName} vừa phê duyệt phiếu {phieu.MaPhieu}.",
+                    Url.Action(nameof(Details), new { id = phieu.PhieuId }),
+                    notifyAssignedStaff: hasWeeklyFeedNote,
+                    specificTargetUserId: phieu.NguoiLapId);
             }
             catch
             {
@@ -1445,6 +1748,15 @@ public partial class PhieuNghiepVuController : Controller
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
+
+            var rejectorName = user.HoTen ?? user.UserName ?? "Người duyệt";
+            var rejectReason = string.IsNullOrWhiteSpace(lyDo) ? "" : $" Lý do: {lyDo.Trim()}";
+            await NotifyBatchStakeholdersAsync(
+                phieu.LoId, user.Id, "RETURNED",
+                "Phiếu bị trả lại cần chỉnh sửa",
+                $"{rejectorName} đã trả lại phiếu {phieu.MaPhieu}.{rejectReason}",
+                Url.Action(nameof(Details), new { id = phieu.PhieuId }),
+                specificTargetUserId: phieu.NguoiLapId);
 
             TempData["SuccessMessage"] = $"Đã trả lại phiếu {phieu.MaPhieu} cho người lập chỉnh sửa.";
         }
@@ -1566,14 +1878,15 @@ public partial class PhieuNghiepVuController : Controller
         var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
         if (!isChuTrai && !isQuanLy) return Forbid();
 
-        ViewBag.LoList = await BuildOpenedBatchSelectListAsync(isChuTrai, loId);
+        await LoadXuatBanBatchListAsync(isChuTrai, loId);
         ViewBag.IsChuTrai = isChuTrai;
 
+        var nowMin = DateTime.Now;
         var model = new XuatBanCreateViewModel
         {
             LoId = loId ?? 0,
-            MaPhieu = $"XB-{DateTime.Now:yyyyMMddHHmmss}",
-            PhatSinhLuc = DateTime.Now,
+            MaPhieu = $"XB-{nowMin:yyyyMMddHHmmss}",
+            PhatSinhLuc = new DateTime(nowMin.Year, nowMin.Month, nowMin.Day, nowMin.Hour, nowMin.Minute, 0),
             RequestKey = Guid.NewGuid()
         };
 
@@ -1716,9 +2029,87 @@ public partial class PhieuNghiepVuController : Controller
             }
         }
 
-        ViewBag.LoList = await BuildOpenedBatchSelectListAsync(isChuTrai, model.LoId);
+        await LoadXuatBanBatchListAsync(isChuTrai, model.LoId);
         ViewBag.IsChuTrai = isChuTrai;
         return View(model);
+    }
+
+    private async Task LoadXuatBanBatchListAsync(bool isChuTrai, long? selectedLoId)
+    {
+        IQueryable<LoNuoi> loQuery = _context.LoNuois.AsNoTracking()
+            .Include(l => l.Chuongs)
+            .Where(l => l.DangHoatDong && _context.PhieuNghiepVus.Any(p =>
+                p.LoId == l.LoId && p.TrangThai == TrangThaiPhieuConstants.ChinhThuc &&
+                p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)));
+
+        if (!isChuTrai)
+        {
+            var permitted = await _authService.GetPermittedLoIdsAsync(User);
+            loQuery = loQuery.Where(l => permitted.Contains(l.LoId));
+        }
+
+        var batches = await loQuery.OrderBy(l => l.MaLo).ToListAsync();
+        var batchIds = batches.Select(b => b.LoId).ToList();
+        var stocks = await _soPhatSinhService.GetCurrentStocksAsync(batchIds);
+
+        var latestWeighings = batchIds.Count == 0
+            ? new Dictionary<long, decimal>()
+            : (await _context.ChiTietGhiNhans.AsNoTracking()
+                .Where(c => c.PhieuNghiepVu != null && batchIds.Contains(c.PhieuNghiepVu.LoId)
+                    && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc
+                    && c.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau
+                    && (c.SoCon ?? 0) > 0 && (c.SoKg ?? 0) > 0)
+                .OrderByDescending(c => c.PhatSinhLuc)
+                .Select(c => new { LoId = c.PhieuNghiepVu!.LoId, AvgKg = Math.Round((c.SoKg ?? 0m) / (c.SoCon ?? 1), 1) })
+                .ToListAsync())
+                .GroupBy(x => x.LoId)
+                .ToDictionary(g => g.Key, g => g.First().AvgKg);
+
+        var openingWeights = batchIds.Count == 0
+            ? new Dictionary<long, decimal>()
+            : (await _context.ChiTietGhiNhans.AsNoTracking()
+                .Where(c => c.PhieuNghiepVu != null && batchIds.Contains(c.PhieuNghiepVu.LoId)
+                    && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc
+                    && c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan
+                    && (c.SoCon ?? 0) > 0 && (c.SoKg ?? 0) > 0)
+                .OrderBy(c => c.PhatSinhLuc)
+                .Select(c => new { LoId = c.PhieuNghiepVu!.LoId, AvgKg = Math.Round((c.SoKg ?? 0m) / (c.SoCon ?? 1), 1) })
+                .ToListAsync())
+                .GroupBy(x => x.LoId)
+                .ToDictionary(g => g.Key, g => g.First().AvgKg);
+
+        var selectItems = new List<SelectListItem>(batches.Count);
+        var metaMap = new Dictionary<long, object>(batches.Count);
+
+        foreach (var b in batches)
+        {
+            int stock = stocks.GetValueOrDefault(b.LoId);
+            bool fromWeighing = latestWeighings.TryGetValue(b.LoId, out var avgKg);
+            if (!fromWeighing) openingWeights.TryGetValue(b.LoId, out avgKg);
+
+            decimal? estTotalKg = stock > 0 && avgKg > 0 ? Math.Round(stock * avgKg, 1) : null;
+            string weightText = avgKg > 0
+                ? $" · ~{avgKg:0.#} kg/con · ước ~{estTotalKg:N0} kg"
+                : "";
+            selectItems.Add(new SelectListItem
+            {
+                Value = b.LoId.ToString(),
+                Text = $"{b.MaLo} - Chuồng {b.TenCacChuong} ({stock:N0} con{weightText})",
+                Selected = selectedLoId.HasValue && selectedLoId.Value == b.LoId
+            });
+            metaMap[b.LoId] = new
+            {
+                maLo = b.MaLo,
+                tenChuong = b.TenCacChuong,
+                stock,
+                avgWeightKg = avgKg > 0 ? (decimal?)avgKg : null,
+                weightSource = fromWeighing ? "Cân mẫu gần nhất" : (avgKg > 0 ? "Lúc mở đàn" : null),
+                estimatedTotalKg = estTotalKg
+            };
+        }
+
+        ViewBag.LoList = selectItems;
+        ViewBag.XuatBanBatchMetaJson = JsonSerializer.Serialize(metaMap);
     }
 
     // GET: PhieuNghiepVu/Edit/5 (Chỉnh sửa phiếu ở trạng thái Nháp hoặc Trả lại)
@@ -2004,6 +2395,19 @@ public partial class PhieuNghiepVuController : Controller
 
         bool sendNow = submitAction == "send";
 
+        if (isChuTrai)
+        {
+            model.SoKgCam = phieu.ChiTietGhiNhans.FirstOrDefault(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Cam)?.SoKg;
+            model.DaKiemTraKhongChet = phieu.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon == 0);
+            var observation = phieu.ChiTietGhiNhans.FirstOrDefault(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.QuanSat);
+            model.BieuHienQuanSat = observation?.NoiDung;
+            model.DaKiemTraKhongQuanSat = false;
+            ModelState.Remove(nameof(model.SoKgCam));
+            ModelState.Remove(nameof(model.DaKiemTraKhongChet));
+            ModelState.Remove(nameof(model.BieuHienQuanSat));
+            ModelState.Remove(nameof(model.DaKiemTraKhongQuanSat));
+        }
+
         if (model.PhatSinhLuc > DateTime.Now.AddMinutes(5))
             ModelState.AddModelError("PhatSinhLuc", "Không được ghi nhận nghiệp vụ trong tương lai.");
 
@@ -2023,7 +2427,9 @@ public partial class PhieuNghiepVuController : Controller
                              model.DaKiemTraKhongChet ||
                              model.DaKiemTraKhongQuanSat;
         if (sendNow && !hasValidInput)
-            ModelState.AddModelError("", "Phiếu chăm sóc phải ghi nhận ít nhất một nội dung hoặc xác nhận đã kiểm tra.");
+            ModelState.AddModelError(isChuTrai ? nameof(model.SoConChet) : "", isChuTrai
+                ? "Nhập số heo chết và lý do trước khi gửi phiếu hao hụt."
+                : "Nhập lượng cám, ghi nhận heo chết, quan sát sức khỏe hoặc xác nhận đã kiểm tra.");
 
         var maPhieuNormalized = model.MaPhieu.Trim().ToUpper();
         if (await _context.PhieuNghiepVus.AnyAsync(p => p.PhieuId != phieu.PhieuId && p.MaPhieu == maPhieuNormalized))

@@ -3,6 +3,10 @@
 @{
     ViewData["Title"] = "Quản lý Chuồng trại";
     bool isChuTrai = ViewBag.IsChuTrai == true;
+    int farmTotalCapacity = ViewBag.FarmTotalCapacity is int fc ? fc : PigFarmAI.Web.Models.Constants.FarmCapacityConstants.DefaultTotalFarmCapacity;
+    int activeTotalCapacity = ViewBag.ActiveTotalCapacity is int ac ? ac : Model.Where(c => c.DangHoatDong).Sum(c => c.SucChua);
+    int totalCurrentPigs = ViewBag.TotalCurrentPigs is int tp ? tp : Model.Sum(c => c.SoHeoHienTai);
+    int remainingFarmCapacity = Math.Max(0, farmTotalCapacity - activeTotalCapacity);
 }
 
 <div class="page-container">
@@ -22,13 +26,43 @@
         }
     </div>
 
+    @if (isChuTrai)
+    {
+        <div class="card-modern p-3 mb-3">
+            <form asp-action="UpdateFarmCapacity" method="post" class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                @Html.AntiForgeryToken()
+                <div>
+                    <div class="fw-semibold text-dark">
+                        <i class="bi bi-building-gear text-success me-1"></i>Sức chứa toàn trại
+                    </div>
+                    <div class="small text-muted">
+                        Đang nuôi: <strong class="text-success">@totalCurrentPigs.ToString("N0") con</strong> ·
+                        Đã phân bổ cho chuồng hoạt động: <strong>@activeTotalCapacity.ToString("N0") / @farmTotalCapacity.ToString("N0") con</strong>
+                        (còn lại <strong>@remainingFarmCapacity.ToString("N0") con</strong>).
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="input-group input-group-sm" style="width: 190px;">
+                        <input type="number" name="farmTotalCapacity" value="@farmTotalCapacity" min="1" max="1000000" required
+                               class="form-control text-end fw-semibold" aria-label="Sức chứa toàn trại (con)" />
+                        <span class="input-group-text">con</span>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-farm-primary">
+                        <i class="bi bi-check2 me-1"></i>Lưu sức chứa trại
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
+
     <!-- Filter & Search Toolbar -->
     <div class="filter-toolbar">
         <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
             <i class="bi bi-search"></i>
             <input type="text" class="form-control" placeholder="Tìm theo mã chuồng, tên chuồng..." data-table-search="tableChuong">
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-3">
+            <span class="text-muted small">Đang nuôi: <strong class="text-success">@totalCurrentPigs.ToString("N0")</strong> con</span>
             <span class="text-muted small">Tổng số: <strong>@Model.Count()</strong> chuồng</span>
         </div>
     </div>
@@ -42,6 +76,7 @@
                         <th>MÃ CHUỒNG</th>
                         <th>TÊN CHUỒNG</th>
                         <th class="text-center">SỨC CHỨA</th>
+                        <th class="text-center">SỐ HEO HIỆN TẠI</th>
                         <th class="text-center">LÔ ĐANG NUÔI</th>
                         <th class="text-center">TRẠNG THÁI</th>
                         <th class="text-end">THAO TÁC</th>
@@ -51,7 +86,7 @@
                     @if (!Model.Any())
                     {
                         <tr>
-                            <td colspan="6" class="text-center py-5 text-muted">
+                            <td colspan="7" class="text-center py-5 text-muted">
                                 <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
                                 Chưa có chuồng trại nào trong hệ thống.
                             </td>
@@ -68,6 +103,24 @@
                             </td>
                             <td class="text-center">
                                 <span class="fw-bold">@item.SucChua</span> <span class="text-muted small">con</span>
+                            </td>
+                            <td class="text-center" style="min-width: 145px;">
+                                @{
+                                    bool isOverCapacity = item.SucChua > 0 && item.SoHeoHienTai > item.SucChua;
+                                    string barClass = isOverCapacity ? "bg-danger" : (item.TyLeLapDay >= 85 ? "bg-warning" : "bg-success");
+                                }
+                                <div class="fw-bold @(isOverCapacity ? "text-danger" : "text-dark")">
+                                    @item.SoHeoHienTai.ToString("N0") <span class="text-muted fw-normal small">/ @item.SucChua.ToString("N0") con</span>
+                                </div>
+                                <div class="progress mt-1 mx-auto" style="height: 5px; max-width: 110px;">
+                                    <div class="progress-bar @barClass" role="progressbar"
+                                         style="width: @item.TyLeLapDay.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"
+                                         aria-valuenow="@item.TyLeLapDay.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                                         aria-valuemin="0" aria-valuemax="100"></div>
+                                </div>
+                                <small class="@(isOverCapacity ? "text-danger fw-semibold" : "text-muted")" style="font-size: 0.72rem;">
+                                    @(isOverCapacity ? $"Vượt {item.SoHeoHienTai - item.SucChua} con" : $"{item.TyLeLapDay:0.#}% lấp đầy")
+                                </small>
                             </td>
                             <td class="text-center">
                                 @if (item.SoLoDangNuoi > 0)

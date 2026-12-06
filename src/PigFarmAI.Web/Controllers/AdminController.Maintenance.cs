@@ -171,8 +171,13 @@ public partial class AdminController
             .SingleOrDefaultAsync(s => s.Id == CauHinhHeThong.SingletonId);
         return View(new AdminSettingsViewModel
         {
-            AiEnabled = saved?.BatTroLyAI ?? true, ModelOverride = saved?.MoHinhAI, Revision = saved?.PhienBan ?? Guid.Empty,
-            DefaultModel = _openAiOptions.Model, ApiKeyConfigured = _chatService.IsConfigured
+            AiEnabled = saved?.BatTroLyAI ?? true,
+            ModelOverride = saved?.MoHinhAI,
+            Revision = saved?.PhienBan ?? Guid.Empty,
+            DefaultModel = _openAiOptions.Model,
+            DefaultGeminiModel = _geminiOptions.Model,
+            ApiKeyConfigured = !string.IsNullOrWhiteSpace(_openAiOptions.ApiKey),
+            GeminiKeyConfigured = !string.IsNullOrWhiteSpace(_geminiOptions.ApiKey)
         });
     }
 
@@ -180,12 +185,16 @@ public partial class AdminController
     public async Task<IActionResult> Settings(AdminSettingsViewModel model)
     {
         model.DefaultModel = _openAiOptions.Model;
-        model.ApiKeyConfigured = _chatService.IsConfigured;
-        if (model.ModelOverride?.StartsWith("sk-", StringComparison.OrdinalIgnoreCase) == true)
+        model.DefaultGeminiModel = _geminiOptions.Model;
+        model.ApiKeyConfigured = !string.IsNullOrWhiteSpace(_openAiOptions.ApiKey);
+        model.GeminiKeyConfigured = !string.IsNullOrWhiteSpace(_geminiOptions.ApiKey);
+        if (model.ModelOverride?.StartsWith("sk-", StringComparison.OrdinalIgnoreCase) == true
+            || model.ModelOverride?.StartsWith("AIza", StringComparison.OrdinalIgnoreCase) == true
+            || model.ModelOverride?.StartsWith("AQ.", StringComparison.OrdinalIgnoreCase) == true)
         {
             model.ModelOverride = null;
             ModelState.Remove(nameof(model.ModelOverride));
-            ModelState.AddModelError(nameof(model.ModelOverride), "Chỉ nhập tên mô hình tại đây.");
+            ModelState.AddModelError(nameof(model.ModelOverride), "Chỉ nhập tên mô hình tại đây (không dán khóa API).");
         }
         if (!ModelState.IsValid) return View(model);
         await using var tx = await BeginAdminTransactionAsync();

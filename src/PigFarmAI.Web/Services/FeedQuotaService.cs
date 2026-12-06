@@ -33,6 +33,7 @@ public interface IFeedQuotaService
     Task<MonthlyFeedQuotaEntry?> GetMonthlyQuotaAsync(long loId, int year, int month);
     Task<Dictionary<long, MonthlyFeedQuotaEntry>> GetAllQuotasForMonthAsync(int year, int month);
     Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string userId, string updatedBy);
+    Task SetCurrentWeekQuotaAsync(long loId, int year, int month, int weekNumber, decimal weekKg, int baselineStock, string userId, string updatedBy);
     Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(long loId, int year, int month, decimal w1, decimal w2, decimal w3, decimal w4, int baselineStock, string userId, string dividedBy);
     (decimal DailyCommandKg, bool IsFromWeeklyPlan, int WeekNumber, decimal WeekBudgetKg) ComputeDailyCommand(MonthlyFeedQuotaEntry? entry, DateTime date, int yesterdayClosedStock, decimal fallbackDailyKg);
 }
@@ -152,6 +153,50 @@ public class FeedQuotaService : IFeedQuotaService
             });
         }
 
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task SetCurrentWeekQuotaAsync(long loId, int year, int month, int weekNumber, decimal weekKg, int baselineStock, string userId, string updatedBy)
+    {
+        int clampedWeek = Math.Clamp(weekNumber, 1, 4);
+        decimal normalizedWeekKg = Math.Max(0m, Math.Round(weekKg, 1));
+        var targetMonth = new DateTime(year, month, 1);
+        var existing = await _db.KeHoachCams.Include(k => k.CacTuan).FirstOrDefaultAsync(x => x.LoId == loId && x.Thang == targetMonth);
+        if (existing == null)
+        {
+            existing = new KeHoachCam
+            {
+                LoId = loId,
+                Thang = targetMonth,
+                QuotaKg = normalizedWeekKg,
+                NguoiCapNhatId = userId,
+                TenKhiCapNhat = updatedBy,
+                CapNhatLuc = DateTime.Now
+            };
+            _db.KeHoachCams.Add(existing);
+        }
+
+        var weekRow = existing.CacTuan.SingleOrDefault(t => t.TuanSo == clampedWeek);
+        if (weekRow == null)
+        {
+            existing.CacTuan.Add(new KeHoachCamTuan { TuanSo = clampedWeek, SoKg = normalizedWeekKg });
+        }
+        else
+        {
+            weekRow.SoKg = normalizedWeekKg;
+        }
+
+        decimal totalWeeks = existing.CacTuan.Sum(t => t.SoKg);
+        if (existing.QuotaKg < totalWeeks)
+            existing.QuotaKg = totalWeeks;
+
+        existing.WeekBaselineStock = baselineStock;
+        existing.NguoiCapNhatId = userId;
+        existing.TenKhiCapNhat = updatedBy;
+        existing.CapNhatLuc = DateTime.Now;
+        existing.NguoiPhanChiaId = userId;
+        existing.TenKhiPhanChia = updatedBy;
+        existing.PhanChiaLuc = DateTime.Now;
         await _db.SaveChangesAsync();
     }
 

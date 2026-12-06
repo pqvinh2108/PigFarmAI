@@ -15,6 +15,7 @@
         s => s.Code,
         s => AiScopeCatalog.Suggestions(role, s.Code)));
     var initialSuggestions = AiScopeCatalog.Suggestions(role, roleScope.Code);
+    var quickBriefingPrompt = AiScopeCatalog.QuickBriefingPrompt(role);
     var logoUrl = Url.Content("~/images/brand/pigfarm-barn-logo.svg");
 }
 
@@ -43,17 +44,21 @@
             <div class="ai-chatbot-identity">
                 <div class="ai-bot-avatar">
                     <img src="@logoUrl" alt="PigFarmAI" class="ai-brand-logo" />
+                    <span class="ai-avatar-presence @(configured ? "online" : "offline")" aria-hidden="true"></span>
                 </div>
                 <div class="min-w-0">
-                    <strong class="ai-brand-title">PigFarmAI</strong>
+                    <div class="d-flex align-items-center gap-2">
+                        <strong class="ai-brand-title">PigFarmAI</strong>
+                        <span class="ai-role-badge">@roleName</span>
+                    </div>
                     <small>
                         <span class="ai-fab-dot @(configured ? "online" : "offline")"></span>
-                        @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? $"Trợ lý chỉ đọc · {roleName}" : "Chưa cấu hình OpenAI key")
+                        @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? "Trợ lý số liệu trực tuyến · Chỉ đọc" : "Chưa cấu hình khóa AI")
                     </small>
                 </div>
             </div>
             <div class="ai-chatbot-actions">
-                <button type="button" class="ai-icon-btn js-ai-reset" title="Xóa lịch sử chat" aria-label="Xóa lịch sử chat">
+                <button type="button" class="ai-icon-btn js-ai-reset" title="Làm mới cuộc trò chuyện" aria-label="Xóa lịch sử chat">
                     <i class="bi bi-arrow-counterclockwise"></i>
                 </button>
                 <button id="aiChatbotSizeToggle" type="button" class="ai-icon-btn ai-size-toggle" title="Phóng to khung chat" aria-label="Phóng to khung chat" aria-pressed="false">
@@ -71,6 +76,7 @@
         <div class="ai-chatbot-body" data-ai-root="widget"
              data-configured="@configured.ToString().ToLowerInvariant()"
              data-logo-url="@logoUrl"
+             data-stream-url="@Url.Action("AskStream", "TroLyAI")"
              data-history-url="@Url.Action("History", "TroLyAI")"
              data-clear-url="@Url.Action("ClearHistory", "TroLyAI")"
              data-ticket-url="@Url.Action("Details", "PhieuNghiepVu", new { id = "" })"
@@ -81,7 +87,13 @@
              data-report-url="@Url.Action("Index", "BaoCao")"
              data-suggestions="@suggestionsJson">
             <div class="ai-scope-bar">
-                <span class="ai-scope-bar-label"><i class="bi bi-funnel-fill me-1"></i>Phạm vi</span>
+                <button type="button" class="ai-briefing-pill js-ai-briefing"
+                        data-briefing-scope="@roleScope.Code"
+                        data-briefing-prompt="@quickBriefingPrompt"
+                        disabled="@(!configured)"
+                        title="Tạo tóm tắt nhanh tình hình hôm nay">
+                    <i class="bi bi-lightning-charge-fill"></i><span>Tóm tắt</span>
+                </button>
                 <div class="ai-scope-pills js-ai-scope-group" role="group">
                     <input type="radio" class="btn-check js-ai-scope-radio" name="aiWidgetScope" id="wScopeRole"
                            value="@roleScope.Code" data-scope-label="@roleScope.Label"
@@ -93,6 +105,13 @@
                            autocomplete="off">
                     <label class="ai-scope-pill" for="wScopeChung">@AiScopeCatalog.Chung.ShortLabel</label>
                 </div>
+            </div>
+
+            <div class="ai-widget-lot-bar js-ai-widget-lot" hidden>
+                <span><i class="bi bi-collection-fill text-success me-1"></i>Đang hỏi theo lô: <strong class="js-ai-widget-lot-name"></strong></span>
+                <button type="button" class="ai-widget-lot-clear js-ai-widget-lot-clear" title="Bỏ chọn lô để quay lại phạm vi mặc định" aria-label="Bỏ chọn lô">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
             </div>
 
             @if (!configured)
@@ -134,10 +153,12 @@
 
             <form class="ai-chatbot-composer js-ai-form" action="@Url.Action("Ask", "TroLyAI")" method="post">
                 @Html.AntiForgeryToken()
-                <textarea class="form-control js-ai-input" maxlength="2000" rows="1" placeholder="Hỏi PigFarmAI (Enter để gửi)..." required disabled="@(!configured)"></textarea>
-                <button type="submit" class="ai-send-btn js-ai-submit" aria-label="Gửi tin nhắn" disabled="@(!configured)">
-                    <i class="bi bi-send-fill" aria-hidden="true"></i>
-                </button>
+                <div class="ai-composer-shell">
+                    <textarea class="form-control js-ai-input" maxlength="2000" rows="1" placeholder="Nhắn câu hỏi về đàn heo, cám, phiếu duyệt..." required disabled="@(!configured)"></textarea>
+                    <button type="submit" class="ai-send-btn js-ai-submit" aria-label="Gửi tin nhắn" disabled="@(!configured)">
+                        <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                    </button>
+                </div>
             </form>
         </div>
     </section>

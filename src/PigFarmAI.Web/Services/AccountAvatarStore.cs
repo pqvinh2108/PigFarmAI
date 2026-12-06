@@ -8,7 +8,14 @@ public sealed class AccountAvatarStore(IWebHostEnvironment environment)
     public const int MaxBytes = 2 * 1024 * 1024;
     private readonly string _directory = Path.Combine(environment.ContentRootPath, "App_Data", "avatars");
 
-    public bool Exists(string userId) => File.Exists(GetPath(userId));
+    public bool Exists(string userId) => !string.IsNullOrEmpty(userId) && File.Exists(GetPath(userId));
+
+    public long? GetVersion(string? userId)
+    {
+        if (string.IsNullOrEmpty(userId)) return null;
+        var path = GetPath(userId);
+        return File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : null;
+    }
 
     public async Task<bool> SaveAsync(string userId, IFormFile file, CancellationToken cancellationToken)
     {

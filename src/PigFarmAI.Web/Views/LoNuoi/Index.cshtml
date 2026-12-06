@@ -17,7 +17,10 @@
         </div>
         @if (isChuTrai)
         {
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-outline-success bg-white shadow-sm fw-semibold">
+                    <i class="bi bi-lightning-charge-fill text-success"></i> Phân Cám Nhanh
+                </a>
                 <a asp-action="NhapExcel" class="btn btn-outline-success bg-white shadow-sm fw-semibold">
                     <i class="bi bi-file-earmark-excel-fill text-success"></i> Nhập Lô Từ Excel
                 </a>

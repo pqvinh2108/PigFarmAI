@@ -367,9 +367,31 @@ document.addEventListener('DOMContentLoaded', () => {
             : [...document.querySelectorAll('input[name="aiScope"]')];
         const lotControl = isWidget ? null : document.getElementById('aiSelectedLoId');
         const controls = lotControl ? [...scopeControls, lotControl] : scopeControls;
+        const widgetLotBar = isWidget ? root.querySelector('.js-ai-widget-lot') : null;
+        const widgetLotName = isWidget ? root.querySelector('.js-ai-widget-lot-name') : null;
+        const widgetLotClear = isWidget ? root.querySelector('.js-ai-widget-lot-clear') : null;
+        let widgetLotId = null;
 
-        const getActiveScope = () => scopeControls.find(radio => radio.checked)?.value ?? 'CHUNG';
-        const getSelectedLoId = () => getActiveScope() === 'MOT_LO' ? Number(lotControl?.value) || null : null;
+        const setWidgetLot = (loId, label) => {
+            if (!isWidget) return;
+            widgetLotId = loId ? Number(loId) || null : null;
+            if (widgetLotBar && widgetLotName) {
+                if (widgetLotId) {
+                    widgetLotName.textContent = label || `Lô #${widgetLotId}`;
+                    widgetLotBar.hidden = false;
+                } else {
+                    widgetLotName.textContent = '';
+                    widgetLotBar.hidden = true;
+                }
+            }
+        };
+
+        const getActiveScope = () => (isWidget && widgetLotId)
+            ? 'MOT_LO'
+            : (scopeControls.find(radio => radio.checked)?.value ?? 'CHUNG');
+        const getSelectedLoId = () => getActiveScope() === 'MOT_LO'
+            ? (isWidget ? widgetLotId : (Number(lotControl?.value) || null))
+            : null;
 
         const bindSuggestionButtons = () => {
             root.querySelectorAll('.js-ai-suggestion').forEach(button => {
@@ -516,9 +538,45 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (version === loadVersion) messages.removeAttribute('aria-busy');
             }
         };
-        controls.forEach(control => control.addEventListener('change', loadHistory));
-        if (isWidget) root.addEventListener('ai-open', loadHistory);
-        else loadHistory();
+        controls.forEach(control => control.addEventListener('change', () => {
+            if (isWidget && widgetLotId) setWidgetLot(null, '');
+            loadHistory();
+        }));
+        widgetLotClear?.addEventListener('click', () => {
+            if (busy) return;
+            setWidgetLot(null, '');
+            loadHistory();
+        });
+        if (isWidget) {
+            root.addEventListener('ai-open', loadHistory);
+            root.addEventListener('ai-ask-lot', async event => {
+                const detail = event.detail || {};
+                const targetLoId = Number(detail.loId) || null;
+                const promptText = (detail.prompt || '').trim();
+                if (!targetLoId || busy) return;
+                setWidgetLot(targetLoId, detail.lotLabel || `Lô #${targetLoId}`);
+                await loadHistory();
+                if (promptText && enabled) {
+                    input.value = promptText;
+                    input.dispatchEvent(new Event('input'));
+                    form.requestSubmit();
+                } else {
+                    input.focus();
+                }
+            });
+        } else {
+            loadHistory().then(() => {
+                const initialPrompt = (root.dataset.initialPrompt || '').trim();
+                if (!initialPrompt || !enabled) return;
+                input.value = initialPrompt;
+                input.dispatchEvent(new Event('input'));
+                if (root.dataset.autoSend === 'true') {
+                    form.requestSubmit();
+                } else {
+                    input.focus();
+                }
+            });
+        }
 
         const setBusy = value => {
             busy = value;
@@ -526,9 +584,31 @@ document.addEventListener('DOMContentLoaded', () => {
             send.disabled = value || !enabled;
             if (reset) reset.disabled = value;
             form.setAttribute('aria-busy', String(value));
-            root.querySelectorAll('.js-ai-suggestion').forEach(btn => { btn.disabled = value || !enabled; });
+            root.querySelectorAll('.js-ai-suggestion, .js-ai-briefing').forEach(btn => { btn.disabled = value || !enabled; });
             controls.forEach(control => { control.disabled = value; });
         };
+
+        // Nút 1 chạm "Tóm tắt hôm nay" theo đúng phạm vi vai trò
+        root.querySelectorAll('.js-ai-briefing').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (busy || !enabled) return;
+                if (isWidget && widgetLotId) setWidgetLot(null, '');
+                const targetScope = btn.dataset.briefingScope;
+                const promptText = (btn.dataset.briefingPrompt || '').trim();
+                if (!promptText) return;
+                if (targetScope && getActiveScope() !== targetScope) {
+                    const radio = scopeControls.find(r => r.value === targetScope);
+                    if (radio) {
+                        radio.checked = true;
+                        if (!isWidget) syncPageScopeUi();
+                        renderSuggestions();
+                    }
+                }
+                input.value = promptText;
+                input.dispatchEvent(new Event('input'));
+                form.requestSubmit();
+            });
+        });
 
         input.addEventListener('input', () => {
             if (count) count.textContent = String(input.value.length);
@@ -591,32 +671,94 @@ document.addEventListener('DOMContentLoaded', () => {
             const scope = getActiveScope();
             const loId = getSelectedLoId();
 
+            const endpoint = root.dataset.streamUrl || form.action;
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 60000);
             try {
-                const response = await fetch(form.action, {
+                const response = await fetch(endpoint, {
                     method: 'POST',
                     credentials: 'same-origin',
                     signal: controller.signal,
                     headers: {
                         'Content-Type': 'application/json',
+                        'Accept': 'text/event-stream, application/json',
                         'RequestVerificationToken': token()
                     },
                     body: JSON.stringify({ message: question, scope, loId })
                 });
                 if (response.redirected || response.status === 401)
                     throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-                const isJson = response.headers.get('content-type')?.includes('application/json');
-                if (!isJson) {
-                    if (response.status === 403)
-                        throw new Error('Bạn không có quyền sử dụng phạm vi Trợ lý AI này.');
-                    throw new Error('Không gửi được yêu cầu. Hãy tải lại trang rồi thử lại.');
-                }
-                const result = await response.json();
-                if (!response.ok || !result.answer) throw new Error(result.error || 'AI chưa trả lời được. Vui lòng thử lại.');
 
-                pending.remove();
-                createBubble('assistant', result.answer, false, result.at, result.sources ?? []);
+                const contentType = response.headers.get('content-type') || '';
+                if (contentType.includes('text/event-stream') && response.body) {
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder('utf-8');
+                    const contentEl = pending.querySelector('.ai-bubble-content');
+                    let streamP = null;
+                    let rawBuffer = '';
+                    let streamedText = '';
+                    let donePayload = null;
+                    let streamError = null;
+
+                    const processEventBlock = block => {
+                        let eventName = 'message';
+                        const dataLines = [];
+                        for (const line of block.split(/\r?\n/)) {
+                            if (line.startsWith('event:')) eventName = line.slice(6).trim();
+                            else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+                        }
+                        if (!dataLines.length) return;
+                        const payload = JSON.parse(dataLines.join('\n'));
+                        if (eventName === 'delta' && payload.text) {
+                            streamedText += payload.text;
+                            if (!streamP && contentEl) {
+                                contentEl.querySelector('.ai-typing-dots')?.remove();
+                                streamP = document.createElement('p');
+                                streamP.className = 'ai-streaming-text';
+                                contentEl.append(streamP);
+                            }
+                            if (streamP) {
+                                streamP.textContent = streamedText;
+                                messages.scrollTop = messages.scrollHeight;
+                            }
+                        } else if (eventName === 'done') {
+                            donePayload = payload;
+                        } else if (eventName === 'error') {
+                            streamError = payload.error || 'AI chưa trả lời được. Vui lòng thử lại.';
+                        }
+                    };
+
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (done) break;
+                        rawBuffer += decoder.decode(value, { stream: true });
+                        const parts = rawBuffer.split(/\r?\n\r?\n/);
+                        rawBuffer = parts.pop() || '';
+                        for (const part of parts) {
+                            if (part.trim()) processEventBlock(part);
+                        }
+                    }
+                    if (rawBuffer.trim()) processEventBlock(rawBuffer);
+
+                    if (streamError) throw new Error(streamError);
+                    if (!donePayload || !donePayload.answer)
+                        throw new Error('AI chưa trả về câu trả lời hoàn chỉnh. Vui lòng thử lại.');
+
+                    pending.remove();
+                    createBubble('assistant', donePayload.answer, false, donePayload.at, donePayload.sources ?? []);
+                } else {
+                    const isJson = contentType.includes('application/json');
+                    if (!isJson) {
+                        if (response.status === 403)
+                            throw new Error('Bạn không có quyền sử dụng phạm vi Trợ lý AI này.');
+                        throw new Error('Không gửi được yêu cầu. Hãy tải lại trang rồi thử lại.');
+                    }
+                    const result = await response.json();
+                    if (!response.ok || !result.answer) throw new Error(result.error || 'AI chưa trả lời được. Vui lòng thử lại.');
+
+                    pending.remove();
+                    createBubble('assistant', result.answer, false, result.at, result.sources ?? []);
+                }
             } catch (failure) {
                 pending.remove();
                 outgoing.remove();
@@ -637,4 +779,216 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     document.querySelectorAll('[data-ai-root]').forEach(initChatInstance);
+
+    // Chặn chuyển trang cho nút "Hỏi PigFarmAI" để mở thẳng widget nổi ngay tại trang hiện tại
+    document.querySelectorAll('[data-ai-widget-ask]').forEach(trigger => {
+        trigger.addEventListener('click', event => {
+            const widgetRoot = panel?.querySelector('[data-ai-root="widget"]');
+            if (!panel || !widgetRoot) return;
+            event.preventDefault();
+            const loId = Number(trigger.dataset.aiLoId) || null;
+            const lotLabel = trigger.dataset.aiLotLabel || '';
+            const prompt = trigger.dataset.aiPrompt || '';
+            if (panel.hidden) {
+                panel.hidden = false;
+                panel.classList.add('is-open');
+                panel.setAttribute('aria-hidden', 'false');
+                toggleBtn?.setAttribute('aria-expanded', 'true');
+                toggleBtn?.classList.add('is-active');
+            }
+            widgetRoot.dispatchEvent(new CustomEvent('ai-ask-lot', {
+                detail: { loId, lotLabel, prompt }
+            }));
+        });
+    });
+
+    // Khối "AI nhận xét nhanh" nhúng trực tiếp trên Báo cáo (/BaoCao) và Nghiệm thu (/LoNuoi/Settlement)
+    document.querySelectorAll('[data-ai-commentary]').forEach(box => {
+        const trigger = document.querySelector(`[data-ai-commentary-trigger="${box.dataset.aiCommentary}"]`);
+        const body = box.querySelector('.js-ai-commentary-body');
+        const err = box.querySelector('.js-ai-commentary-error');
+        const closeBtn = box.querySelector('.js-ai-commentary-close');
+        if (!trigger || !body) return;
+
+        let running = false;
+        closeBtn?.addEventListener('click', () => { box.hidden = true; });
+
+        trigger.addEventListener('click', async () => {
+            if (running) return;
+            running = true;
+            trigger.disabled = true;
+            box.hidden = false;
+            if (err) err.hidden = true;
+            body.replaceChildren();
+            const streamP = document.createElement('p');
+            streamP.className = 'ai-streaming-text mb-0 small';
+            streamP.textContent = 'PigFarmAI đang phân tích số liệu...';
+            body.append(streamP);
+
+            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? '';
+            const scope = trigger.dataset.aiScope || 'HE_THONG';
+            const loId = trigger.dataset.aiLoId ? Number(trigger.dataset.aiLoId) : null;
+            const message = trigger.dataset.aiPrompt || 'Nhận xét nhanh báo cáo kỹ thuật hiện tại.';
+            const streamUrl = trigger.dataset.aiStreamUrl || '/TroLyAI/AskStream';
+
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 60000);
+            try {
+                const response = await fetch(streamUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    signal: controller.signal,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'text/event-stream, application/json',
+                        'RequestVerificationToken': token
+                    },
+                    body: JSON.stringify({ message, scope, loId })
+                });
+                if (response.redirected || response.status === 401)
+                    throw new Error('Phiên đăng nhập đã hết hạn.');
+                const ct = response.headers.get('content-type') || '';
+                if (ct.includes('text/event-stream') && response.body) {
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder('utf-8');
+                    let raw = '';
+                    let acc = '';
+                    let doneData = null;
+                    let streamErr = null;
+                    const parseBlock = blk => {
+                        let ev = 'message';
+                        const lines = [];
+                        for (const l of blk.split(/\r?\n/)) {
+                            if (l.startsWith('event:')) ev = l.slice(6).trim();
+                            else if (l.startsWith('data:')) lines.push(l.slice(5).trim());
+                        }
+                        if (!lines.length) return;
+                        const p = JSON.parse(lines.join('\n'));
+                        if (ev === 'delta' && p.text) {
+                            acc += p.text;
+                            streamP.textContent = acc;
+                        } else if (ev === 'done') doneData = p;
+                        else if (ev === 'error') streamErr = p.error || 'AI chưa trả lời được.';
+                    };
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (done) break;
+                        raw += decoder.decode(value, { stream: true });
+                        const parts = raw.split(/\r?\n\r?\n/);
+                        raw = parts.pop() || '';
+                        for (const part of parts) if (part.trim()) parseBlock(part);
+                    }
+                    if (raw.trim()) parseBlock(raw);
+                    if (streamErr) throw new Error(streamErr);
+                    if (!doneData?.answer) throw new Error('AI chưa trả về nhận xét hoàn chỉnh.');
+                    body.replaceChildren();
+                    renderSafeContent(body, doneData.answer, false);
+                } else {
+                    const res = await response.json();
+                    if (!response.ok || !res.answer) throw new Error(res.error || 'Không thể lấy nhận xét AI.');
+                    body.replaceChildren();
+                    renderSafeContent(body, res.answer, false);
+                }
+            } catch (ex) {
+                body.replaceChildren();
+                if (err) {
+                    err.textContent = ex.name === 'AbortError' ? 'Yêu cầu quá thời gian chờ.' : ex.message;
+                    err.hidden = false;
+                }
+            } finally {
+                clearTimeout(timer);
+                running = false;
+                trigger.disabled = false;
+            }
+        });
+    });
+
+    // AI Vision OCR điền nháp biểu mẫu phiếu Chăm sóc / Xuất bán (không tự gửi/lưu)
+    document.querySelectorAll('[data-ai-ocr-ticket]').forEach(box => {
+        const ticketType = box.dataset.aiOcrTicket;
+        const ocrUrl = box.dataset.ocrUrl;
+        const fileInput = box.querySelector('.js-ocr-file');
+        const submitBtn = box.querySelector('.js-ocr-submit');
+        const statusEl = box.querySelector('.js-ocr-status');
+        if (!ticketType || !ocrUrl || !fileInput || !submitBtn || !statusEl) return;
+
+        const setStatus = (text, kind) => {
+            statusEl.textContent = text;
+            statusEl.className = `small mt-2 js-ocr-status ${kind === 'error' ? 'text-danger fw-semibold' : (kind === 'success' ? 'text-success fw-semibold' : 'text-muted')}`;
+            statusEl.hidden = false;
+        };
+
+        const fillField = (selector, val) => {
+            if (val === null || val === undefined || val === '') return false;
+            const el = document.querySelector(selector);
+            if (!el) return false;
+            el.value = String(val);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        };
+
+        submitBtn.addEventListener('click', async () => {
+            const file = fileInput.files?.[0];
+            if (!file) {
+                setStatus('Vui lòng chọn một tệp ảnh phiếu trước khi bấm Đọc ảnh.', 'error');
+                return;
+            }
+            if (file.size > 5 * 1024 * 1024) {
+                setStatus('Ảnh vượt quá giới hạn 5 MB.', 'error');
+                return;
+            }
+
+            const form = box.closest('form');
+            const token = form?.querySelector('input[name="__RequestVerificationToken"]')?.value
+                ?? document.querySelector('input[name="__RequestVerificationToken"]')?.value ?? '';
+
+            const fd = new FormData();
+            fd.append('image', file);
+            fd.append('ticketType', ticketType);
+
+            submitBtn.disabled = true;
+            fileInput.disabled = true;
+            setStatus('PigFarmAI đang đọc số liệu từ ảnh phiếu...', 'info');
+
+            try {
+                const resp = await fetch(ocrUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'RequestVerificationToken': token },
+                    body: fd
+                });
+                const isJson = resp.headers.get('content-type')?.includes('application/json');
+                if (!isJson) throw new Error('Không thể gửi ảnh. Vui lòng tải lại trang và thử lại.');
+                const data = await resp.json();
+                if (!resp.ok || !data.fields) throw new Error(data.error || 'Không trích xuất được số liệu từ ảnh.');
+
+                const f = data.fields;
+                let filled = 0;
+                if (ticketType === 'CHAM_SOC') {
+                    if (fillField('#inputSoKgCam', f.soKgCam)) filled++;
+                    if (fillField('#inputSoConChet', f.soConChet)) filled++;
+                    if (fillField('#NguyenNhanChet', f.nguyenNhanChet)) filled++;
+                    if (fillField('#txtBieuHienQuanSat', f.bieuHienQuanSat)) filled++;
+                } else if (ticketType === 'XUAT_BAN') {
+                    if (fillField('#inputXuatSoLuong', f.soLuongXuat)) filled++;
+                    if (fillField('#inputXuatTongKg', f.tongKhoiLuongKg)) filled++;
+                    if (fillField('#ThuongLai', f.thuongLai)) filled++;
+                    if (fillField('#SoChungTu', f.soChungTu)) filled++;
+                    if (fillField('#GhiChu', f.ghiChu)) filled++;
+                }
+
+                if (filled === 0) {
+                    setStatus('AI không tìm thấy số liệu rõ ràng trong ảnh. Vui lòng chụp rõ hơn hoặc nhập tay.', 'error');
+                } else {
+                    setStatus(`${data.notice || 'Đã điền nháp từ ảnh.'} (Đã điền ${filled} trường — hãy kiểm tra kỹ trước khi lưu).`, 'success');
+                }
+            } catch (ex) {
+                setStatus(ex.message || 'Lỗi khi đọc ảnh phiếu.', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                fileInput.disabled = false;
+            }
+        });
+    });
 });

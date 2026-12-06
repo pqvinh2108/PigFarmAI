@@ -78,7 +78,7 @@ public static class DbInitializer
                 {
                     MaChuong = "CH-B1",
                     TenChuong = "Chuồng nuôi thịt dãy B1",
-                    SucChua = 120,
+                    SucChua = 100,
                     DangHoatDong = true
                 }
             );

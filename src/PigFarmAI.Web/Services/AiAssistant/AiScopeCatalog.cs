@@ -83,6 +83,14 @@ public static class AiScopeCatalog
         _ => "Nhân viên"
     };
 
+    /// <summary>Câu lệnh tóm tắt nhanh 1 chạm theo vai trò (dùng cho nút "Tóm tắt hôm nay").</summary>
+    public static string QuickBriefingPrompt(AiRole role) => role switch
+    {
+        AiRole.ChuTrai => "Tóm tắt nhanh tình hình toàn trại hôm nay: tồn đàn, lô hao hụt cao (>3%), phiếu chờ duyệt, lô chưa chốt nhật ký và các điểm cần ưu tiên xử lý.",
+        AiRole.QuanLy => "Tóm tắt nhanh các lô tôi đang phụ trách hôm nay: tồn đàn, nhân sự phụ trách, phiếu chờ duyệt, nhật ký chưa chốt và các cảnh báo cần kiểm tra.",
+        _ => "Tóm tắt nhanh công việc hôm nay của tôi: các lô đang phân công, mục kiểm tra 3 cờ còn thiếu, nhật ký cần bổ sung và trạng thái phiếu do tôi lập."
+    };
+
     /// <summary>Gợi ý câu hỏi theo vai trò và phạm vi, dùng chung cho trang và widget.</summary>
     public static IReadOnlyList<string> Suggestions(AiRole role, string scope) => (role, scope) switch
     {
