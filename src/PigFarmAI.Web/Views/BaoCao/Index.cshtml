@@ -398,7 +398,7 @@
                                     {
                                         <span class="fw-semibold">@item.HanMucCamThangKg.ToString("N1") kg</span>
                                     }
-                                    @if (item.DangHoatDong)
+                                    @if (item.DangHoatDong && User.IsInRole("QUANLY"))
                                     {
                                         <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 btn-chia-tuan"
                                                 style="font-size: 0.75rem;"

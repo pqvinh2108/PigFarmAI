@@ -156,6 +156,7 @@ builder.Services.AddScoped<AiRuntimeSettings>();
 builder.Services.AddScoped<PigFarmAI.Web.Services.AiAssistant.IAiScopeResolver, PigFarmAI.Web.Services.AiAssistant.AiScopeResolver>();
 builder.Services.AddScoped<PigFarmAI.Web.Services.AiAssistant.IAiFarmDataService, PigFarmAI.Web.Services.AiAssistant.AiFarmDataService>();
 builder.Services.AddSingleton<AccountAvatarStore>();
+builder.Services.AddSingleton<IRealtimeNotificationService, RealtimeNotificationService>();
 
 builder.Services.Configure<OpenAiOptions>(
     builder.Configuration.GetSection("OpenAI"));

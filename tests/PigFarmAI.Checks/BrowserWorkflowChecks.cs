@@ -102,16 +102,16 @@ static class BrowserWorkflowChecks
                 await Expect(targetRow).ToHaveCountAsync(0);
                 await adminPage.GotoAsync("/Admin/Settings");
                 await adminPage.GetByLabel("Bật hỏi đáp AI").UncheckAsync();
-                await adminPage.GetByLabel("Mô hình OpenAI").FillAsync("gpt-4.1-edge-check");
+                await adminPage.Locator("#ModelOverride").FillAsync("gpt-4.1-edge-check");
                 await Submit(adminPage, "/Settings");
-                await Expect(adminPage.GetByLabel("Mô hình OpenAI")).ToHaveValueAsync("gpt-4.1-edge-check");
+                await Expect(adminPage.Locator("#ModelOverride")).ToHaveValueAsync("gpt-4.1-edge-check");
                 var aiOwner = await Session("owner");
                 await aiOwner.GotoAsync("/TroLyAI");
                 await Expect(aiOwner.GetByText("Quản trị viên đã tắt hỏi đáp AI.", new() { Exact = false })).ToBeVisibleAsync();
                 adminPage = await Session("admin");
                 await adminPage.GotoAsync("/Admin/Settings");
                 await adminPage.GetByLabel("Bật hỏi đáp AI").CheckAsync();
-                await adminPage.GetByLabel("Mô hình OpenAI").FillAsync("");
+                await adminPage.Locator("#ModelOverride").FillAsync("");
                 await Submit(adminPage, "/Settings");
                 await Expect(adminPage.GetByLabel("Bật hỏi đáp AI")).ToBeCheckedAsync();
                 Pass("admin edits and deletes an unused account and changes persisted AI settings");
@@ -134,6 +134,60 @@ static class BrowserWorkflowChecks
                 await owner.WaitForLoadStateAsync();
                 var openingId = await State(db, "BROWSER-OPEN", "CHINH_THUC");
                 await Expect(owner.GetByText("Tồn đàn hiện tại: 100 con (8 ngày tuổi)", new() { Exact = true })).ToBeVisibleAsync();
+                var carePath = "/PhieuNghiepVu/CreateChamSoc?loId=" + loId;
+                var feedPath = "/KeHoachCam?loId=" + loId;
+                await owner.GotoAsync(carePath);
+                await Expect(owner.Locator("[data-ai-ocr-ticket], [name='BieuHienQuanSat'], #inputSoKgCam, #inputSoKgCamTuan")).ToHaveCountAsync(0);
+                await Expect(owner.GetByRole(AriaRole.Link, new() { Name = "Xem kế hoạch và đề xuất cám" })).ToHaveCountAsync(0);
+                await Expect(owner.GetByRole(AriaRole.Link, new() { Name = "Phân bổ cám tuần" })).ToHaveCountAsync(0);
+                await Expect(owner.Locator("#careOwnerMortalityBody")).ToBeVisibleAsync();
+                await Expect(owner.Locator("#careMortalityTotalBadge")).ToContainTextAsync("0 con đã duyệt");
+                await Expect(owner.Locator("#inputSoConChet")).ToBeVisibleAsync();
+                await Expect(owner.Locator("button[value='confirm']")).ToBeVisibleAsync();
+                await owner.Locator("#careFillMonthlyFeed").ClickAsync();
+                var initialMonthlySuggestion = decimal.Parse(await owner.Locator("#inputHanMucCamThangKg").InputValueAsync(), CultureInfo.InvariantCulture);
+                if (initialMonthlySuggestion <= 0) throw new InvalidOperationException("Expected a monthly feed suggestion for an opened batch.");
+                await owner.Locator("#inputHanMucCamThangKg").FillAsync("120");
+                await owner.Locator("[name='MaPhieu']").FillAsync("BROWSER-OWNER-CARE");
+                await Submit(owner, "/CreateChamSoc", "button[value='confirm']");
+                await Expect(owner).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/PhieuNghiepVu/Details/"));
+                await State(db, "BROWSER-OWNER-CARE", "CHINH_THUC");
+
+                var feedStaff = await Session("staff");
+                await feedStaff.GotoAsync(carePath);
+                await Expect(feedStaff.Locator("[data-ai-ocr-ticket]")).ToHaveCountAsync(0);
+                await Expect(feedStaff.GetByRole(AriaRole.Link, new() { Name = "Xem kế hoạch và đề xuất cám" })).ToHaveCountAsync(0);
+                await Expect(feedStaff.Locator("#btnSmartFillChamSoc")).ToBeVisibleAsync();
+                await Expect(feedStaff.Locator("[name='BieuHienQuanSat']")).ToBeVisibleAsync();
+                await feedStaff.GotoAsync(feedPath);
+                await Expect(feedStaff.Locator("#monthlyKg")).ToHaveCountAsync(0);
+                await Expect(feedStaff.GetByLabel("Tuần 1 (kg)", new() { Exact = true })).ToBeVisibleAsync();
+                await Expect(feedStaff.GetByLabel("Tuần 1 (kg)", new() { Exact = true })).Not.ToBeEditableAsync();
+                await feedStaff.Locator("#proposalKg").FillAsync("75");
+                await feedStaff.Locator("#proposalReason").FillAsync("Điều chỉnh theo tồn đàn thực tế.");
+                await Submit(feedStaff, "/Propose");
+                await Expect(feedStaff.GetByText("Chờ xét", new() { Exact = false })).ToBeVisibleAsync();
+
+                var feedManager = await Session("manager");
+                await feedManager.GotoAsync(carePath);
+                await Expect(feedManager.Locator("[data-ai-ocr-ticket], #inputSoKgCam")).ToHaveCountAsync(0);
+                await Expect(feedManager.Locator("#inputSoKgCamTuan")).ToBeVisibleAsync();
+                await Expect(feedManager.Locator("#careFillWeeklyFeed")).ToBeVisibleAsync();
+                await Expect(feedManager.GetByRole(AriaRole.Link, new() { Name = "Phân bổ cám tuần" })).ToHaveCountAsync(0);
+                await feedManager.GotoAsync(feedPath);
+                await Expect(feedManager.Locator("#monthlyKg, #proposalKg")).ToHaveCountAsync(0);
+                await feedManager.GetByLabel("Lượng cám chốt cho tuần (kg)").FillAsync("70");
+                await feedManager.GetByRole(AriaRole.Button, new() { Name = "Duyệt và áp dụng" }).ClickAsync();
+                await Expect(feedManager.GetByText("Đã áp dụng", new() { Exact = false })).ToBeVisibleAsync();
+                var proposal = await db.DeXuatCamTuans.AsNoTracking().SingleAsync(p => p.LoId == loId);
+                if (proposal.SoKg != 75m || proposal.SoKgDuyet != 70m ||
+                    !await db.KeHoachCams.Where(k => k.LoId == loId).SelectMany(k => k.CacTuan)
+                        .AnyAsync(w => w.TuanSo == proposal.Tuan && w.SoKg == 70m))
+                    throw new InvalidOperationException("Weekly feed approval did not persist the approved amount.");
+                await feedManager.GotoAsync(feedPath);
+                await Expect(feedManager.GetByRole(AriaRole.Button, new() { Name = "Duyệt và áp dụng" })).ToHaveCountAsync(0);
+                Pass("owner, staff and manager use their care and feed forms, and review persists the adjusted weekly allocation");
+                owner = await Session("owner");
                 string HistoryKey(string scopeIds) => Convert.ToHexString(
                     SHA256.HashData(Encoding.UTF8.GetBytes($"{AppRoles.ChuTrai}:{scopeIds}")));
                 var batchCode = await db.LoNuois.Where(l => l.LoId == loId).Select(l => l.MaLo).SingleAsync();
@@ -211,9 +265,25 @@ static class BrowserWorkflowChecks
                 await Submit(staff, "EditChamSoc", "button[value=send]");
                 await State(db, "BROWSER-CARE", "CHO_XAC_NHAN");
                 manager = await Session("manager");
-                await Approve(manager, careId);
+                await manager.GotoAsync("/PhieuNghiepVu/Details/" + careId);
+                await Expect(manager.Locator("#approveTicketForm")).ToHaveCountAsync(0);
+                owner = await Session("owner");
+                await owner.GotoAsync("/PhieuNghiepVu/Details/" + careId);
+                var mortalityCount = owner.GetByLabel("Số heo chết (con)", new() { Exact = true });
+                await Expect(mortalityCount).ToHaveValueAsync("2");
+                await Expect(mortalityCount).Not.ToBeEditableAsync();
+                await Expect(owner.GetByLabel("Lý do", new() { Exact = true })).Not.ToBeEditableAsync();
+                await Approve(owner, careId);
                 await State(db, "BROWSER-CARE", "CHINH_THUC");
+                await owner.GotoAsync(carePath);
+                await Expect(owner.Locator("#careMortalityTotalBadge")).ToContainTextAsync("2 con đã duyệt");
+                await Expect(owner.Locator("#inputHanMucCamThangKg")).ToHaveValueAsync("120");
+                await owner.Locator("#careFillMonthlyFeed").ClickAsync();
+                var updatedSuggestion = decimal.Parse(await owner.Locator("#inputHanMucCamThangKg").InputValueAsync(), CultureInfo.InvariantCulture);
+                if (updatedSuggestion >= initialMonthlySuggestion)
+                    throw new InvalidOperationException("Approved mortality did not reduce the monthly feed suggestion.");
 
+                manager = await Session("manager");
                 await manager.GotoAsync("/PhieuNghiepVu/CreateCanMau?loId=" + loId);
                 await Fill(manager, "MaPhieu", "BROWSER-WEIGH");
                 await Fill(manager, "PhatSinhLuc", Time(at.AddDays(2)));
@@ -364,6 +434,19 @@ static class BrowserWorkflowChecks
                     await page.ScreenshotAsync(new() { Path = Path.Combine(output, "admin-overview-desktop.png"), Animations = ScreenshotAnimations.Disabled });
                     Pass("admin overview, login audit and AI statistics fit the mobile viewport");
                 }
+                else if (role == "staff" && layoutOnly)
+                {
+                    await page.GotoAsync("/");
+                    var banner = page.Locator(".role-hero-staff");
+                    await Expect(banner).ToBeVisibleAsync();
+                    await Expect(banner.Locator("img")).ToHaveJSPropertyAsync("complete", true);
+                    if (await banner.Locator("img").EvaluateAsync<int>("img => img.naturalWidth") == 0)
+                        throw new InvalidOperationException("Staff dashboard banner image did not load.");
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(output, "staff-dashboard-mobile.png"), Animations = ScreenshotAnimations.Disabled });
+                    await page.SetViewportSizeAsync(1440, 960);
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(output, "staff-dashboard-desktop.png"), Animations = ScreenshotAnimations.Disabled });
+                    Pass("staff dashboard loads its distinct farm banner");
+                }
                 else if (role == "manager" && layoutOnly)
                 {
                     await page.GotoAsync("/");
@@ -415,7 +498,11 @@ static class BrowserWorkflowChecks
     {
         await page.GotoAsync("/PhieuNghiepVu/Details/" + id);
         page.Dialog += AcceptDialog;
-        try { await Submit(page, "/Approve"); }
+        try
+        {
+            await page.Locator("#approveTicketForm button[type=submit]").ClickAsync();
+            await page.WaitForLoadStateAsync();
+        }
         finally { page.Dialog -= AcceptDialog; }
     }
     private static async void AcceptDialog(object? sender, IDialog dialog) => await dialog.AcceptAsync();

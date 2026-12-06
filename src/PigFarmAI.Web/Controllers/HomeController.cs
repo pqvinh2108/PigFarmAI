@@ -59,6 +59,11 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
 
             model.TongSoChuong = await barns.CountAsync();
             model.TongSucChua = await barns.Where(c => c.DangHoatDong).SumAsync(c => (int?)c.SucChua) ?? 0;
+            var savedFarmCap = await context.CauHinhHeThongs.AsNoTracking()
+                .Where(s => s.Id == CauHinhHeThong.SingletonId)
+                .Select(s => (int?)s.SucChuaTongTrai)
+                .SingleOrDefaultAsync();
+            model.SucChuaTongTraiMacDinh = savedFarmCap is > 0 ? savedFarmCap.Value : FarmCapacityConstants.DefaultTotalFarmCapacity;
 
             var batches = await context.LoNuois.AsNoTracking()
                 .Include(l => l.Chuongs)
@@ -87,6 +92,8 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                         PhieuId = p.PhieuId,
                         MaPhieu = p.MaPhieu,
                         LoaiPhieu = p.LoaiPhieu,
+                        CoHaoHutChamSoc = p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
+                            p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon > 0),
                         MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
                         NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
                         NgayNghiepVu = p.TaoLuc,
@@ -113,6 +120,8 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                         PhieuId = p.PhieuId,
                         MaPhieu = p.MaPhieu,
                         LoaiPhieu = p.LoaiPhieu,
+                        CoHaoHutChamSoc = p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
+                            p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon > 0),
                         MaLo = p.LoNuoi != null ? p.LoNuoi.MaLo : string.Empty,
                         NguoiLap = p.NguoiLap != null ? (!string.IsNullOrEmpty(p.NguoiLap.HoTen) ? p.NguoiLap.HoTen : (p.NguoiLap.UserName ?? "Nhân viên")) : "Nhân viên",
                         NgayNghiepVu = p.TaoLuc,
@@ -226,8 +235,26 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             var nhanVienIds = nhanVienUsers.Select(u => u.Id).ToHashSet();
 
             var now = DateTime.Now;
+            var cutoff24hGlobal = now.AddHours(-24);
             int totalDeadCount = 0;
             var monthQuotas = await feedQuotaService.GetAllQuotasForMonthAsync(today.Year, today.Month);
+
+            // Lấy các xác nhận đã xử lý / báo thú y trong 24h qua để ẩn cảnh báo đột biến đã được xử lý
+            var recentVetAcks = await context.LichSuXuLys.AsNoTracking()
+                .Where(l => l.HanhDong == LichSuHanhDongConstants.XuLyCanhBaoThuY && l.ThoiDiem >= cutoff24hGlobal)
+                .OrderByDescending(l => l.ThoiDiem)
+                .Select(l => new { l.ThoiDiem, l.NoiDung })
+                .ToListAsync();
+            var latestVetAckByLo = new Dictionary<long, DateTime>();
+            foreach (var ack in recentVetAcks)
+            {
+                if (string.IsNullOrEmpty(ack.NoiDung) || !ack.NoiDung.StartsWith("[LO:", StringComparison.Ordinal)) continue;
+                var endBracket = ack.NoiDung.IndexOf(']');
+                if (endBracket > 4 && long.TryParse(ack.NoiDung.AsSpan(4, endBracket - 4), out var ackLoId))
+                {
+                    latestVetAckByLo.TryAdd(ackLoId, ack.ThoiDiem);
+                }
+            }
 
             foreach (var batch in batches)
             {
@@ -331,7 +358,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 // Tính lệnh cám hôm nay (chia từ Quỹ Tuần theo số heo chốt hôm qua / tồn hiện tại)
                 monthQuotas.TryGetValue(batch.LoId, out var mq);
                 decimal fallbackDailyKg = metricService.CalculateSuggestedDailyFeedKg(stock, soNgayNuoi);
-                var (lenhCamHomNayKg, isFromWeeklyPlan, _, _) = feedQuotaService.ComputeDailyCommand(mq, today, stock, fallbackDailyKg);
+                var (lenhCamHomNayKg, isFromWeeklyPlan, currentWeekNum, currentWeekBudgetKg) = feedQuotaService.ComputeDailyCommand(mq, today, stock, fallbackDailyKg);
 
                 var batchItem = new ActiveBatchItemViewModel
                 {
@@ -351,7 +378,10 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     TrongLuongBinhQuanKg = trongLuongHienTai,
                     DuKienXuatBan = duKienXuat,
                     LenhCamHomNayKg = lenhCamHomNayKg,
-                    LenhCamTuKeHoachTuan = isFromWeeklyPlan
+                    LenhCamTuKeHoachTuan = isFromWeeklyPlan,
+                    HanMucCamThangKg = mq?.QuotaKg > 0 ? mq.QuotaKg : null,
+                    TuanCamHienTai = currentWeekNum,
+                    QuyCamTuanHienTaiKg = isFromWeeklyPlan && currentWeekBudgetKg > 0 ? currentWeekBudgetKg : null
                 };
                 model.ActiveBatches.Add(batchItem);
                 model.TongSoHeoHienTai += stock;
@@ -371,8 +401,15 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
 
                     if (chet24h > 0)
                     {
+                        var latestDeathAt = entries
+                            .Where(s => s.ChiTietNguon != null && s.ChiTietNguon.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && s.ChiTietNguon.PhatSinhLuc >= cutoff24h)
+                            .Select(s => s.ChiTietNguon!.PhatSinhLuc)
+                            .DefaultIfEmpty(DateTime.MinValue)
+                            .Max();
+                        bool alreadyHandled = latestVetAckByLo.TryGetValue(batch.LoId, out var handledAt) && handledAt >= latestDeathAt;
+
                         decimal tyLeChet24h = Math.Round((decimal)chet24h / initial * 100m, 2);
-                        if (tyLeChet24h >= 1.5m)
+                        if (tyLeChet24h >= 1.5m && !alreadyHandled)
                         {
                             model.Alerts.Add(new DashboardAlertViewModel
                             {
@@ -384,7 +421,8 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                                 LoId = batch.LoId,
                                 BatchCode = batch.MaLo,
                                 Badge = $"Spike {tyLeChet24h}%/24h",
-                                ActionText = "Kiểm tra ngay"
+                                ActionText = "Kiểm tra ngay",
+                                CanAcknowledgeVet = isChuTrai || isQuanLy
                             });
                         }
                     }
@@ -567,8 +605,78 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
         LichSuHanhDongConstants.ChotNgay => ("bi-calendar2-check", "info"),
         LichSuHanhDongConstants.BoChotNgay => ("bi-calendar2-minus", "warning"),
         LichSuHanhDongConstants.CapNhat => ("bi-pencil-square", "info"),
+        LichSuHanhDongConstants.XuLyCanhBaoThuY => ("bi-shield-check", "success"),
         _ => ("bi-journal-text", "success")
     };
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcknowledgeMortalityAlert(
+        long loId,
+        string? ghiChu,
+        [FromServices] ISoPhatSinhService soPhatSinhService,
+        [FromServices] IRealtimeNotificationService realtimeNotifications)
+    {
+        if (await authorization.IsAdminRestrictedAsync(User)) return Forbid();
+        var user = await userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var isChuTrai = await userManager.IsInRoleAsync(user, AppRoles.ChuTrai);
+        var isQuanLy = await userManager.IsInRoleAsync(user, AppRoles.QuanLy);
+        if (!isChuTrai && !isQuanLy) return Forbid();
+
+        if (!await authorization.CanManageLoAsync(User, loId)) return Forbid();
+
+        var batch = await context.LoNuois.AsNoTracking().FirstOrDefaultAsync(l => l.LoId == loId);
+        if (batch == null) return NotFound();
+
+        var note = string.IsNullOrWhiteSpace(ghiChu)
+            ? "Đã kiểm tra lâm sàng, cách ly ô nghi bệnh và báo thú y theo dõi."
+            : ghiChu.Trim();
+        if (note.Length > 500) note = note[..500];
+
+        var actorName = !string.IsNullOrWhiteSpace(user.HoTen) ? user.HoTen : (user.UserName ?? "Quản lý");
+        await soPhatSinhService.AddAuditLogAsync(
+            user.Id,
+            null,
+            LichSuHanhDongConstants.XuLyCanhBaoThuY,
+            $"[LO:{loId}] Đã xử lý cảnh báo dịch tễ 24h (Lô {batch.MaLo}): {note}");
+        await context.SaveChangesAsync();
+
+        var targetUserIds = await context.PhanCongs.AsNoTracking()
+            .Where(p => p.LoId == loId && p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now))
+            .Select(p => p.NguoiDungId)
+            .Distinct()
+            .ToListAsync();
+
+        realtimeNotifications.Publish(new RealtimeNotificationEvent(
+            EventId: Guid.NewGuid().ToString("N"),
+            Kind: "APPROVED",
+            Title: $"Đã ghi nhận xử lý thú y · Lô {batch.MaLo}",
+            Message: $"{actorName}: {note}",
+            Url: Url.Action("Details", "LoNuoi", new { id = loId }) ?? "/Home/Index",
+            LoId: loId,
+            ActorUserId: user.Id,
+            CreatedAtUtc: DateTime.UtcNow,
+            TargetUserIds: targetUserIds,
+            TargetRoles: [AppRoles.ChuTrai, AppRoles.QuanLy]));
+
+        TempData["SuccessMessage"] = $"Đã ghi nhận xử lý / báo thú y cho lô {batch.MaLo}. Cảnh báo đột biến 24h đã được ẩn (sẽ tự bật lại nếu phát sinh thêm ca chết mới).";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet("/Avatar/{userId}")]
+    public async Task<IActionResult> Avatar(string userId, [FromServices] AccountAvatarStore avatars, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return NotFound();
+
+        var image = await avatars.ReadAsync(userId, cancellationToken);
+        if (image == null) return NotFound();
+
+        Response.Headers.CacheControl = "private, max-age=300";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(image.Value.Bytes, image.Value.ContentType);
+    }
 
     [AllowAnonymous]
     public IActionResult Privacy() => View();

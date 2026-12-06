@@ -3,6 +3,11 @@
 @{
     ViewData["Title"] = $"Chi tiết chuồng {Model.MaChuong}";
     bool isChuTrai = ViewBag.IsChuTrai == true;
+    int currentPigs = ViewBag.CurrentPigs is int cp ? cp : 0;
+    var batchStocks = ViewBag.BatchStocks as Dictionary<long, int> ?? new Dictionary<long, int>();
+    double fillPct = Model.SucChua > 0 ? Math.Clamp(100.0 * currentPigs / Model.SucChua, 0, 100) : 0;
+    int availableSlots = Math.Max(0, Model.SucChua - currentPigs);
+    bool overCap = Model.SucChua > 0 && currentPigs > Model.SucChua;
 }
 
 <div class="page-container">
@@ -34,7 +39,19 @@
                 <div class="card-body-modern">
                     <p class="mb-2"><strong>Mã chuồng:</strong> @Model.MaChuong</p>
                     <p class="mb-2"><strong>Tên chuồng:</strong> @Model.TenChuong</p>
-                    <p class="mb-2"><strong>Sức chứa tối đa:</strong> @Model.SucChua con</p>
+                    <p class="mb-2"><strong>Sức chứa tối đa:</strong> @Model.SucChua.ToString("N0") con</p>
+                    <p class="mb-2">
+                        <strong>Số heo hiện tại:</strong>
+                        <span class="fw-bold @(overCap ? "text-danger" : "text-success")">@currentPigs.ToString("N0") / @Model.SucChua.ToString("N0") con</span>
+                        <span class="text-muted small">(@fillPct.ToString("0.#")%)</span>
+                    </p>
+                    <div class="progress mb-2" style="height: 6px;">
+                        <div class="progress-bar @(overCap ? "bg-danger" : (fillPct >= 85 ? "bg-warning" : "bg-success"))"
+                             style="width: @fillPct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                    </div>
+                    <p class="mb-2 small text-muted">
+                        @(overCap ? $"Vượt sức chứa {currentPigs - Model.SucChua:N0} con" : $"Còn trống: {availableSlots:N0} chỗ")
+                    </p>
                     <p class="mb-0">
                         <strong>Trạng thái:</strong>
                         @if (Model.DangHoatDong)
@@ -65,6 +82,7 @@
                             <tr>
                                 <th>MÃ LÔ</th>
                                 <th>NGÀY TẠO</th>
+                                <th class="text-center">SỐ CON HIỆN TẠI</th>
                                 <th>TRẠNG THÁI</th>
                                 <th>PHÂN CÔNG NHÂN SỰ</th>
                                 <th class="text-end">CHI TIẾT</th>
@@ -74,16 +92,18 @@
                             @if (!Model.LoNuois.Any())
                             {
                                 <tr>
-                                    <td colspan="5" class="text-center py-4 text-muted">
+                                    <td colspan="6" class="text-center py-4 text-muted">
                                         Chưa có lô nuôi nào trong chuồng này.
                                     </td>
                                 </tr>
                             }
                             @foreach (var lo in Model.LoNuois.OrderByDescending(l => l.NgayTao))
                             {
+                                var loStock = batchStocks.GetValueOrDefault(lo.LoId);
                                 <tr>
                                     <td><a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@lo.LoId" class="table-code">@lo.MaLo</a></td>
                                     <td>@lo.NgayTao.ToString("dd/MM/yyyy")</td>
+                                    <td class="text-center fw-semibold">@loStock.ToString("N0") con</td>
                                     <td>
                                         @if (lo.DangHoatDong)
                                         {

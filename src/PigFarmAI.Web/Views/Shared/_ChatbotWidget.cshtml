@@ -44,17 +44,21 @@
             <div class="ai-chatbot-identity">
                 <div class="ai-bot-avatar">
                     <img src="@logoUrl" alt="PigFarmAI" class="ai-brand-logo" />
+                    <span class="ai-avatar-presence @(configured ? "online" : "offline")" aria-hidden="true"></span>
                 </div>
                 <div class="min-w-0">
-                    <strong class="ai-brand-title">PigFarmAI</strong>
+                    <div class="d-flex align-items-center gap-2">
+                        <strong class="ai-brand-title">PigFarmAI</strong>
+                        <span class="ai-role-badge">@roleName</span>
+                    </div>
                     <small>
                         <span class="ai-fab-dot @(configured ? "online" : "offline")"></span>
-                        @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? $"Trợ lý chỉ đọc · {roleName}" : "Chưa cấu hình OpenAI key")
+                        @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? "Trợ lý số liệu trực tuyến · Chỉ đọc" : "Chưa cấu hình khóa AI")
                     </small>
                 </div>
             </div>
             <div class="ai-chatbot-actions">
-                <button type="button" class="ai-icon-btn js-ai-reset" title="Xóa lịch sử chat" aria-label="Xóa lịch sử chat">
+                <button type="button" class="ai-icon-btn js-ai-reset" title="Làm mới cuộc trò chuyện" aria-label="Xóa lịch sử chat">
                     <i class="bi bi-arrow-counterclockwise"></i>
                 </button>
                 <button id="aiChatbotSizeToggle" type="button" class="ai-icon-btn ai-size-toggle" title="Phóng to khung chat" aria-label="Phóng to khung chat" aria-pressed="false">
@@ -149,10 +153,12 @@
 
             <form class="ai-chatbot-composer js-ai-form" action="@Url.Action("Ask", "TroLyAI")" method="post">
                 @Html.AntiForgeryToken()
-                <textarea class="form-control js-ai-input" maxlength="2000" rows="1" placeholder="Hỏi PigFarmAI (Enter để gửi)..." required disabled="@(!configured)"></textarea>
-                <button type="submit" class="ai-send-btn js-ai-submit" aria-label="Gửi tin nhắn" disabled="@(!configured)">
-                    <i class="bi bi-send-fill" aria-hidden="true"></i>
-                </button>
+                <div class="ai-composer-shell">
+                    <textarea class="form-control js-ai-input" maxlength="2000" rows="1" placeholder="Nhắn câu hỏi về đàn heo, cám, phiếu duyệt..." required disabled="@(!configured)"></textarea>
+                    <button type="submit" class="ai-send-btn js-ai-submit" aria-label="Gửi tin nhắn" disabled="@(!configured)">
+                        <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                    </button>
+                </div>
             </form>
         </div>
     </section>

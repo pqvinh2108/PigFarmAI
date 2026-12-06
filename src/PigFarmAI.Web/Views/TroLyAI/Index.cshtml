@@ -115,25 +115,29 @@
                 <div class="ai-chatbot-identity">
                     <div class="ai-bot-avatar">
                         <img src="@logoUrl" alt="PigFarmAI" class="ai-brand-logo" />
+                        <span class="ai-avatar-presence @(configured ? "online" : "offline")" aria-hidden="true"></span>
                     </div>
                     <div>
-                        <strong class="ai-brand-title">PigFarmAI</strong>
+                        <div class="d-flex align-items-center gap-2">
+                            <strong class="ai-brand-title">PigFarmAI</strong>
+                            <span class="ai-role-badge">@roleTitle</span>
+                        </div>
                         <small>
                             <span class="ai-fab-dot @(configured ? "online" : "offline")"></span>
-                            @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? $"Trợ lý chỉ đọc · {roleTitle}" : "Tạm ngưng do thiếu API key")
+                            @(!enabled ? "Hỏi đáp AI đang tắt" : configured ? "Trợ lý số liệu trực tuyến · Chỉ đọc" : "Tạm ngưng do thiếu API key")
                         </small>
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-sm btn-warning text-dark fw-semibold js-ai-briefing"
+                    <button type="button" class="ai-briefing-pill js-ai-briefing"
                             data-briefing-scope="@defaultScope.Code"
                             data-briefing-prompt="@quickBriefingPrompt"
                             disabled="@(!configured)"
                             title="Tạo bản tin tóm tắt nhanh tình hình hôm nay">
-                        <i class="bi bi-lightning-charge-fill me-1"></i> Tóm tắt hôm nay
+                        <i class="bi bi-lightning-charge-fill"></i><span>Tóm tắt hôm nay</span>
                     </button>
-                    <button type="button" class="btn btn-sm btn-light bg-white text-success fw-semibold js-ai-reset">
-                        <i class="bi bi-arrow-counterclockwise me-1"></i> Xóa lịch sử
+                    <button type="button" class="btn btn-sm btn-light border text-secondary fw-semibold rounded-pill px-3 js-ai-reset">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Làm mới
                     </button>
                 </div>
             </header>
@@ -173,16 +177,18 @@
 
             <form class="ai-chatbot-composer ai-chatbot-composer-page js-ai-form" action="@Url.Action("Ask", "TroLyAI")" method="post">
                 @Html.AntiForgeryToken()
-                <div class="flex-grow-1">
-                    <textarea class="form-control js-ai-input" maxlength="2000" rows="2" placeholder="Nhập câu hỏi của bạn (Enter để gửi, Shift+Enter xuống dòng)..." required disabled="@(!configured)"></textarea>
+                <div class="w-100">
+                    <div class="ai-composer-shell ai-composer-shell-page">
+                        <textarea class="form-control js-ai-input" maxlength="2000" rows="2" placeholder="Nhập câu hỏi về đàn heo, cám, tăng trọng, phiếu chờ duyệt... (Enter để gửi, Shift+Enter xuống dòng)" required disabled="@(!configured)"></textarea>
+                        <button type="submit" class="ai-send-btn js-ai-submit" aria-label="Gửi tin nhắn" disabled="@(!configured)">
+                            <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                        </button>
+                    </div>
                     <div class="d-flex justify-content-between mt-1 px-1">
                         <small class="text-muted"><span class="js-ai-length">0</span>/2000 ký tự</small>
                         <small class="text-muted">Phạm vi: <strong class="text-success js-ai-scope-label">@defaultScope.Label</strong></small>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-farm-primary px-4 align-self-start js-ai-submit" style="min-height: 46px;" disabled="@(!configured)">
-                    <i class="bi bi-send-fill me-1" aria-hidden="true"></i> Gửi
-                </button>
             </form>
         </section>
 

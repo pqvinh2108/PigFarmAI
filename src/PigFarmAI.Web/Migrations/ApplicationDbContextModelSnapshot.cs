@@ -303,6 +303,9 @@ namespace PigFarmAI.Web.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("SucChuaTongTrai")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.ToTable("CauHinhHeThongs", t =>
@@ -393,6 +396,65 @@ namespace PigFarmAI.Web.Migrations
                         {
                             t.HasCheckConstraint("CK_Chuong_SucChua", "[SucChua] > 0");
                         });
+                });
+
+            modelBuilder.Entity("PigFarmAI.Web.Models.Entities.DeXuatCamTuan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool?>("DaDuyet")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("GuiLuc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("LoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LyDo")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("NguoiGuiId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("NguoiXetId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("SoKg")
+                        .HasPrecision(12, 1)
+                        .HasColumnType("decimal(12,1)");
+
+                    b.Property<decimal?>("SoKgDuyet")
+                        .HasPrecision(12, 1)
+                        .HasColumnType("decimal(12,1)");
+
+                    b.Property<DateTime>("Thang")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Tuan")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("XetLuc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LoId");
+
+                    b.ToTable("DeXuatCamTuans");
                 });
 
             modelBuilder.Entity("PigFarmAI.Web.Models.Entities.KeHoachCam", b =>
@@ -1117,6 +1179,17 @@ namespace PigFarmAI.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("PhieuNghiepVu");
+                });
+
+            modelBuilder.Entity("PigFarmAI.Web.Models.Entities.DeXuatCamTuan", b =>
+                {
+                    b.HasOne("PigFarmAI.Web.Models.Entities.LoNuoi", "Lo")
+                        .WithMany()
+                        .HasForeignKey("LoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Lo");
                 });
 
             modelBuilder.Entity("PigFarmAI.Web.Models.Entities.KeHoachCam", b =>

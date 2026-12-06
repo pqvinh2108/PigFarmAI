@@ -57,12 +57,13 @@
                     <div class="profile-avatar-row">
                         <partial name="_AccountAvatar" model='((string?)Model.AccountId, Model.AccountName, "profile-avatar-preview")' />
                         <div class="profile-avatar-controls">
-                            <form asp-page-handler="UploadAvatar" method="post" enctype="multipart/form-data">
+                            <form id="avatarUploadForm" asp-page-handler="UploadAvatar" method="post" enctype="multipart/form-data">
                                 <label for="avatarFile" class="form-label fw-semibold">Chọn ảnh từ thiết bị</label>
                                 <input id="avatarFile" name="avatarFile" type="file" accept="image/jpeg,image/png"
                                        class="form-control" aria-describedby="avatar-help" required />
                                 <div id="avatar-help" class="form-text">Ảnh JPG hoặc PNG, tối đa 2 MB.</div>
-                                <button type="submit" class="btn btn-farm-primary btn-sm mt-3">
+                                <div id="avatarClientError" class="text-danger small mt-1 d-none" role="alert"></div>
+                                <button type="submit" id="btnUploadAvatar" class="btn btn-farm-primary btn-sm mt-3">
                                     <i class="bi bi-upload me-1" aria-hidden="true"></i>Lưu ảnh đại diện
                                 </button>
                             </form>
@@ -133,5 +134,28 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const input = document.getElementById('avatarFile');
+            const errBox = document.getElementById('avatarClientError');
+            const submitBtn = document.getElementById('btnUploadAvatar');
+            const maxBytes = 2 * 1024 * 1024;
+            if (!input || !errBox || !submitBtn) return;
+
+            input.addEventListener('change', function () {
+                const file = input.files && input.files[0];
+                if (file && file.size > maxBytes) {
+                    const mb = (file.size / (1024 * 1024)).toFixed(2);
+                    errBox.textContent = `Ảnh quá lớn (${mb} MB). Vui lòng chọn ảnh JPG hoặc PNG tối đa 2 MB.`;
+                    errBox.classList.remove('d-none');
+                    submitBtn.disabled = true;
+                } else {
+                    errBox.textContent = '';
+                    errBox.classList.add('d-none');
+                    submitBtn.disabled = false;
+                }
+            });
+        })();
+    </script>
 }
 

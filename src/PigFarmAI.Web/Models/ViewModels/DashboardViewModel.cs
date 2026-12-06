@@ -6,6 +6,7 @@ public class DashboardViewModel
     public int TongSoChuong { get; set; }
     public int ChuongDangDung { get; set; }
     public int TongSucChua { get; set; }
+    public int SucChuaTongTraiMacDinh { get; set; } = PigFarmAI.Web.Models.Constants.FarmCapacityConstants.DefaultTotalFarmCapacity;
     public int SoLoDangNuoi { get; set; }
     public int TongSoHeoHienTai { get; set; }
     public int PhieuChoDuyet { get; set; }
@@ -55,6 +56,7 @@ public class DashboardAlertViewModel
     public string? BatchCode { get; set; }
     public long? LoId { get; set; }
     public string? Badge { get; set; }
+    public bool CanAcknowledgeVet { get; set; }
 }
 
 public class ActiveBatchItemViewModel
@@ -84,6 +86,9 @@ public class ActiveBatchItemViewModel
     // Lệnh cám hôm nay (chia từ Quỹ Tuần & số heo chốt hôm qua)
     public decimal LenhCamHomNayKg { get; set; }
     public bool LenhCamTuKeHoachTuan { get; set; }
+    public decimal? HanMucCamThangKg { get; set; }
+    public int TuanCamHienTai { get; set; }
+    public decimal? QuyCamTuanHienTaiKg { get; set; }
 }
 
 public class RecentActivityViewModel
@@ -99,6 +104,7 @@ public class RecentActivityViewModel
 
 public class PendingShiftTicketViewModel
 {
+    public bool CoHaoHutChamSoc { get; set; }
     public long PhieuId { get; set; }
     public string MaPhieu { get; set; } = string.Empty;
     public string LoaiPhieu { get; set; } = string.Empty;

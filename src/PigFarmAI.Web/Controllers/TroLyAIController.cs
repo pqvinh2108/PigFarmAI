@@ -422,7 +422,7 @@ public class TroLyAIController(
         var scope = resolved.Scope;
 
         var normalizedType = (ticketType ?? "").Trim().ToUpperInvariant();
-        if (normalizedType is not (LoaiPhieuConstants.ChamSoc or LoaiPhieuConstants.XuatBan))
+        if (normalizedType != LoaiPhieuConstants.XuatBan)
             return BadRequest(new { error = "Loại phiếu không hỗ trợ đọc ảnh." });
         if (normalizedType == LoaiPhieuConstants.XuatBan && scope.Role == AiRole.NhanVien)
             return StatusCode(403, new { error = "Bạn không có quyền lập phiếu xuất bán." });

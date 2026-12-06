@@ -386,6 +386,21 @@ static class OpenAiChecks
             multiGeminiHandler.Endpoints[1].Contains("gemini-4-hydro:generateContent", StringComparison.Ordinal),
             "Rotates across multiple Gemini fallback models when primary Gemini hits 429");
 
+        // RealtimeNotificationService role/user scoping & actor exclusion check
+        var notifHub = new RealtimeNotificationService();
+        var (ownerSub, ownerReader) = notifHub.Subscribe("owner-1", PigFarmAI.Web.Models.Constants.AppRoles.ChuTrai);
+        var (mgrSub, mgrReader) = notifHub.Subscribe("mgr-1", PigFarmAI.Web.Models.Constants.AppRoles.QuanLy);
+        var (staffSub, staffReader) = notifHub.Subscribe("staff-1", PigFarmAI.Web.Models.Constants.AppRoles.NhanVien);
+        notifHub.Publish(new RealtimeNotificationEvent("e1", "SUBMITTED", "Phiếu mới", "Test", "/PhieuNghiepVu/Details/1", 1, "mgr-1", DateTime.UtcNow, null, [PigFarmAI.Web.Models.Constants.AppRoles.ChuTrai]));
+        Check(ownerReader.TryRead(out var ownerEv) && ownerEv.EventId == "e1" && !mgrReader.TryRead(out _) && !staffReader.TryRead(out _),
+            "RealtimeNotificationService routes SUBMITTED event only to ChuTrai and excludes actor");
+        notifHub.Publish(new RealtimeNotificationEvent("e2", "APPROVED", "Đã duyệt", "OK", "/PhieuNghiepVu/Details/1", 1, "owner-1", DateTime.UtcNow, ["staff-1"], null));
+        Check(staffReader.TryRead(out var staffEv) && staffEv.EventId == "e2" && !ownerReader.TryRead(out _) && !mgrReader.TryRead(out _),
+            "RealtimeNotificationService routes APPROVED event to targeted ticket creator only");
+        notifHub.Unsubscribe(ownerSub);
+        notifHub.Unsubscribe(mgrSub);
+        notifHub.Unsubscribe(staffSub);
+
         Console.WriteLine("All OpenAI + Gemini adapter checks passed (fake HTTP transport; no external API calls).");
     }
     public static async Task RunLiveAsync()

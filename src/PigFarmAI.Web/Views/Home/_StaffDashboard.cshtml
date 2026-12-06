@@ -148,9 +148,17 @@
                         Danh Sách Chuồng &amp; Lô Cần Chăm Sóc (@Model.ActiveBatches.Count)
                     </h5>
                 </div>
-                <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="btn btn-sm btn-farm-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
-                    <i class="bi bi-plus-circle"></i> + Ghi Nhận Cám &amp; Chết
-                </a>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-sm btn-outline-success rounded-pill px-3 d-inline-flex align-items-center gap-1 fw-semibold">
+                        <i class="bi bi-lightning-charge-fill"></i> Cấp cám nhanh ngày
+                    </a>
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="feed" class="btn btn-sm btn-farm-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-bag-plus"></i> + Cấp cám ngày
+                    </a>
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="mortality" class="btn btn-sm btn-outline-danger rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-heart-pulse"></i> + Báo heo chết
+                    </a>
+                </div>
             </div>
 
             @if (!Model.ActiveBatches.Any())

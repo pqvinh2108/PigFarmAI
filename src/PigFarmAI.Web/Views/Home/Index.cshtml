@@ -3,11 +3,13 @@
 @{
     ViewData["Title"] = "Trung Tâm Điều Hành Trang Trại";
     var canApprove = Model.IsChuTrai || Model.IsQuanLy;
-    var used = Model.TongSucChua > 0 ? Math.Clamp(100d * Model.TongSoHeoHienTai / Model.TongSucChua, 0, 100) : 0;
-    var availableCapacity = Math.Max(0, Model.TongSucChua - Model.TongSoHeoHienTai);
-    var excessCapacity = Math.Max(0, Model.TongSoHeoHienTai - Model.TongSucChua);
-    var capacityUsage = Model.TongSucChua > 0 ? 100m * Model.TongSoHeoHienTai / Model.TongSucChua : 0m;
+    var farmCapacityBase = Model.SucChuaTongTraiMacDinh > 0 ? Model.SucChuaTongTraiMacDinh : Model.TongSucChua;
+    var used = farmCapacityBase > 0 ? Math.Clamp(100d * Model.TongSoHeoHienTai / farmCapacityBase, 0, 100) : 0;
+    var availableCapacity = Math.Max(0, farmCapacityBase - Model.TongSoHeoHienTai);
+    var excessCapacity = Math.Max(0, Model.TongSoHeoHienTai - farmCapacityBase);
+    var capacityUsage = farmCapacityBase > 0 ? 100m * Model.TongSoHeoHienTai / farmCapacityBase : 0m;
     var capacityRingFill = used.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+    var capacityRingColor = excessCapacity > 0 ? "#dc2626" : "#16a34a";
     int alertCount = Model.Alerts.Count;
 
     int checklistPercent = Model.TongLoChecklistHomNay > 0 
@@ -15,9 +17,20 @@
         : 100;
 
     var batchLabels = Model.ActiveBatches.Select(b => b.MaLo).ToList();
+    var batchBarns = Model.ActiveBatches.Select(b => b.TenChuong).ToList();
     var batchStocks = Model.ActiveBatches.Select(b => b.SoConHienTai).ToList();
     var batchCapacities = Model.ActiveBatches.Select(b => b.SucChuaChuong).ToList();
     var batchWeights = Model.ActiveBatches.Select(b => b.TrongLuongBinhQuanKg).ToList();
+
+    var activeBarnFillRate = Model.TongSucChua > 0 ? 100m * Model.TongSoHeoHienTai / Model.TongSucChua : 0m;
+    var barnAllocationPct = farmCapacityBase > 0 ? Math.Clamp(100d * Model.TongSucChua / farmCapacityBase, 0, 100) : 0d;
+    var avgBatchWeight = Model.ActiveBatches.Any(b => b.TrongLuongBinhQuanKg > 0)
+        ? Model.ActiveBatches.Where(b => b.TrongLuongBinhQuanKg > 0).Average(b => b.TrongLuongBinhQuanKg)
+        : 0m;
+    const double ringCircumference = 389.557;
+    var ringDashOffset = (ringCircumference * (1.0 - used / 100.0)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    var capacityStatusText = excessCapacity > 0 ? "Vượt định mức" : (capacityUsage >= 85m ? "Gần đầy" : "Ổn định");
+    var capacityStatusClass = excessCapacity > 0 ? "is-danger" : (capacityUsage >= 85m ? "is-warning" : "is-healthy");
 
 }
 
@@ -29,13 +42,14 @@
     }
     else if (Model.IsQuanLy)
     {
-        <!-- HEADER DÀNH RIÊNG CHO QUẢN LÝ (MODERN COBALT OPERATIONS) -->
-        <header class="executive-command-header card border-0 shadow-sm p-4 mb-4" 
-                style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%); border-radius: 16px; color: #ffffff;">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <!-- HEADER DÀNH RIÊNG CHO QUẢN LÝ (REAL BARN CORRIDOR + COBALT OPERATIONS) -->
+        <header class="executive-command-header role-hero-banner role-hero-manager card border-0 shadow-sm mb-4">
+            <img src="~/images/dashboard/manager-barn-overview.jpg" asp-append-version="true" alt="" class="role-hero-bg" fetchpriority="high" />
+            <div class="role-hero-scrim" aria-hidden="true"></div>
+            <div class="role-hero-content">
                 <div>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <span class="badge bg-white bg-opacity-10 border border-white border-opacity-25 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
+                        <span class="badge role-hero-badge border border-white border-opacity-25 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
                             <i class="bi bi-lightning-charge-fill text-warning me-1"></i> GIÁM SÁT VẬN HÀNH · QUẢN LÝ CA TRỰC
                         </span>
                         @if (Model.LoChuaChotHomNay > 0)
@@ -54,7 +68,7 @@
                     <h1 class="fs-2 fw-bold mb-1 text-white text-shadow-sm">
                         Bàn Làm Việc Quản Lý Vận Hành Ca Trực<span class="text-info">.</span>
                     </h1>
-                    <p class="text-white text-opacity-75 small mb-0">
+                    <p class="text-white text-opacity-90 small mb-0">
                         Đàn heo phụ trách: <strong class="text-white">@Model.TongSoHeoHienTai.ToString("N0") con</strong> (@Model.SoLoDangNuoi lô nuôi) · 
                         Tiến độ ca trực hôm nay: <strong class="text-info">@Model.SoLoHoanThanhChecklistHomNay/@Model.TongLoChecklistHomNay lô hoàn tất</strong> (@checklistPercent%)
                     </p>
@@ -77,10 +91,10 @@
                     <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" class="btn btn-white bg-white text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
                         <i class="bi bi-speedometer2 text-success"></i> Cân Mẫu Đàn
                     </a>
-                    <a asp-controller="PhanCong" asp-action="Index" class="btn btn-outline-light px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                    <a asp-controller="PhanCong" asp-action="Index" class="btn role-hero-glass-btn px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
                         <i class="bi bi-people-fill"></i> Phân Công Ca
                     </a>
-                    <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-outline-light px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                    <a asp-controller="TroLyAI" asp-action="Index" class="btn role-hero-glass-btn px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
                         <i class="bi bi-robot text-warning"></i> Trợ Lý AI
                     </a>
                 </div>
@@ -89,13 +103,14 @@
     }
     else
     {
-        <!-- HEADER DÀNH CHO NHÂN VIÊN CHĂM SÓC (AGRITECH TEAL-EMERALD) -->
-        <header class="executive-command-header card border-0 p-4 mb-4" 
-                style="background: linear-gradient(135deg, #0f766e 0%, #0d9488 50%, #16a34a 100%); border-radius: 16px; color: #ffffff; box-shadow: 0 10px 25px -5px rgba(13, 148, 136, 0.28);">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <!-- HEADER DÀNH CHO NHÂN VIÊN CHĂM SÓC (REAL PEN & FEEDER + EMERALD CARE) -->
+        <header class="executive-command-header role-hero-banner role-hero-staff card border-0 mb-4">
+            <img src="~/images/dashboard/staff-feeding-round.jpg" asp-append-version="true" alt="" class="role-hero-bg" fetchpriority="high" />
+            <div class="role-hero-scrim" aria-hidden="true"></div>
+            <div class="role-hero-content">
                 <div>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <span class="badge bg-white bg-opacity-10 border border-white border-opacity-25 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
+                        <span class="badge role-hero-badge border border-white border-opacity-25 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
                             <i class="bi bi-sun-fill text-warning me-1"></i> CA TRỰC NHÂN VIÊN CHĂM SÓC
                         </span>
                         @if (Model.PhieuTraLaiCanSua > 0)
@@ -106,7 +121,7 @@
                         }
                         else
                         {
-                            <span class="badge bg-white bg-opacity-10 border border-white border-opacity-25 text-white px-2 py-1 rounded-pill small">
+                            <span class="badge role-hero-badge border border-white border-opacity-25 text-white px-2 py-1 rounded-pill small">
                                 <i class="bi bi-clipboard2-check me-1"></i> Đang phụ trách @Model.SoLoDangNuoi lô (@Model.TongSoHeoHienTai.ToString("N0") con)
                             </span>
                         }
@@ -114,16 +129,16 @@
                     <h1 class="fs-2 fw-bold mb-1 text-white text-shadow-sm">
                         Bàn Làm Việc Ca Trực Hằng Ngày<span class="text-warning">.</span>
                     </h1>
-                    <p class="text-white text-opacity-75 small mb-0">Theo dõi chăm sóc, ghi nhận lượng cám ăn và báo cáo tình hình đàn trong ca trực.</p>
+                    <p class="text-white text-opacity-90 small mb-0">Theo dõi chăm sóc, ghi nhận lượng cám ăn và báo cáo tình hình đàn trong ca trực.</p>
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
                     <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-plus-circle-fill"></i> Ghi Nhận Cám & Chết
+                        <i class="bi bi-plus-circle-fill"></i> Ghi Nhận Cám &amp; Chết
                     </a>
                     <a asp-controller="NhatKyNgay" asp-action="Index" class="btn btn-light text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
                         <i class="bi bi-journal-check text-success"></i> Nhật Ký Ca Trực
                     </a>
-                    <a asp-controller="PhieuNghiepVu" asp-action="Index" class="btn btn-outline-light px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
+                    <a asp-controller="PhieuNghiepVu" asp-action="Index" class="btn role-hero-glass-btn px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
                         <i class="bi bi-file-earmark-text"></i> Phiếu Của Tôi
                     </a>
                 </div>
@@ -214,6 +229,19 @@
                                                class="btn btn-sm btn-outline-success bg-white fw-semibold text-nowrap shadow-xs py-1 px-2" style="font-size: 0.76rem;">
                                                 <i class="bi bi-stars me-1"></i>Hỏi PigFarmAI
                                             </a>
+                                            @if (alert.CanAcknowledgeVet)
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm btn-success text-white fw-semibold text-nowrap shadow-xs py-1 px-2 js-ack-vet-btn"
+                                                        style="font-size: 0.76rem;"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#ackVetAlertModal"
+                                                        data-lo-id="@alert.LoId"
+                                                        data-batch-code="@alert.BatchCode"
+                                                        data-alert-title="@alert.Title">
+                                                    <i class="bi bi-shield-check me-1"></i>Đã xử lý / Báo thú y
+                                                </button>
+                                            }
                                         </div>
                                     }
                                     else
@@ -263,7 +291,22 @@
                 @if (Model.ActiveBatches.Any())
                 {
                     <div class="@(Model.IsChuTrai ? "col-12 col-xl-8" : "col-12")">
-                        <div class="p-3 rounded-3 bg-light bg-opacity-50 border h-100 d-flex flex-column">
+                        <div class="chart-surface-card h-100 d-flex flex-column">
+                            <div class="chart-kpi-strip">
+                                <div class="chart-kpi-item">
+                                    <span class="chart-kpi-label">Tổng đàn đang nuôi</span>
+                                    <strong class="chart-kpi-value text-dark">@Model.TongSoHeoHienTai.ToString("N0") <small>con</small></strong>
+                                </div>
+                                <div class="chart-kpi-item">
+                                    <span class="chart-kpi-label">Lấp đầy chuồng hoạt động</span>
+                                    <strong class="chart-kpi-value @(activeBarnFillRate > 100m ? "text-danger" : "text-success")">@activeBarnFillRate.ToString("0.0")%</strong>
+                                </div>
+                                <div class="chart-kpi-item">
+                                    <span class="chart-kpi-label">Trọng lượng bình quân</span>
+                                    <strong class="chart-kpi-value text-warning-emphasis">@(avgBatchWeight > 0 ? $"{avgBatchWeight:0.0} kg" : "Chưa cân")</strong>
+                                </div>
+                            </div>
+
                             <div id="dashboardCapacityFallback" class="owner-chart-fallback">
                                 @foreach (var batch in Model.ActiveBatches.Take(6))
                                 {
@@ -281,13 +324,19 @@
                                     </div>
                                 }
                             </div>
-                            <div id="dashboardChartPanel" hidden>
-                                <div class="owner-chart-legend" aria-hidden="true">
-                                    <span><i class="is-stock"></i> Đàn hiện tại</span>
-                                    <span><i class="is-capacity"></i> Sức chứa</span>
-                                    <span><i class="is-weight"></i> Trọng lượng bình quân</span>
+                            <div id="dashboardChartPanel" class="d-flex flex-column flex-grow-1" hidden>
+                                <div class="owner-chart-legend" role="group" aria-label="Bật tắt chuỗi dữ liệu biểu đồ">
+                                    <button type="button" class="chart-legend-pill is-active" data-dataset-index="0">
+                                        <i class="is-stock"></i> Đàn hiện tại
+                                    </button>
+                                    <button type="button" class="chart-legend-pill is-active" data-dataset-index="1">
+                                        <i class="is-capacity"></i> Sức chứa chuồng
+                                    </button>
+                                    <button type="button" class="chart-legend-pill is-active" data-dataset-index="2">
+                                        <i class="is-weight"></i> Trọng lượng BQ (kg)
+                                    </button>
                                 </div>
-                                <div class="owner-chart-canvas">
+                                <div class="owner-chart-canvas flex-grow-1">
                                     <canvas id="chartBatchCapacity" role="img" aria-label="Biểu đồ so sánh tồn đàn, sức chứa và trọng lượng bình quân theo lô"></canvas>
                                 </div>
                             </div>
@@ -305,34 +354,79 @@
                 @if (Model.IsChuTrai)
                 {
                     <div class="col-12 col-xl-4">
-                        <div class="p-3 rounded-3 bg-light bg-opacity-50 border h-100">
-                            <h6 class="fw-bold small mb-3">Mức sử dụng sức chứa toàn trại</h6>
-                            @if (Model.TongSucChua > 0)
+                        <div class="chart-surface-card h-100 d-flex flex-column justify-content-between">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div>
+                                    <h6 class="fw-bold small mb-0 text-dark">Mức sử dụng sức chứa toàn trại</h6>
+                                    <span class="text-muted" style="font-size: 0.72rem;">Định mức tối đa toàn trang trại</span>
+                                </div>
+                                <a asp-controller="Chuong" asp-action="Index" class="btn btn-xs btn-light border text-success fw-semibold rounded-pill px-2 py-1" style="font-size: 0.72rem;">
+                                    <i class="bi bi-sliders me-1"></i>Điều chỉnh
+                                </a>
+                            </div>
+                            @if (farmCapacityBase > 0)
                             {
-                                <div class="rounded-circle d-grid mx-auto mb-3"
-                                     style="width: min(10rem, 100%); aspect-ratio: 1; padding: 1rem; background: conic-gradient(#16a34a @(capacityRingFill)%, #cbd5e1 0);">
-                                    <div class="rounded-circle bg-white d-flex flex-column align-items-center justify-content-center text-dark">
-                                        <strong class="fs-4">@capacityUsage.ToString("0.#")%</strong>
-                                        <span class="small">Sử dụng</span>
+                                <div class="capacity-gauge-wrap my-2">
+                                    <svg class="capacity-gauge-svg" viewBox="0 0 160 160" role="img" aria-label="Mức sử dụng sức chứa toàn trại @capacityUsage.ToString("0.#")%">
+                                        <defs>
+                                            <linearGradient id="farmCapGradHealthy" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                <stop offset="0%" stop-color="#22c55e" />
+                                                <stop offset="100%" stop-color="#15803d" />
+                                            </linearGradient>
+                                            <linearGradient id="farmCapGradWarn" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                <stop offset="0%" stop-color="#f59e0b" />
+                                                <stop offset="100%" stop-color="#d97706" />
+                                            </linearGradient>
+                                            <linearGradient id="farmCapGradDanger" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                <stop offset="0%" stop-color="#ef4444" />
+                                                <stop offset="100%" stop-color="#b91c1c" />
+                                            </linearGradient>
+                                        </defs>
+                                        <circle class="capacity-gauge-track" cx="80" cy="80" r="62" />
+                                        <circle class="capacity-gauge-progress @capacityStatusClass"
+                                                cx="80" cy="80" r="62"
+                                                stroke-dasharray="389.557"
+                                                stroke-dashoffset="@ringDashOffset" />
+                                    </svg>
+                                    <div class="capacity-gauge-center">
+                                        <span class="capacity-gauge-pill @capacityStatusClass">@capacityStatusText</span>
+                                        <strong class="capacity-gauge-pct @(excessCapacity > 0 ? "text-danger" : "text-dark")">@capacityUsage.ToString("0.#")%</strong>
+                                        <span class="capacity-gauge-sub">@Model.TongSoHeoHienTai.ToString("N0") / @farmCapacityBase.ToString("N0")</span>
                                     </div>
                                 </div>
-                                <dl class="small mb-0">
-                                    <div class="d-flex flex-wrap justify-content-between gap-2">
-                                        <dt class="fw-normal"><i class="bi bi-circle-fill text-success me-2" aria-hidden="true"></i>Đang sử dụng</dt>
-                                        <dd class="fw-semibold mb-1">@Model.TongSoHeoHienTai.ToString("N0") con</dd>
+
+                                <div class="capacity-stat-grid mt-2">
+                                    <div class="capacity-stat-tile">
+                                        <span class="capacity-stat-dot @(excessCapacity > 0 ? "bg-danger" : "bg-success")"></span>
+                                        <div>
+                                            <small>Đang nuôi</small>
+                                            <strong>@Model.TongSoHeoHienTai.ToString("N0") con</strong>
+                                        </div>
                                     </div>
-                                    <div class="d-flex flex-wrap justify-content-between gap-2">
-                                        <dt class="fw-normal"><i class="bi bi-circle-fill me-2" style="color: #cbd5e1;" aria-hidden="true"></i>Còn trống</dt>
-                                        <dd class="fw-semibold mb-1">@availableCapacity.ToString("N0") chỗ</dd>
+                                    <div class="capacity-stat-tile">
+                                        <span class="capacity-stat-dot" style="background: #cbd5e1;"></span>
+                                        <div>
+                                            <small>Còn trống</small>
+                                            <strong>@availableCapacity.ToString("N0") chỗ</strong>
+                                        </div>
                                     </div>
-                                    <div class="d-flex flex-wrap justify-content-between gap-2 border-top pt-2 mt-1">
-                                        <dt class="fw-normal">Sức chứa chuồng hoạt động</dt>
-                                        <dd class="fw-semibold mb-0">@Model.TongSucChua.ToString("N0") chỗ</dd>
+                                </div>
+
+                                <div class="capacity-alloc-box mt-3 pt-2 border-top">
+                                    <div class="d-flex justify-content-between align-items-center mb-1" style="font-size: 0.74rem;">
+                                        <span class="text-muted">Phân bổ chuồng hoạt động</span>
+                                        <strong class="text-dark">@Model.TongSucChua.ToString("N0") / @farmCapacityBase.ToString("N0") chỗ</strong>
                                     </div>
-                                </dl>
+                                    <div class="capacity-alloc-bar" aria-hidden="true">
+                                        <span style="width: @barnAllocationPct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span>
+                                    </div>
+                                </div>
+
                                 @if (excessCapacity > 0)
                                 {
-                                    <p class="small text-danger fw-semibold mb-0 mt-2">Vượt sức chứa @excessCapacity.ToString("N0") con</p>
+                                    <p class="small text-danger fw-semibold mb-0 mt-2">
+                                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Vượt sức chứa toàn trại @excessCapacity.ToString("N0") con
+                                    </p>
                                 }
                             }
                             else
@@ -539,7 +633,7 @@
                                             </div>
                                         </div>
                                         <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                                            @if (!LoaiPhieuConstants.RequiresIndividualReview(p.LoaiPhieu))
+                                            @if (!p.CoHaoHutChamSoc && !LoaiPhieuConstants.RequiresIndividualReview(p.LoaiPhieu))
                                             {
                                                 <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@p.PhieuId" method="post" class="d-inline">
                                                     @Html.AntiForgeryToken()
@@ -680,20 +774,102 @@
     }
 </div>
 
+@if (Model.IsChuTrai || Model.IsQuanLy)
+{
+    <div class="modal fade" id="ackVetAlertModal" tabindex="-1" aria-labelledby="ackVetAlertModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <form asp-controller="Home" asp-action="AcknowledgeMortalityAlert" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="loId" id="ackVetLoId" value="" />
+                    <div class="modal-header bg-success text-white">
+                        <h5 class="modal-title fs-6 fw-bold" id="ackVetAlertModalLabel">
+                            <i class="bi bi-shield-check me-1"></i>Xác nhận đã xử lý sự cố / Báo thú y
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="alert alert-light border small mb-3">
+                            <div class="fw-semibold text-dark" id="ackVetAlertSummary">Lô nuôi</div>
+                            <div class="text-muted mt-1" style="font-size: 0.78rem;">
+                                Sau khi xác nhận, cảnh báo đột biến 24h sẽ được ẩn trên trang tổng quan và lưu vào Nhật ký kiểm toán.
+                                Nếu phát sinh thêm ca chết mới, cảnh báo sẽ tự động bật lại.
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <span class="small fw-semibold text-secondary d-block mb-1">Chọn nhanh biện pháp xử lý:</span>
+                            <div class="d-flex flex-wrap gap-1">
+                                <button type="button" class="btn btn-xs btn-light border text-dark js-vet-preset" style="font-size: 0.74rem;"
+                                        data-text="Đã kiểm tra lâm sàng, cách ly ô nghi bệnh và báo thú y theo dõi.">
+                                    Cách ly &amp; báo thú y
+                                </button>
+                                <button type="button" class="btn btn-xs btn-light border text-dark js-vet-preset" style="font-size: 0.74rem;"
+                                        data-text="Thú y đã khám trực tiếp, đã cấp phát thuốc và theo dõi cách ly.">
+                                    Thú y đã khám &amp; điều trị
+                                </button>
+                                <button type="button" class="btn btn-xs btn-light border text-dark js-vet-preset" style="font-size: 0.74rem;"
+                                        data-text="Đã xử lý tiêu hủy hợp vệ sinh, sát trùng chuồng và tiếp tục giám sát đàn.">
+                                    Tiêu hủy &amp; sát trùng chuồng
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="mt-3">
+                            <label for="ackVetNote" class="form-label small fw-semibold">Ghi nhận xử lý thực tế <span class="text-danger">*</span></label>
+                            <textarea id="ackVetNote" name="ghiChu" rows="3" class="form-control" maxlength="500" required>Đã kiểm tra lâm sàng, cách ly ô nghi bệnh và báo thú y theo dõi.</textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-0">
+                        <button type="button" class="btn btn-farm-secondary" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-farm-primary fw-semibold">
+                            <i class="bi bi-check2-circle me-1"></i>Xác nhận đã xử lý &amp; Ẩn cảnh báo
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            const ackModal = document.getElementById('ackVetAlertModal');
+            if (ackModal) {
+                const loIdInput = document.getElementById('ackVetLoId');
+                const summaryEl = document.getElementById('ackVetAlertSummary');
+                const noteInput = document.getElementById('ackVetNote');
+
+                document.querySelectorAll('.js-ack-vet-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        if (loIdInput) loIdInput.value = btn.dataset.loId || '';
+                        if (summaryEl) summaryEl.textContent = btn.dataset.alertTitle || `Lô ${btn.dataset.batchCode || ''}`;
+                    });
+                });
+
+                ackModal.querySelectorAll('.js-vet-preset').forEach(preset => {
+                    preset.addEventListener('click', () => {
+                        if (noteInput) {
+                            noteInput.value = preset.dataset.text || '';
+                            noteInput.focus();
+                        }
+                    });
+                });
+            }
+
             if (typeof Chart === 'undefined') return;
 
             // Global Chart defaults
             Chart.defaults.font.family = "'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif";
             Chart.defaults.color = '#64748b';
 
-            // 1. Bar Chart: Batch Capacity vs Stock
+            // 1. Bar + Line Analytics Chart: Batch Capacity vs Stock & Avg Weight
             const canvasCapacity = document.getElementById('chartBatchCapacity');
             if (canvasCapacity) {
                 const labels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchLabels));
+                const barns = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchBarns));
                 const stocks = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchStocks));
                 const capacities = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchCapacities));
                 const weights = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchWeights));
@@ -702,40 +878,98 @@
                 const fallback = document.getElementById("dashboardCapacityFallback");
                 panel.hidden = false;
                 fallback.hidden = true;
-                new Chart(canvasCapacity, {
+
+                const makeVerticalGradient = (ctx, chartArea, topColor, bottomColor) => {
+                    if (!chartArea) return topColor;
+                    const grad = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+                    grad.addColorStop(0, topColor);
+                    grad.addColorStop(1, bottomColor);
+                    return grad;
+                };
+
+                const crosshairPlugin = {
+                    id: 'farmCrosshair',
+                    beforeDatasetsDraw(chart) {
+                        const active = chart.tooltip?.getActiveElements?.();
+                        if (!active || !active.length) return;
+                        const { ctx, chartArea: { top, bottom } } = chart;
+                        const x = active[0].element.x;
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.setLineDash([4, 4]);
+                        ctx.lineWidth = 1;
+                        ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
+                        ctx.moveTo(x, top);
+                        ctx.lineTo(x, bottom);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                };
+
+                const batchChart = new Chart(canvasCapacity, {
                     type: 'bar',
+                    plugins: [crosshairPlugin],
                     data: {
                         labels: labels,
                         datasets: [
                             {
-                                label: 'Đàn hiện tại (con)',
+                                label: 'Đàn hiện tại',
                                 data: stocks,
-                                backgroundColor: '#16a34a',
-                                borderRadius: 6,
-                                maxBarThickness: 32,
-                                yAxisID: 'y'
+                                backgroundColor(context) {
+                                    const { chart, dataIndex } = context;
+                                    const stock = stocks[dataIndex] ?? 0;
+                                    const cap = capacities[dataIndex] ?? 0;
+                                    if (cap > 0 && stock > cap) {
+                                        return makeVerticalGradient(chart.ctx, chart.chartArea, '#ef4444', '#b91c1c');
+                                    }
+                                    if (cap > 0 && stock / cap >= 0.9) {
+                                        return makeVerticalGradient(chart.ctx, chart.chartArea, '#f59e0b', '#d97706');
+                                    }
+                                    return makeVerticalGradient(chart.ctx, chart.chartArea, '#22c55e', '#15803d');
+                                },
+                                hoverBackgroundColor: '#166534',
+                                borderRadius: { topLeft: 7, topRight: 7 },
+                                borderSkipped: 'bottom',
+                                maxBarThickness: 28,
+                                barPercentage: 0.76,
+                                categoryPercentage: 0.68,
+                                yAxisID: 'y',
+                                order: 2
                             },
                             {
-                                label: 'Sức chứa chuồng (con)',
+                                label: 'Sức chứa chuồng',
                                 data: capacities,
-                                backgroundColor: '#e2e8f0',
-                                borderRadius: 6,
-                                maxBarThickness: 32,
-                                yAxisID: 'y'
+                                backgroundColor: 'rgba(148, 163, 184, 0.16)',
+                                borderColor: '#cbd5e1',
+                                borderWidth: 1.5,
+                                hoverBackgroundColor: 'rgba(148, 163, 184, 0.28)',
+                                borderRadius: { topLeft: 7, topRight: 7 },
+                                borderSkipped: 'bottom',
+                                maxBarThickness: 28,
+                                barPercentage: 0.76,
+                                categoryPercentage: 0.68,
+                                yAxisID: 'y',
+                                order: 3
                             },
                             {
                                 type: 'line',
-                                label: 'Trọng lượng BQ (kg/con)',
+                                label: 'Trọng lượng BQ',
                                 data: weights,
-                                borderColor: '#f59e0b',
-                                backgroundColor: '#fef3c7',
-                                borderWidth: 2,
-                                pointBackgroundColor: '#f59e0b',
-                                pointBorderColor: '#ffffff',
-                                pointBorderWidth: 2,
-                                pointRadius: 5,
-                                tension: 0.3,
-                                yAxisID: 'y1'
+                                borderColor: '#d97706',
+                                backgroundColor: 'rgba(245, 158, 11, 0.10)',
+                                borderWidth: 2.5,
+                                pointBackgroundColor: '#ffffff',
+                                pointBorderColor: '#d97706',
+                                pointBorderWidth: 2.5,
+                                pointRadius: 4.5,
+                                pointHoverRadius: 7,
+                                pointHoverBackgroundColor: '#f59e0b',
+                                pointHoverBorderColor: '#ffffff',
+                                pointHoverBorderWidth: 2.5,
+                                tension: 0.35,
+                                fill: false,
+                                yAxisID: 'y1',
+                                order: 1
                             }
                         ]
                     },
@@ -746,40 +980,117 @@
                             mode: 'index',
                             intersect: false
                         },
+                        animation: {
+                            duration: 550,
+                            easing: 'easeOutQuart'
+                        },
                         plugins: {
-                            legend: {
-                                display: false
-                            },
+                            legend: { display: false },
                             tooltip: {
-                                backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                                titleFont: { size: 13, weight: 'bold' },
+                                backgroundColor: 'rgba(15, 23, 42, 0.94)',
+                                titleColor: '#f8fafc',
+                                bodyColor: '#e2e8f0',
+                                borderColor: 'rgba(148, 163, 184, 0.25)',
+                                borderWidth: 1,
+                                titleFont: { size: 12.5, weight: '700' },
                                 bodyFont: { size: 12 },
-                                padding: 10,
-                                cornerRadius: 8
+                                footerFont: { size: 11.5, weight: '600' },
+                                footerColor: '#86efac',
+                                padding: 12,
+                                boxPadding: 5,
+                                cornerRadius: 10,
+                                usePointStyle: true,
+                                callbacks: {
+                                    title(items) {
+                                        if (!items.length) return '';
+                                        const idx = items[0].dataIndex;
+                                        const barn = barns[idx] ? ` · ${barns[idx]}` : '';
+                                        return `${labels[idx]}${barn}`;
+                                    },
+                                    label(ctx) {
+                                        const val = ctx.parsed.y ?? 0;
+                                        if (ctx.datasetIndex === 2) {
+                                            return ` Trọng lượng BQ: ${val.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} kg/con`;
+                                        }
+                                        return ` ${ctx.dataset.label}: ${val.toLocaleString('vi-VN')} con`;
+                                    },
+                                    footer(items) {
+                                        if (!items.length) return '';
+                                        const idx = items[0].dataIndex;
+                                        const stock = stocks[idx] ?? 0;
+                                        const cap = capacities[idx] ?? 0;
+                                        if (cap <= 0) return '';
+                                        const pct = ((stock / cap) * 100).toFixed(1);
+                                        return `Tỷ lệ lấp đầy chuồng: ${pct}% (${stock}/${cap} con)`;
+                                    }
+                                }
                             }
                         },
                         scales: {
                             x: {
-                                grid: { display: false }
+                                grid: { display: false },
+                                border: { color: '#e2e8f0' },
+                                ticks: {
+                                    color: '#475569',
+                                    font: { size: 11, weight: '600' },
+                                    maxRotation: 0,
+                                    autoSkipPadding: 12
+                                }
                             },
                             y: {
                                 type: 'linear',
                                 display: true,
                                 position: 'left',
-                                title: { display: true, text: 'Số con' },
-                                grid: { color: '#f1f5f9' },
+                                title: {
+                                    display: true,
+                                    text: 'Số lượng (con)',
+                                    color: '#64748b',
+                                    font: { size: 11, weight: '600' }
+                                },
+                                grid: {
+                                    color: '#eef2f6',
+                                    tickLength: 0
+                                },
+                                border: { display: false, dash: [4, 4] },
+                                ticks: {
+                                    color: '#64748b',
+                                    font: { size: 11 },
+                                    padding: 6
+                                },
                                 beginAtZero: true
                             },
                             y1: {
                                 type: 'linear',
                                 display: true,
                                 position: 'right',
-                                title: { display: true, text: 'Trọng lượng (kg)' },
+                                title: {
+                                    display: true,
+                                    text: 'Trọng lượng (kg/con)',
+                                    color: '#b45309',
+                                    font: { size: 11, weight: '600' }
+                                },
                                 grid: { drawOnChartArea: false },
+                                border: { display: false },
+                                ticks: {
+                                    color: '#b45309',
+                                    font: { size: 11 },
+                                    padding: 6
+                                },
                                 beginAtZero: true
                             }
                         }
                     }
+                });
+
+                panel.querySelectorAll('.chart-legend-pill[data-dataset-index]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const idx = Number(btn.dataset.datasetIndex);
+                        const currentlyVisible = batchChart.isDatasetVisible(idx);
+                        batchChart.setDatasetVisibility(idx, !currentlyVisible);
+                        btn.classList.toggle('is-active', !currentlyVisible);
+                        btn.setAttribute('aria-pressed', String(!currentlyVisible));
+                        batchChart.update();
+                    });
                 });
             }
 

@@ -7,6 +7,12 @@
     bool isNhanVien = ViewBag.IsNhanVien == true;
     string? currentUserId = ViewBag.CurrentUserId as string;
     bool isCreator = !string.IsNullOrEmpty(currentUserId) && Model.NguoiLapId == currentUserId;
+    bool hasCareMortality = Model.LoaiPhieu == "CHAM_SOC"
+        && Model.ChiTiets.Any(row => row.LoaiGhiNhan == "CHET" && row.SoCon > 0);
+    bool ownerCare = isChuTrai && Model.LoaiPhieu == "CHAM_SOC";
+    var visibleRows = ownerCare
+        ? Model.ChiTiets.Where(row => row.LoaiGhiNhan is not ("CHET" or "QUAN_SAT")).ToList()
+        : Model.ChiTiets;
 
     bool canApprove = false;
     if (Model.TrangThai == "CHO_XAC_NHAN")
@@ -18,7 +24,7 @@
         else if (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU" || Model.LoaiPhieu == "KIEM_DEM")
         {
             // Nguyên tắc 4 mắt: Quản lý không được tự duyệt phiếu của mình
-            canApprove = isChuTrai || (isQuanLy && !isCreator);
+            canApprove = isChuTrai || (isQuanLy && !isCreator && !hasCareMortality);
         }
     }
 
@@ -34,9 +40,66 @@
     decimal monthlyFeedUsedKg = ViewBag.MonthlyFeedUsedKg is decimal mfu ? mfu : 0m;
     decimal? sampleRatioPercent = ViewBag.SampleRatioPercent as decimal?;
     bool creatorIsManager = ViewBag.CreatorIsManager == true;
+    bool isBatchOpened = ViewBag.IsBatchOpened != false;
+    var closedJournals = ViewBag.ClosedJournals as List<PigFarmAI.Web.Models.Entities.NhatKyNgay> ?? new List<PigFarmAI.Web.Models.Entities.NhatKyNgay>();
+    var firstClosedJournal = closedJournals.FirstOrDefault();
+    bool canReopenFirstClosed = firstClosedJournal != null
+        && (isChuTrai || (isQuanLy && (!firstClosedJournal.ChotLuc.HasValue || (DateTime.Now - firstClosedJournal.ChotLuc.Value).TotalHours <= 48)));
+    bool needsOpeningBatch = canApprove && Model.LoaiPhieu != "MO_LO" && !isBatchOpened;
+    var detailsReturnUrl = Url.Action("Details", "PhieuNghiepVu", new { id = Model.PhieuId });
 }
 
 <div class="page-container">
+    @if (canApprove && firstClosedJournal != null)
+    {
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border-start border-warning border-4 shadow-sm">
+            <div class="d-flex align-items-start gap-3">
+                <i class="bi bi-lock-fill fs-4 text-warning-emphasis mt-1"></i>
+                <div>
+                    <h6 class="fw-bold mb-1 text-dark">
+                        Ngày nghiệp vụ @firstClosedJournal.Ngay.ToString("dd/MM/yyyy") của lô @Model.MaLo đang ở trạng thái Đã chốt
+                    </h6>
+                    <div class="small text-secondary">
+                        Cần mở chốt ngày trước khi bấm <strong>Phê Duyệt Chính Thức</strong> phiếu này.
+                        @if (closedJournals.Count > 1)
+                        {
+                            <span>(Tổng cộng @closedJournals.Count ngày liên quan đang chốt: @string.Join(", ", closedJournals.Select(j => j.Ngay.ToString("dd/MM/yyyy")))).</span>
+                        }
+                        @if (!canReopenFirstClosed)
+                        {
+                            <span class="text-danger fw-semibold d-block mt-1">Ngày này đã chốt quá 48 giờ — chỉ Chủ trại mới có quyền mở chốt.</span>
+                        }
+                    </div>
+                </div>
+            </div>
+            @if (canReopenFirstClosed)
+            {
+                <button type="button" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm"
+                        data-bs-toggle="modal" data-bs-target="#reopenDayModal">
+                    <i class="bi bi-unlock-fill me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy") Ngay
+                </button>
+            }
+        </div>
+    }
+
+    @if (needsOpeningBatch)
+    {
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border-start border-warning border-4 shadow-sm">
+            <div class="d-flex align-items-start gap-3">
+                <i class="bi bi-door-open-fill fs-4 text-warning-emphasis mt-1"></i>
+                <div>
+                    <h6 class="fw-bold mb-1 text-dark">Lô @Model.MaLo chưa được mở đàn (MO_LO)</h6>
+                    <div class="small text-secondary">
+                        Lô này chưa có phiếu Mở lô chính thức. Vui lòng lập và xác nhận phiếu Mở lô trước khi phê duyệt phiếu này.
+                    </div>
+                </div>
+            </div>
+            <a asp-action="CreateMoLo" asp-route-loId="@Model.LoId" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm">
+                <i class="bi bi-door-open me-1"></i> Mở Lô Ngay
+            </a>
+        </div>
+    }
+
     @if (Model.TrangThai == "TRA_LAI")
     {
         <div class="alert alert-danger d-flex align-items-center mb-4 border-start border-danger border-4 shadow-sm">
@@ -298,12 +361,34 @@
         </div>
     }
 
+    @if (ownerCare && hasCareMortality)
+    {
+        <section class="card-modern p-3 mb-4">
+            <h2 class="h5">2. Biến động heo chết (Ghi giảm số đàn)</h2>
+            @foreach (var row in Model.ChiTiets.Where(row => row.LoaiGhiNhan == "CHET" && row.SoCon > 0))
+            {
+                var note = row.NoiDung ?? "";
+                const string reasonLabel = "Lý do:";
+                var reasonStart = note.IndexOf(reasonLabel, StringComparison.Ordinal);
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label" for="mortality-count-@(row.ChiTietId)">Số heo chết (con)</label>
+                        <input class="form-control" id="mortality-count-@(row.ChiTietId)" value="@row.SoCon" readonly />
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label" for="mortality-reason-@(row.ChiTietId)">Lý do</label>
+                        <textarea class="form-control" id="mortality-reason-@(row.ChiTietId)" rows="2" readonly>@(reasonStart >= 0 ? note[(reasonStart + reasonLabel.Length)..].Trim() : note)</textarea>
+                    </div>
+                </div>
+            }
+        </section>
+    }
     <!-- Bảng chi tiết ghi nhận -->
     <div class="card-modern mb-4">
         <div class="card-header-modern py-3">
             <h5 class="card-title-modern">
                 <i class="bi bi-list-check text-success"></i>
-                <span>Dòng Chi Tiết Ghi Nhận (@Model.ChiTiets.Count mục)</span>
+                <span>Dòng Chi Tiết Ghi Nhận (@visibleRows.Count mục)</span>
             </h5>
         </div>
         <div class="table-responsive-modern">
@@ -319,13 +404,13 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (!Model.ChiTiets.Any())
+                    @if (!visibleRows.Any())
                     {
                         <tr>
                             <td colspan="6" class="text-center py-4 text-muted">Chưa có dòng chi tiết nào.</td>
                         </tr>
                     }
-                    @foreach (var ct in Model.ChiTiets)
+                    @foreach (var ct in visibleRows)
                     {
                         <tr>
                             <td class="fw-bold">@ct.STT</td>
@@ -393,13 +478,29 @@
                 }
             </div>
 
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2">
+                @if (canApprove && firstClosedJournal != null && canReopenFirstClosed)
+                {
+                    <button type="button" class="btn btn-warning text-dark fw-bold"
+                            data-bs-toggle="modal" data-bs-target="#reopenDayModal">
+                        <i class="bi bi-unlock-fill me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy")
+                    </button>
+                }
+                @if (needsOpeningBatch)
+                {
+                    <a asp-action="CreateMoLo" asp-route-loId="@Model.LoId" class="btn btn-warning text-dark fw-bold">
+                        <i class="bi bi-door-open me-1"></i> Mở Lô Ngay
+                    </a>
+                }
                 @if (canApprove)
                 {
-                    <form asp-action="Approve" asp-route-id="@Model.PhieuId" method="post" class="d-inline">
+                    <form id="approveTicketForm" asp-action="Approve" asp-route-id="@Model.PhieuId" method="post" class="d-inline">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="rowVersionBase64" value="@Model.RowVersionBase64" />
-                        <button type="submit" class="btn btn-farm-primary" onclick="return confirm('Bạn có chắc chắn muốn phê duyệt chính thức phiếu này? Dữ liệu sẽ được ghi nhận vào Sổ phát sinh.');">
+                        <button type="submit" class="btn btn-farm-primary"
+                                disabled="@(firstClosedJournal != null || needsOpeningBatch)"
+                                title="@(firstClosedJournal != null ? "Cần mở chốt ngày trước khi phê duyệt chính thức" : (needsOpeningBatch ? "Cần mở lô trước khi phê duyệt chính thức" : ""))"
+                                onclick="return confirm('Bạn có chắc chắn muốn phê duyệt chính thức phiếu này? Dữ liệu sẽ được ghi nhận vào Sổ phát sinh.');">
                             <i class="bi bi-check2-circle"></i> Phê Duyệt Chính Thức
                         </button>
                     </form>
@@ -487,6 +588,38 @@
         </div>
     </div>
 </div>
+
+<!-- Modal Mở Chốt Ngày Ngay -->
+@if (canApprove && firstClosedJournal != null && canReopenFirstClosed)
+{
+    <div class="modal fade" id="reopenDayModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content border-0 shadow">
+                <form asp-controller="NhatKyNgay" asp-action="BoChotNgay" asp-route-id="@firstClosedJournal.NhatKyId" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@detailsReturnUrl" />
+                    <div class="modal-header bg-warning text-dark">
+                        <h5 class="modal-title"><i class="bi bi-unlock-fill me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy")</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <p class="small text-muted mb-2">
+                            Mở lại trạng thái chưa chốt cho lô <strong>@Model.MaLo</strong> ngày <strong>@firstClosedJournal.Ngay.ToString("dd/MM/yyyy")</strong> để tiếp tục phê duyệt phiếu <strong>@Model.MaPhieu</strong>.
+                        </p>
+                        <label for="reopenReasonInput" class="form-label small fw-semibold">Lý do mở chốt <span class="text-danger">*</span></label>
+                        <textarea id="reopenReasonInput" name="lyDo" rows="3" class="form-control" maxlength="500" required>Mở chốt ngày để phê duyệt phiếu @Model.MaPhieu</textarea>
+                    </div>
+                    <div class="modal-footer bg-light border-0">
+                        <button type="button" class="btn btn-farm-secondary" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-warning text-dark fw-bold">
+                            <i class="bi bi-unlock-fill me-1"></i> Xác Nhận Mở Chốt Ngay
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
 
 <!-- Modal Trả Lại -->
 @if (canReject)

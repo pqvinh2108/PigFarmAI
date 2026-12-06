@@ -4,6 +4,7 @@
     ViewData["Title"] = "Ghi Nhật Ký Chăm Sóc Hằng Ngày";
     bool isChuTrai = ViewBag.IsChuTrai == true;
     bool isQuanLy = ViewBag.IsQuanLy == true;
+    string careMode = (ViewBag.CareMode as string ?? "").Trim().ToLowerInvariant();
 }
 
 <div class="page-container py-2">
@@ -24,17 +25,25 @@
                         <strong><i class="bi bi-exclamation-triangle me-1"></i>Lưu ý nghiệp vụ:</strong>
                         <ul class="mb-0 mt-1 ps-3">
                             <li>Thời điểm ghi nhận phải là <strong>thời gian thực tế</strong> diễn ra sự việc.</li>
-                            <li>Cám cấp tính theo <code>kg</code>, heo chết tính theo <code>số con nguyên</code>.</li>
-                            <li><strong>Quan sát sức khỏe chỉ mang tính ghi nhận lâm sàng, tuyệt đối không coi là chẩn đoán bệnh.</strong></li>
-                            <li>Phân biệt rõ giữa <em>chưa ghi nhận</em> và <em>đã kiểm tra nhưng không phát sinh</em>.</li>
+                            @if (!isChuTrai)
+                            {
+                                <li>Cám cấp tính theo <code>kg</code> (@(isQuanLy ? "cấp theo biến động đàn heo theo tuần" : "điền nhanh theo biến động đàn heo theo ngày")), heo chết tính theo <code>số con nguyên</code>.</li>
+                                <li>Quan sát sức khỏe chỉ dùng để ghi nhận dấu hiệu thực tế.</li>
+                                <li>Phân biệt giữa chưa ghi nhận và đã kiểm tra nhưng không phát sinh.</li>
+                            }
+                            else
+                            {
+                                <li>Chủ trại điền <strong>hạn mức cám theo tháng</strong> dựa trên biến động đàn heo và/hoặc ghi nhận heo chết, sau đó bấm <strong>Xác nhận chính thức</strong> để ghi sổ ngay.</li>
+                                <li>Mục biến động heo chết hiển thị sẵn tổng số heo chết đã duyệt của lô để đối chiếu.</li>
+                            }
                         </ul>
                     </div>
 
-                    <form asp-action="CreateChamSoc" method="post">
+                    <form asp-action="CreateChamSoc" method="post" id="createChamSocForm">
                         @Html.AntiForgeryToken()
                         <input type="hidden" asp-for="RequestKey" />
                         <input type="hidden" asp-for="LuuNhap" id="inputLuuNhapChamSoc" />
-                        <input type="hidden" asp-for="XacNhanNgay" id="inputXacNhanNgayChamSoc" value="false" />
+                        <input type="hidden" asp-for="XacNhanNgay" id="inputXacNhanNgayChamSoc" value="@(isChuTrai ? "true" : "false")" />
                         <div asp-validation-summary="All" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
 
                         <div class="row mb-3">
@@ -58,93 +67,181 @@
                             <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
                         </div>
 
-                        <div class="form-section-box border-success-subtle bg-success-subtle bg-opacity-10"
-                             data-ai-ocr-ticket="CHAM_SOC"
-                             data-ocr-url="@Url.Action("ExtractTicketFromImage", "TroLyAI")">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                <div>
-                                    <h6 class="fw-bold text-success mb-1"><i class="bi bi-camera-fill me-1"></i>Đọc nhanh từ ảnh phiếu cám / chăm sóc (AI Vision — điền nháp)</h6>
-                                    <div class="small text-muted">Chọn ảnh chụp phiếu giấy (JPG/PNG/WEBP, tối đa 5 MB). AI chỉ điền nháp vào biểu mẫu, không tự lưu hay duyệt phiếu.</div>
+                        @if (!isChuTrai)
+                        {
+                            <div class="mb-3" id="careModeToolbar" data-initial-mode="@careMode" data-is-manager="@(isQuanLy ? "true" : "false")">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                    <span class="small fw-semibold text-muted">Chế độ ghi nhận:</span>
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Chế độ phiếu chăm sóc">
+                                        <button type="button" class="btn btn-outline-success care-mode-btn" data-mode="feed">
+                                            <i class="bi bi-bag me-1"></i>@(isQuanLy ? "Cấp cám tuần" : "Cấp cám ngày")
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger care-mode-btn" data-mode="mortality">
+                                            <i class="bi bi-heart-pulse me-1"></i>Báo heo chết / Sức khỏe
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary care-mode-btn" data-mode="full">
+                                            <i class="bi bi-list-check me-1"></i>Đầy đủ
+                                        </button>
+                                    </div>
                                 </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <input type="file" class="form-control form-control-sm js-ocr-file" accept="image/jpeg,image/png,image/webp" style="max-width: 230px;" />
-                                    <button type="button" class="btn btn-sm btn-farm-primary js-ocr-submit">
-                                        <i class="bi bi-stars me-1"></i>Đọc ảnh
+                                <div id="careAutoModeBanner" class="alert alert-info py-2 px-3 small mb-0 d-none" role="status"></div>
+                            </div>
+                        }
+
+                        @if (isChuTrai)
+                        {
+                            <section class="form-section-box" aria-labelledby="monthlyFeedHeading">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <h6 id="monthlyFeedHeading" class="fw-bold text-success mb-0">
+                                        <i class="bi bi-bag me-1"></i>1. Lượng thức ăn (Cám đã cấp theo tháng)
+                                    </h6>
+                                    <button id="careFillMonthlyFeed" type="button" class="btn btn-sm btn-outline-success fw-semibold rounded-pill" disabled>
+                                        <i class="bi bi-magic me-1"></i>Điền nhanh theo định mức tháng
                                     </button>
                                 </div>
-                            </div>
-                            <div class="small mt-2 js-ocr-status" role="status" hidden></div>
-                        </div>
-
-                        <div class="form-section-box">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                                <h6 class="fw-bold text-success mb-0"><i class="bi bi-bag me-1"></i>1. Lượng thức ăn (Cám đã cấp)</h6>
-                                <button type="button" id="btnSmartFillChamSoc" class="btn btn-sm btn-outline-success fw-semibold rounded-pill">
-                                    <i class="bi bi-magic me-1"></i>Điền nhanh 1-chạm theo định mức
-                                </button>
-                            </div>
-                            <div id="smartFeedHint" class="small text-success mb-2 d-none"></div>
-                            <div id="feedCutdownAlert" class="alert alert-info py-2 px-3 small d-none mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                <span id="feedCutdownText"></span>
-                                <button type="button" id="btnApplyCutdown" class="btn btn-sm btn-info text-white fw-semibold py-0 px-2">Áp dụng mức giảm</button>
-                            </div>
-                            <div class="row align-items-center">
-                                <div class="col-md-6">
-                                    <label asp-for="SoKgCam" class="form-label small"></label>
-                                    <div class="input-group">
-                                        <input asp-for="SoKgCam" id="inputSoKgCam" type="number" step="0.1" min="0" class="form-control" placeholder="VD: 50.5" />
-                                        <span class="input-group-text">kg</span>
+                                <p id="careMonthlySuggestion" class="small text-success mb-2" aria-live="polite"></p>
+                                <div class="row align-items-center">
+                                    <div class="col-md-6">
+                                        <label asp-for="HanMucCamThangKg" class="form-label small"></label>
+                                        <div class="input-group">
+                                            <input asp-for="HanMucCamThangKg" id="inputHanMucCamThangKg" type="number" min="0" max="1000000" step="0.1" class="form-control" placeholder="VD: 2114.2" />
+                                            <span class="input-group-text">kg</span>
+                                        </div>
+                                        <span asp-validation-for="HanMucCamThangKg" class="text-danger small"></span>
                                     </div>
-                                    <span asp-validation-for="SoKgCam" class="text-danger small"></span>
-                                </div>
-                                <div class="col-md-6 pt-2 pt-md-4">
-                                    <span class="text-muted small">Ghi nhận khối lượng cám thực tế đã xuất cho ô chuồng trong ca/ngày.</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="form-section-box">
-                            <h6 class="fw-bold text-danger mb-3"><i class="bi bi-heart-pulse me-1"></i>2. Biến động heo chết (Ghi giảm số đàn)</h6>
-                            <div class="row mb-2">
-                                <div class="col-md-6">
-                                    <label asp-for="SoConChet" class="form-label small"></label>
-                                    <div class="input-group">
-                                        <input asp-for="SoConChet" id="inputSoConChet" type="number" min="0" class="form-control" placeholder="VD: 2" />
-                                        <span class="input-group-text">con</span>
+                                    <div class="col-md-6 pt-2 pt-md-4">
+                                        <span class="text-muted small">Cập nhật quỹ cám tháng @DateTime.Today.ToString("MM/yyyy") dựa trên tồn đàn chính thức để Quản lý chia theo tuần.</span>
                                     </div>
-                                    <span asp-validation-for="SoConChet" class="text-danger small"></span>
                                 </div>
-                                <div class="col-md-6">
-                                    <label asp-for="NguyenNhanChet" class="form-label small"></label>
-                                    <input asp-for="NguyenNhanChet" class="form-control" placeholder="VD: Đè ngạt, tiêu chảy cấp..." />
-                                    <span asp-validation-for="NguyenNhanChet" class="text-danger small"></span>
+                            </section>
+                        }
+                        else if (isQuanLy)
+                        {
+                            <section class="form-section-box" id="careFeedSection" aria-labelledby="weeklyFeedHeading">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <h6 id="weeklyFeedHeading" class="fw-bold text-success mb-0">
+                                        <i class="bi bi-bag me-1"></i>1. Lượng thức ăn (Cám đã cấp theo tuần)
+                                    </h6>
+                                    <button id="careFillWeeklyFeed" type="button" class="btn btn-sm btn-outline-success fw-semibold rounded-pill" disabled>
+                                        <i class="bi bi-magic me-1"></i>Điền nhanh theo định mức tuần
+                                    </button>
+                                </div>
+                                <p id="careWeeklySuggestion" class="small text-success mb-2" aria-live="polite"></p>
+                                <div class="row align-items-center">
+                                    <div class="col-md-6">
+                                        <label asp-for="SoKgCamTuan" class="form-label small"></label>
+                                        <div class="input-group">
+                                            <input asp-for="SoKgCamTuan" id="inputSoKgCamTuan" type="number" min="0" max="250000" step="0.1" class="form-control" placeholder="VD: 490.0" />
+                                            <span class="input-group-text">kg</span>
+                                        </div>
+                                        <span asp-validation-for="SoKgCamTuan" class="text-danger small"></span>
+                                    </div>
+                                    <div class="col-md-6 pt-2 pt-md-4">
+                                        <span class="text-muted small">Cập nhật lượng cám tuần hiện tại dựa trên tồn đàn chính thức sau biến động.</span>
+                                    </div>
+                                </div>
+                            </section>
+                        }
+                        else
+                        {
+                            <div class="form-section-box" id="careFeedSection">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                    <h6 class="fw-bold text-success mb-0"><i class="bi bi-bag me-1"></i>1. Lượng thức ăn (Cám đã cấp)</h6>
+                                    <button type="button" id="btnSmartFillChamSoc" class="btn btn-sm btn-outline-success fw-semibold rounded-pill">
+                                        <i class="bi bi-magic me-1"></i>Điền nhanh 1-chạm theo định mức ngày
+                                    </button>
+                                </div>
+                                <div id="smartFeedHint" class="small text-success mb-2 d-none"></div>
+                                <div class="row align-items-center">
+                                    <div class="col-md-6">
+                                        <label asp-for="SoKgCam" class="form-label small"></label>
+                                        <div class="input-group">
+                                            <input asp-for="SoKgCam" id="inputSoKgCam" type="number" step="0.1" min="0" class="form-control" placeholder="VD: 50.5" />
+                                            <span class="input-group-text">kg</span>
+                                        </div>
+                                        <span asp-validation-for="SoKgCam" class="text-danger small"></span>
+                                    </div>
+                                    <div class="col-md-6 pt-2 pt-md-4">
+                                        <span class="text-muted small">Ghi nhận khối lượng cám thực tế đã xuất cho ô chuồng trong ca/ngày theo biến động đàn heo.</span>
+                                    </div>
                                 </div>
                             </div>
-                            <div class="form-check mt-2">
-                                <input asp-for="DaKiemTraKhongChet" class="form-check-input" />
-                                <label asp-for="DaKiemTraKhongChet" class="form-check-label small fw-semibold text-secondary"></label>
-                            </div>
-                        </div>
+                        }
 
-                        <div class="form-section-box">
-                            <h6 class="fw-bold text-success mb-2"><i class="bi bi-clipboard2-pulse me-1"></i>3. Quan sát sức khỏe lâm sàng</h6>
-                            <div class="mb-2">
-                                <div class="d-flex flex-wrap gap-1 mb-2" id="symptomChipContainer">
-                                    <span class="small text-muted me-1 align-self-center">Chọn nhanh:</span>
-                                    @foreach (var tag in new[] { "Ho khan", "Thở dốc", "Tiêu chảy", "Bỏ ăn", "Sốt đỏ da", "Đi khập khiễng", "Cắn đuôi" })
-                                    {
-                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 symptom-chip" data-tag="@tag" style="font-size: 0.78rem;">+ @tag</button>
-                                    }
+                        @if (isChuTrai)
+                        {
+                            <section class="form-section-box" aria-labelledby="approvedMortalityHeading">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <h6 id="approvedMortalityHeading" class="fw-bold text-danger mb-0">
+                                        <i class="bi bi-heart-pulse me-1"></i>2. Biến động heo chết (Ghi giảm số đàn)
+                                    </h6>
+                                    <span id="careMortalityTotalBadge" class="badge bg-danger-subtle text-danger border border-danger-subtle">0 con đã duyệt</span>
                                 </div>
-                                <label asp-for="BieuHienQuanSat" class="form-label small"></label>
-                                <textarea asp-for="BieuHienQuanSat" id="txtBieuHienQuanSat" rows="2" class="form-control" placeholder="Ghi nhận triệu chứng quan sát: ho nhẹ, phân lỏng ô số 2, heo ăn uống bình thường..."></textarea>
-                                <span asp-validation-for="BieuHienQuanSat" class="text-danger small"></span>
+                                <p class="small text-muted mb-2">Tổng hợp các phiếu hao hụt đã duyệt của lô. Nếu cần ghi nhận thêm heo chết trực tiếp, nhập bên dưới rồi bấm <strong>Xác nhận chính thức</strong>.</p>
+                                <div id="careOwnerMortalityBody" class="small mb-3" aria-live="polite"></div>
+                                <div class="row mb-2 pt-2 border-top">
+                                    <div class="col-md-6">
+                                        <label asp-for="SoConChet" class="form-label small"></label>
+                                        <div class="input-group">
+                                            <input asp-for="SoConChet" id="inputSoConChet" type="number" min="0" class="form-control" placeholder="Để trống nếu không có" />
+                                            <span class="input-group-text">con</span>
+                                        </div>
+                                        <span asp-validation-for="SoConChet" class="text-danger small"></span>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label asp-for="NguyenNhanChet" class="form-label small"></label>
+                                        <input asp-for="NguyenNhanChet" class="form-control" placeholder="VD: Đè ngạt, tiêu chảy cấp..." />
+                                        <span asp-validation-for="NguyenNhanChet" class="text-danger small"></span>
+                                    </div>
+                                </div>
+                            </section>
+                        }
+                        else
+                        {
+                            <div class="form-section-box" id="careMortalitySection">
+                                <h6 class="fw-bold text-danger mb-3"><i class="bi bi-heart-pulse me-1"></i>2. Biến động heo chết (Ghi giảm số đàn)</h6>
+                                <p class="small text-muted">Số chết được ghi giảm đàn sau khi Chủ trại duyệt phiếu.</p>
+                                <div class="row mb-2">
+                                    <div class="col-md-6">
+                                        <label asp-for="SoConChet" class="form-label small"></label>
+                                        <div class="input-group">
+                                            <input asp-for="SoConChet" id="inputSoConChet" type="number" min="0" class="form-control" placeholder="VD: 2" />
+                                            <span class="input-group-text">con</span>
+                                        </div>
+                                        <span asp-validation-for="SoConChet" class="text-danger small"></span>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label asp-for="NguyenNhanChet" class="form-label small"></label>
+                                        <input asp-for="NguyenNhanChet" class="form-control" placeholder="VD: Đè ngạt, tiêu chảy cấp..." />
+                                        <span asp-validation-for="NguyenNhanChet" class="text-danger small"></span>
+                                    </div>
+                                </div>
+                                <div class="form-check mt-2">
+                                    <input asp-for="DaKiemTraKhongChet" class="form-check-input" />
+                                    <label asp-for="DaKiemTraKhongChet" class="form-check-label small fw-semibold text-secondary"></label>
+                                </div>
                             </div>
-                            <div class="form-check">
-                                <input asp-for="DaKiemTraKhongQuanSat" class="form-check-input" />
-                                <label asp-for="DaKiemTraKhongQuanSat" class="form-check-label small fw-semibold text-secondary"></label>
+
+                            <div class="form-section-box">
+                                <h6 class="fw-bold text-success mb-2"><i class="bi bi-clipboard2-pulse me-1"></i>Quan sát sức khỏe lâm sàng</h6>
+                                <div class="mb-2">
+                                    <div class="d-flex flex-wrap gap-1 mb-2" id="symptomChipContainer">
+                                        <span class="small text-muted me-1 align-self-center">Chọn nhanh:</span>
+                                        @foreach (var tag in new[] { "Ho khan", "Thở dốc", "Tiêu chảy", "Bỏ ăn", "Sốt đỏ da", "Đi khập khiễng", "Cắn đuôi" })
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 symptom-chip" data-tag="@tag" style="font-size: 0.78rem;">+ @tag</button>
+                                        }
+                                    </div>
+                                    <label asp-for="BieuHienQuanSat" class="form-label small"></label>
+                                    <textarea asp-for="BieuHienQuanSat" id="txtBieuHienQuanSat" rows="2" class="form-control" placeholder="Ghi nhận triệu chứng quan sát: ho nhẹ, phân lỏng ô số 2, heo ăn uống bình thường..."></textarea>
+                                    <span asp-validation-for="BieuHienQuanSat" class="text-danger small"></span>
+                                </div>
+                                <div class="form-check">
+                                    <input asp-for="DaKiemTraKhongQuanSat" class="form-check-input" />
+                                    <label asp-for="DaKiemTraKhongQuanSat" class="form-check-label small fw-semibold text-secondary"></label>
+                                </div>
                             </div>
-                        </div>
+                        }
 
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top mt-3">
                             <a asp-action="Index" class="btn btn-farm-secondary">Quay lại danh sách</a>
@@ -154,11 +251,8 @@
                                 </button>
                                 @if (isChuTrai)
                                 {
-                                    <button type="submit" name="submitAction" value="send" class="btn btn-outline-primary px-3" onclick="document.getElementById('inputLuuNhapChamSoc').value='false';document.getElementById('inputXacNhanNgayChamSoc').value='false';">
-                                        <i class="bi bi-hourglass-split me-1"></i>Lưu Chờ Duyệt
-                                    </button>
                                     <button type="submit" name="submitAction" value="confirm" class="btn btn-farm-primary px-4" onclick="document.getElementById('inputLuuNhapChamSoc').value='false';document.getElementById('inputXacNhanNgayChamSoc').value='true';">
-                                        <i class="bi bi-check2-circle me-1"></i>Xác Nhận Chính Thức
+                                        <i class="bi bi-check-circle-fill me-1"></i>Xác nhận chính thức
                                     </button>
                                 }
                                 else if (isQuanLy)
@@ -189,24 +283,134 @@
             const feedMap = @Html.Raw(ViewBag.BatchFeedSuggestionsJson ?? "{}");
             const loSelect = document.getElementById('LoId');
             const inputCam = document.getElementById('inputSoKgCam');
-            const inputChet = document.getElementById('inputSoConChet');
             const hint = document.getElementById('smartFeedHint');
-            const cutAlert = document.getElementById('feedCutdownAlert');
-            const cutText = document.getElementById('feedCutdownText');
-            const btnApplyCut = document.getElementById('btnApplyCutdown');
             const btnSmart = document.getElementById('btnSmartFillChamSoc');
-            const chkNoDead = document.getElementById('DaKiemTraKhongChet');
             const chkNoObs = document.getElementById('DaKiemTraKhongQuanSat');
             const txtObs = document.getElementById('txtBieuHienQuanSat');
-            let currentAdjustedFeed = 0;
+
+            const monthlyInput = document.getElementById('inputHanMucCamThangKg');
+            if (monthlyInput && loSelect) {
+                const fillMonthly = document.getElementById('careFillMonthlyFeed');
+                const suggestion = document.getElementById('careMonthlySuggestion');
+                const mortalityBadge = document.getElementById('careMortalityTotalBadge');
+                const mortalityBody = document.getElementById('careOwnerMortalityBody');
+                const format = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+
+                function escapeHtml(value) {
+                    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+                        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                    }[ch]));
+                }
+
+                function renderApprovedMortality(info) {
+                    if (!mortalityBadge || !mortalityBody) return;
+                    const total = info?.approvedDeadTotal ?? 0;
+                    const items = info?.approvedMortalityItems ?? [];
+                    mortalityBadge.textContent = `${total} con đã duyệt`;
+                    if (!info) {
+                        mortalityBody.innerHTML = '<p class="text-muted mb-0">Chọn một lô nuôi để xem biến động heo chết đã duyệt.</p>';
+                        return;
+                    }
+                    if (items.length === 0) {
+                        mortalityBody.innerHTML = '<p class="text-muted mb-0">Chưa ghi nhận phiếu heo chết nào được duyệt cho lô này.</p>';
+                        return;
+                    }
+                    const rows = items.map(item => `
+                        <tr>
+                            <td class="text-nowrap">${escapeHtml(item.ngay)}</td>
+                            <td class="text-nowrap"><a href="/PhieuNghiepVu/Details/${item.phieuId}" class="text-decoration-none fw-semibold">${escapeHtml(item.maPhieu)}</a></td>
+                            <td class="text-danger fw-semibold text-end">${item.soCon} con</td>
+                            <td>${escapeHtml(item.lyDo)}</td>
+                        </tr>`).join('');
+                    mortalityBody.innerHTML = `
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr class="text-muted">
+                                        <th>Thời điểm</th>
+                                        <th>Mã phiếu</th>
+                                        <th class="text-end">Số chết</th>
+                                        <th>Lý do / Nguyên nhân</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${rows}</tbody>
+                            </table>
+                        </div>`;
+                }
+
+                function selectBatch() {
+                    const info = feedMap[loSelect.value];
+                    if (info?.savedMonthlyKg != null && !monthlyInput.value) {
+                        monthlyInput.value = info.savedMonthlyKg;
+                    }
+                    fillMonthly.disabled = !info || info.stock <= 0;
+                    if (info?.stock > 0) {
+                        const savedNote = info.savedMonthlyKg != null ? ` · Đã cấp tháng này: ${format.format(info.savedMonthlyKg)} kg` : '';
+                        suggestion.innerHTML = `<i class="bi bi-check-circle me-1"></i>Đề xuất tháng @DateTime.Today.ToString("MM/yyyy"): <strong>${format.format(info.suggestedMonthlyKg)} kg/tháng</strong> (~<strong>${format.format(info.monthlyBags25Kg)} bao 25kg</strong>) · ${info.stock} con · ${info.ageDays} ngày nuôi${savedNote}`;
+                    } else {
+                        suggestion.textContent = 'Chưa có tồn đàn chính thức để tính đề xuất theo tháng.';
+                    }
+                    renderApprovedMortality(info);
+                }
+
+                loSelect.addEventListener('change', () => {
+                    const info = feedMap[loSelect.value];
+                    monthlyInput.value = info?.savedMonthlyKg ?? '';
+                    selectBatch();
+                });
+                fillMonthly.addEventListener('click', () => {
+                    const info = feedMap[loSelect.value];
+                    if (info && info.suggestedMonthlyKg > 0) {
+                        monthlyInput.value = info.suggestedMonthlyKg;
+                        monthlyInput.focus();
+                    }
+                });
+                selectBatch();
+            }
+
+            const weeklyInput = document.getElementById('inputSoKgCamTuan');
+            if (weeklyInput && loSelect) {
+                const fillWeekly = document.getElementById('careFillWeeklyFeed');
+                const suggestion = document.getElementById('careWeeklySuggestion');
+                const format = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+
+                function selectWeeklyBatch() {
+                    const info = feedMap[loSelect.value];
+                    if (info?.savedWeeklyKg != null && !weeklyInput.value) {
+                        weeklyInput.value = info.savedWeeklyKg;
+                    }
+                    fillWeekly.disabled = !info || info.stock <= 0;
+                    if (info?.stock > 0) {
+                        const monthNote = info.savedMonthlyKg != null ? ` · Quỹ tháng: ${format.format(info.savedMonthlyKg)} kg` : '';
+                        const savedNote = info.savedWeeklyKg != null ? ` · Đã chốt tuần này: ${format.format(info.savedWeeklyKg)} kg` : '';
+                        suggestion.innerHTML = `<i class="bi bi-check-circle me-1"></i>Đề xuất Tuần ${info.weekNum}: <strong>${format.format(info.suggestedWeeklyKg)} kg/tuần</strong> (~<strong>${format.format(info.weeklyBags25Kg)} bao 25kg</strong>) · ${info.stock} con · ${info.ageDays} ngày nuôi${monthNote}${savedNote}`;
+                    } else {
+                        suggestion.textContent = 'Chưa có tồn đàn chính thức để tính đề xuất theo tuần.';
+                    }
+                }
+
+                loSelect.addEventListener('change', () => {
+                    const info = feedMap[loSelect.value];
+                    weeklyInput.value = info?.savedWeeklyKg ?? '';
+                    selectWeeklyBatch();
+                });
+                fillWeekly.addEventListener('click', () => {
+                    const info = feedMap[loSelect.value];
+                    if (info && info.suggestedWeeklyKg > 0) {
+                        weeklyInput.value = info.suggestedWeeklyKg;
+                        weeklyInput.focus();
+                    }
+                });
+                selectWeeklyBatch();
+            }
 
             function updateHint() {
                 if (!loSelect || !hint) return;
                 const info = feedMap[loSelect.value];
                 if (info && info.stock > 0) {
                     const sourceLabel = info.isFromWeeklyPlan
-                        ? `Lệnh Tuần ${info.weekNum} (Quỹ tuần: ${info.weekBudgetKg} kg)`
-                        : `Định mức giai đoạn (${info.ratePerPig} kg/con)`;
+                        ? `Định mức Tuần ${info.weekNum} (Quỹ tuần: ${info.weekBudgetKg} kg)`
+                        : `Định mức giai đoạn (${info.ratePerPig} kg/con/ngày)`;
                     const fedNote = info.alreadyFedTodayKg > 0 ? ` | Đã cấp trước đó hôm nay: ${info.alreadyFedTodayKg} kg` : '';
                     const healthNote = info.hasHealthReduction ? ` | <span class="text-danger fw-semibold">Giảm 25% do đàn có dấu hiệu bệnh</span>` : '';
                     hint.innerHTML = `<i class="bi bi-check-circle me-1"></i>Đề xuất còn lại hôm nay: <strong>${info.suggestedKg} kg</strong> (~<strong>${info.bags25Kg} bao 25kg</strong>) · ${info.stock} con · ${sourceLabel}${fedNote}${healthNote}`;
@@ -214,50 +418,102 @@
                 } else {
                     hint.classList.add('d-none');
                 }
-                updateCutdown();
             }
 
             if (new URLSearchParams(window.location.search).get('autoFill') === 'true' && btnSmart) {
                 setTimeout(() => btnSmart.click(), 50);
             }
 
-            function updateCutdown() {
-                if (!cutAlert || !cutText || !loSelect || !inputChet) return;
-                const info = feedMap[loSelect.value];
-                const dead = parseInt(inputChet.value || '0', 10);
-                if (info && info.stock > 0 && dead > 0) {
-                    const remain = Math.max(0, info.stock - dead);
-                    const saved = Math.round(dead * info.ratePerPig * 10) / 10;
-                    currentAdjustedFeed = Math.round(remain * info.ratePerPig * 10) / 10;
-                    cutText.innerHTML = `<i class="bi bi-scissors me-1"></i>Phát hiện <strong>${dead} heo chết</strong>: Tự động cắt giảm <strong>${saved} kg</strong> cám tránh thiu máng. Khẩu phần mới cho <strong>${remain} con sống</strong>: <strong>${currentAdjustedFeed} kg</strong>.`;
-                    cutAlert.classList.remove('d-none');
-                    if (chkNoDead) chkNoDead.checked = false;
-                } else {
-                    cutAlert.classList.add('d-none');
+            const modeToolbar = document.getElementById('careModeToolbar');
+            if (modeToolbar) {
+                const feedSection = document.getElementById('careFeedSection');
+                const mortalitySection = document.getElementById('careMortalitySection');
+                const autoBanner = document.getElementById('careAutoModeBanner');
+                const modeButtons = Array.from(modeToolbar.querySelectorAll('.care-mode-btn'));
+                const isManagerView = modeToolbar.dataset.isManager === 'true';
+                const initialMode = (modeToolbar.dataset.initialMode || '').toLowerCase();
+                let userPickedMode = initialMode === 'feed' || initialMode === 'mortality' || initialMode === 'full';
+                let currentMode = userPickedMode ? initialMode : 'full';
+
+                function applyCareMode(mode, autoNote) {
+                    currentMode = mode;
+                    modeButtons.forEach(btn => {
+                        const active = btn.dataset.mode === mode;
+                        btn.classList.toggle('active', active);
+                    });
+
+                    const showFeed = mode === 'feed' || mode === 'full';
+                    const showMortality = mode === 'mortality' || mode === 'full';
+
+                    if (feedSection) feedSection.classList.toggle('d-none', !showFeed);
+                    if (mortalitySection) mortalitySection.classList.toggle('d-none', !showMortality);
+
+                    if (!showFeed) {
+                        if (inputCam) inputCam.value = '';
+                        if (weeklyInput) weeklyInput.value = '';
+                    }
+                    if (!showMortality) {
+                        const deadInput = document.getElementById('inputSoConChet');
+                        if (deadInput) deadInput.value = '';
+                    }
+
+                    if (autoBanner) {
+                        if (autoNote) {
+                            autoBanner.innerHTML = `<i class="bi bi-info-circle-fill me-1"></i>${autoNote}`;
+                            autoBanner.classList.remove('d-none');
+                        } else {
+                            autoBanner.classList.add('d-none');
+                        }
+                    }
                 }
+
+                function autoDetectCareMode() {
+                    const info = loSelect ? feedMap[loSelect.value] : null;
+                    if (userPickedMode) {
+                        if (currentMode === 'mortality' && info && info.alreadyFedTodayKg > 0) {
+                            applyCareMode('mortality', `Hôm nay lô này đã cấp <strong>${info.alreadyFedTodayKg} kg</strong> cám — bạn chỉ cần ghi nhận heo chết hoặc dấu hiệu sức khỏe phát sinh.`);
+                        } else {
+                            applyCareMode(currentMode, null);
+                        }
+                        return;
+                    }
+
+                    if (!isManagerView && info && info.alreadyFedTodayKg > 0) {
+                        applyCareMode('mortality', `Hôm nay lô này đã cấp <strong>${info.alreadyFedTodayKg} kg</strong> cám — hệ thống tự chuyển sang chế độ <strong>Báo heo chết / Sức khỏe</strong> để tránh nhập trùng cám.`);
+                    } else if (isManagerView && info && info.savedWeeklyKg != null && info.savedWeeklyKg > 0) {
+                        applyCareMode('mortality', `Tuần ${info.weekNum} lô này đã chốt <strong>${info.savedWeeklyKg} kg</strong> cám — hệ thống tự chuyển sang chế độ <strong>Báo heo chết / Sức khỏe</strong> (bấm <em>Cấp cám tuần</em> nếu muốn điều chỉnh).`);
+                    } else {
+                        applyCareMode('full', null);
+                    }
+                }
+
+                modeButtons.forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        userPickedMode = true;
+                        const info = loSelect ? feedMap[loSelect.value] : null;
+                        const note = btn.dataset.mode === 'mortality' && info && info.alreadyFedTodayKg > 0
+                            ? `Hôm nay lô này đã cấp <strong>${info.alreadyFedTodayKg} kg</strong> cám — ô nhập cám đã được ẩn để tránh nhập trùng.`
+                            : null;
+                        applyCareMode(btn.dataset.mode, note);
+                    });
+                });
+
+                if (loSelect) {
+                    loSelect.addEventListener('change', autoDetectCareMode);
+                }
+                autoDetectCareMode();
             }
 
             if (loSelect) {
                 loSelect.addEventListener('change', updateHint);
                 updateHint();
             }
-            if (inputChet) {
-                inputChet.addEventListener('input', updateCutdown);
-            }
-            if (btnApplyCut) {
-                btnApplyCut.addEventListener('click', function () {
-                    if (inputCam) inputCam.value = currentAdjustedFeed;
-                });
-            }
-
             if (btnSmart) {
                 btnSmart.addEventListener('click', function () {
                     const info = loSelect ? feedMap[loSelect.value] : null;
                     if (info && info.suggestedKg > 0 && inputCam) {
                         inputCam.value = info.suggestedKg;
                     }
-                    if (chkNoDead) chkNoDead.checked = true;
-                    if (chkNoObs) chkNoObs.checked = true;
                 });
             }
 

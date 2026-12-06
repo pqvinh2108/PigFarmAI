@@ -15,7 +15,23 @@
     }
     @if (!options.Any())
     {
-        <p class="text-muted small mb-0">Hiện chưa có chuồng trống đang hoạt động.</p>
+        <div class="alert alert-warning border-warning-subtle bg-warning-subtle bg-opacity-50 small py-2 px-3 mb-2">
+            <div class="fw-semibold text-dark mb-1">
+                <i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>Hiện chưa có chuồng trống đang hoạt động
+            </div>
+            <p class="mb-2 text-secondary">
+                Theo quy tắc an toàn sinh học, mỗi chuồng chỉ chứa <strong>1 lô đang nuôi</strong> tại một thời điểm.
+                Tất cả các chuồng hiện có đều đang gắn với lô đang hoạt động.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-controller="Chuong" asp-action="Create" class="btn btn-sm btn-farm-primary">
+                    <i class="bi bi-plus-circle me-1"></i>Thêm chuồng trống mới
+                </a>
+                <a asp-controller="Chuong" asp-action="Index" class="btn btn-sm btn-light border text-dark">
+                    <i class="bi bi-house-door me-1"></i>Xem danh sách chuồng
+                </a>
+            </div>
+        </div>
     }
     <span asp-validation-for="ChuongIds" class="text-danger small"></span>
 </fieldset>

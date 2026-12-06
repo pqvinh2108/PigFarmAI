@@ -89,6 +89,14 @@ public class ChamSocCreateViewModel
     [Display(Name = "Lượng cám đã cấp (kg)")]
     public decimal? SoKgCam { get; set; }
 
+    [Range(0, 1000000, ErrorMessage = "Hạn mức cám tháng không hợp lệ")]
+    [Display(Name = "Hạn mức cám tháng (kg)")]
+    public decimal? HanMucCamThangKg { get; set; }
+
+    [Range(0, 250000, ErrorMessage = "Lượng cám theo tuần không hợp lệ")]
+    [Display(Name = "Lượng cám theo tuần (kg)")]
+    public decimal? SoKgCamTuan { get; set; }
+
     // 2. Heo chết
     [Range(0, 1000, ErrorMessage = "Số heo chết không hợp lệ")]
     [Display(Name = "Số heo chết (con)")]
@@ -244,6 +252,7 @@ public class PhieuNghiepVuListViewModel
     public DateTime? DuKienLuc { get; set; }
     public string? LyDoTuChoi { get; set; }
     public int SoLuongChiTiet { get; set; }
+    public bool CoHaoHutChamSoc { get; set; }
 }
 
 public class PhieuNghiepVuDetailViewModel
@@ -421,6 +430,39 @@ public class DieuChinhCreateViewModel
 
     public Guid RequestKey { get; set; } = Guid.NewGuid();
     public bool XacNhanNgay { get; set; }
+}
+
+public class QuickFeedBatchRowViewModel
+{
+    public long LoId { get; set; }
+    public string MaLo { get; set; } = string.Empty;
+    public string TenChuong { get; set; } = string.Empty;
+    public int SoConHienTai { get; set; }
+    public int SoNgayNuoi { get; set; }
+
+    public bool CoBienDong { get; set; }
+    public string? LyDoBienDong { get; set; }
+
+    public decimal? HanMucCamThangKg { get; set; }
+    public int TuanHienTai { get; set; }
+    public decimal? QuyCamTuanHienTaiKg { get; set; }
+    public decimal DaCapHomNayKg { get; set; }
+
+    public decimal DeXuatKg { get; set; }
+    public decimal Bao25Kg => Math.Round(DeXuatKg / 25m, 1);
+
+    public bool DuDieuKien { get; set; }
+    public string? LyDoKhongDuDieuKien { get; set; }
+    public bool Chon { get; set; }
+    public decimal SoKgNhap { get; set; }
+}
+
+public class QuickFeedViewModel
+{
+    public string RoleMode { get; set; } = "NHANVIEN"; // CHUTRAI | QUANLY | NHANVIEN
+    public int TuanHienTai { get; set; }
+    public string ThangHienTai { get; set; } = DateTime.Today.ToString("MM/yyyy");
+    public List<QuickFeedBatchRowViewModel> Items { get; set; } = [];
 }
 
 

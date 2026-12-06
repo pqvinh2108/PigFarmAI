@@ -108,6 +108,13 @@ public static class LichSuHanhDongConstants
     public const string ChotNgay = "CHOT_NGAY";
     public const string BoChotNgay = "BO_CHOT_NGAY";
     public const string NhapExcel = "NHAP_EXCEL";
+    public const string XuLyCanhBaoThuY = "XU_LY_CANH_BAO_THU_Y";
+}
+
+public static class FarmCapacityConstants
+{
+    public const int DefaultBarnCapacity = 100;
+    public const int DefaultTotalFarmCapacity = 2000;
 }
 
 

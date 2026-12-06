@@ -10,7 +10,8 @@ using PigFarmAI.Web.Services;
 namespace PigFarmAI.Web.Areas.Identity.Pages.Account.Manage;
 
 [Authorize]
-[RequestSizeLimit(AccountAvatarStore.MaxBytes + 64 * 1024)]
+[RequestSizeLimit(15 * 1024 * 1024)]
+[RequestFormLimits(MultipartBodyLengthLimit = 15 * 1024 * 1024)]
 public class IndexModel(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
@@ -128,8 +129,12 @@ public class IndexModel(
 
         try
         {
-            if (avatarFile == null || !await avatars.SaveAsync(user.Id, avatarFile, cancellationToken))
-                AvatarError = "Hãy chọn ảnh JPG hoặc PNG tối đa 2 MB.";
+            if (avatarFile == null || avatarFile.Length <= 0)
+                AvatarError = "Vui lòng chọn một tệp ảnh JPG hoặc PNG.";
+            else if (avatarFile.Length > AccountAvatarStore.MaxBytes)
+                AvatarError = $"Ảnh tải lên quá lớn ({avatarFile.Length / (1024d * 1024d):0.##} MB). Hãy chọn ảnh JPG hoặc PNG tối đa 2 MB.";
+            else if (!await avatars.SaveAsync(user.Id, avatarFile, cancellationToken))
+                AvatarError = "Định dạng ảnh không hợp lệ. Hãy chọn ảnh JPG hoặc PNG tối đa 2 MB.";
             else
                 StatusMessage = "Đã cập nhật ảnh đại diện.";
         }

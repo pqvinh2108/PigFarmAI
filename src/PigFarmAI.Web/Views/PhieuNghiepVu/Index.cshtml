@@ -127,7 +127,7 @@
                     }
                     @foreach (var item in Model)
                     {
-                        bool routineTicket = item.LoaiPhieu is "CHAM_SOC" or "CAN_MAU" or "KIEM_DEM";
+                        bool routineTicket = !item.CoHaoHutChamSoc && (item.LoaiPhieu is "CHAM_SOC" or "CAN_MAU" or "KIEM_DEM");
                         bool canRowApprove = item.TrangThai == "CHO_XAC_NHAN" && (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && routineTicket));
                         <tr>
                             @if (isChuTrai || isQuanLy)

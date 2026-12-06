@@ -136,6 +136,32 @@ static class HttpWorkflowChecks
                 Check(IsRedirect(result), id + " logs in by email using a real cookie");
             }
             var handoverLot = new LoNuoi { MaLo = "HTTP-HANDOVER" };
+            var feedUrl = $"/KeHoachCam?loId={batch.LoId}";
+            var outsideFeedUrl = $"/KeHoachCam?loId={other.LoId}";
+            var now = DateTime.Today;
+            var week = Math.Min(4, (now.Day - 1) / 7 + 1);
+            var proposalId = Guid.NewGuid();
+            using (var denied = await staff.GetAsync(outsideFeedUrl))
+                Check(Denied(denied), "staff cannot view another batch feed plan");
+            using (var quota = await Post(owner, feedUrl, "/BaoCao/SetMonthlyFeedQuota",
+                new { batch.LoId, quotaKg = 100m, returnToPlan = true }))
+                Check(IsRedirect(quota), "owner sets the monthly feed quota");
+            using (var proposal = await Post(staff, feedUrl, "/KeHoachCam/Propose",
+                new { batch.LoId, requestId = proposalId, tuan = week, soKg = 60m, lyDo = "Changed stock" }))
+                Check(IsRedirect(proposal), "staff proposes weekly feed for an assigned batch");
+            Check(!await db.KeHoachCams.Where(k => k.LoId == batch.LoId).SelectMany(k => k.CacTuan).AnyAsync(),
+                "pending proposal leaves the allocation unchanged");
+            using (var denied = await Post(staff, feedUrl, "/KeHoachCam/Review", new { id = proposalId, approve = true, soKg = 60m }))
+                Check(Denied(denied), "staff cannot approve their feed proposal");
+            using (var overLimit = await Post(manager, feedUrl, "/KeHoachCam/Review", new { id = proposalId, approve = true, soKg = 101m }))
+                Check(IsRedirect(overLimit) && await db.DeXuatCamTuans.AsNoTracking().AnyAsync(p => p.Id == proposalId && p.XetLuc == null),
+                    "over-quota approval does not close the proposal");
+            using (var approved = await Post(manager, feedUrl, "/KeHoachCam/Review", new { id = proposalId, approve = true, soKg = 55m }))
+                Check(IsRedirect(approved) && await db.DeXuatCamTuans.AsNoTracking().AnyAsync(p =>
+                    p.Id == proposalId && p.DaDuyet == true && p.SoKg == 60m && p.SoKgDuyet == 55m),
+                    "manager approves the staff proposal");
+            Check(await db.KeHoachCams.Where(k => k.LoId == batch.LoId).SelectMany(k => k.CacTuan)
+                .AnyAsync(w => w.TuanSo == week && w.SoKg == 55m), "approved proposal updates the selected week");
             var replacement = new ApplicationUser { UserName = "replacement-manager", HoTen = "Replacement manager" };
             IdentityOk(await users.CreateAsync(replacement));
             IdentityOk(await users.AddToRoleAsync(replacement, AppRoles.QuanLy));
@@ -477,7 +503,12 @@ static class HttpWorkflowChecks
             await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.TraLai);
             using (var result = await Post(staff, $"/PhieuNghiepVu/Edit/{care.PhieuId}", "/PhieuNghiepVu/EditChamSoc", new { PhieuId = care.PhieuId, careData.LoId, careData.MaPhieu, careData.SoConChet, careData.PhatSinhLuc, careData.RequestKey, careData.BieuHienQuanSat, careData.NguyenNhanChet, submitAction = "send" })) Check(IsRedirect(result), "staff edits returned ticket and resubmits");
             await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChoXacNhan);
-            await Approve(manager, care.PhieuId);
+            using (var result = await Post(manager, careUrl, "/PhieuNghiepVu/Approve", new { id = care.PhieuId }))
+                Check(Denied(result), "manager cannot approve a mortality ticket");
+            Check(!await db.SoPhatSinhs.AnyAsync(s => s.PhieuCanCuId == care.PhieuId),
+                "mortality does not post before owner approval");
+            await Approve(owner, care.PhieuId);
+            await Approve(owner, care.PhieuId);
             await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChinhThuc);
             await Stock(db, batch.LoId, 98);
             var lateMovement = await db.SoPhatSinhs.AsNoTracking().Include(s => (s as ButToanGoc)!.ChiTiet).SingleAsync(s => s.PhieuCanCuId == care.PhieuId);
@@ -565,9 +596,48 @@ static class HttpWorkflowChecks
             using (var result = await Post(manager, "/KiemDem", "/KiemDem/Reconcile", new { id = count.PhieuId })) Check(IsRedirect(result), "manager reconciles matching count");
             Check(await db.ChiTietGhiNhans.AnyAsync(d => d.PhieuId == count.PhieuId && d.DoiChieuLuc != null), "reconciliation is persisted");
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateChamSoc?loId=" + batch.LoId,
+                "/PhieuNghiepVu/CreateChamSoc", new { LoId = batch.LoId, MaPhieu = "HTTP-OWNER-EMPTY-CARE",
+                    PhatSinhLuc = openingAt.AddDays(2), SoKgCam = 200m, BieuHienQuanSat = "Unexpected field",
+                    DaKiemTraKhongChet = true, RequestKey = Guid.NewGuid(), XacNhanNgay = true, submitAction = "confirm" }))
+                Check(result.StatusCode == HttpStatusCode.OK && WebUtility.HtmlDecode(await result.Content.ReadAsStringAsync()).Contains("hạn mức cám tháng"),
+                    "owner care requires monthly feed quota or mortality even when hidden fields are submitted");
+            Check(!await db.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == "HTTP-OWNER-EMPTY-CARE"),
+                "empty owner care post is not persisted");
+            using (var result = await Post(owner, "/PhieuNghiepVu/CreateChamSoc?loId=" + batch.LoId,
+                "/PhieuNghiepVu/CreateChamSoc", new { LoId = batch.LoId, MaPhieu = "HTTP-OWNER-CONFIRM-CARE",
+                    PhatSinhLuc = openingAt.AddDays(2), HanMucCamThangKg = 150m,
+                    RequestKey = Guid.NewGuid(), XacNhanNgay = true, submitAction = "confirm" }))
+                Check(IsRedirect(result), "owner directly confirms care ticket with monthly feed quota");
+            await TicketState(db, "HTTP-OWNER-CONFIRM-CARE", TrangThaiPhieuConstants.ChinhThuc);
+            using (var qfOwner = await owner.GetAsync("/PhieuNghiepVu/QuickFeed"))
+                Check(qfOwner.StatusCode == HttpStatusCode.OK, "owner opens QuickFeed monthly allocation screen");
+            using (var qfManager = await manager.GetAsync("/PhieuNghiepVu/QuickFeed"))
+                Check(qfManager.StatusCode == HttpStatusCode.OK, "manager opens QuickFeed weekly allocation screen");
+            using (var qfStaff = await staff.GetAsync("/PhieuNghiepVu/QuickFeed"))
+                Check(qfStaff.StatusCode == HttpStatusCode.OK, "staff opens QuickFeed daily allocation screen");
+            using (var result = await Post(manager, "/PhieuNghiepVu/CreateChamSoc?loId=" + batch.LoId,
+                "/PhieuNghiepVu/CreateChamSoc", new { LoId = batch.LoId, MaPhieu = "HTTP-MGR-WEEKLY-CARE",
+                    PhatSinhLuc = openingAt.AddDays(2), SoKgCamTuan = 180m,
+                    RequestKey = Guid.NewGuid(), submitAction = "send" }))
+                Check(IsRedirect(result), "manager submits weekly feed care ticket for owner approval");
+            var mgrWeeklyTicket = await TicketState(db, "HTTP-MGR-WEEKLY-CARE", TrangThaiPhieuConstants.ChoXacNhan);
+            await Approve(owner, mgrWeeklyTicket.PhieuId);
+            await TicketState(db, "HTTP-MGR-WEEKLY-CARE", TrangThaiPhieuConstants.ChinhThuc);
+            var approvedWeekNum = Math.Clamp((openingAt.AddDays(2).Day - 1) / 7 + 1, 1, 4);
+            var approvedMonth = new DateTime(openingAt.AddDays(2).Year, openingAt.AddDays(2).Month, 1);
+            var syncedWeekKg = await db.KeHoachCams.AsNoTracking()
+                .Where(k => k.LoId == batch.LoId && k.Thang == approvedMonth)
+                .SelectMany(k => k.CacTuan)
+                .Where(t => t.TuanSo == approvedWeekNum)
+                .Select(t => t.SoKg)
+                .SingleOrDefaultAsync();
+            Check(syncedWeekKg == 180m, $"approving manager weekly care ticket updates KeHoachCam week {approvedWeekNum} to 180 kg (got {syncedWeekKg})");
+            using (var result = await Post(staff, "/PhieuNghiepVu/CreateChamSoc?loId=" + batch.LoId,
                 "/PhieuNghiepVu/CreateChamSoc", new { LoId = batch.LoId, MaPhieu = "HTTP-FCR-FEED",
-                    PhatSinhLuc = openingAt.AddDays(2), SoKgCam = 200m, RequestKey = Guid.NewGuid(), XacNhanNgay = true }))
-                Check(IsRedirect(result), "owner records feed before the final sale");
+                    PhatSinhLuc = openingAt.AddDays(2), SoKgCam = 200m, RequestKey = Guid.NewGuid() }))
+                Check(IsRedirect(result), "staff records actual feed before the final sale");
+            var feedTicket = await TicketState(db, "HTTP-FCR-FEED", TrangThaiPhieuConstants.ChoXacNhan);
+            await Approve(owner, feedTicket.PhieuId);
             await TicketState(db, "HTTP-FCR-FEED", TrangThaiPhieuConstants.ChinhThuc);
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateXuatBan?loId=" + batch.LoId, "/PhieuNghiepVu/CreateXuatBan", new { LoId = batch.LoId, MaPhieu = "HTTP-SALE", SoLuongXuat = 99, TongKhoiLuongKg = 9900, PhatSinhLuc = openingAt.AddDays(5), RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check(IsRedirect(result), "owner sells remaining stock");
             await TicketState(db, "HTTP-SALE", TrangThaiPhieuConstants.ChinhThuc);
@@ -724,7 +794,13 @@ static class HttpWorkflowChecks
                 foreach (var id in new[] { "manager", "staff" })
                     db.PhanCongs.Add(new PhanCong { LoId = other.LoId, NguoiDungId = id, TuLuc = DateTime.Today.AddDays(-60) });
                 await db.SaveChangesAsync();
-                await BrowserWorkflowChecks.RunAsync(baseUri, password, other.LoId, db);
+                var browserBatch = new LoNuoi { MaLo = "BROWSER-FLOW", Chuongs = [new Chuong
+                    { MaChuong = "BROWSER-C1", TenChuong = "Browser barn", SucChua = 200 }] };
+                db.LoNuois.Add(browserBatch);
+                foreach (var id in new[] { "manager", "staff" })
+                    db.PhanCongs.Add(new PhanCong { LoNuoi = browserBatch, NguoiDungId = id, TuLuc = DateTime.Today.AddDays(-60) });
+                await db.SaveChangesAsync();
+                await BrowserWorkflowChecks.RunAsync(baseUri, password, browserBatch.LoId, db);
             }
             // Revocation must apply to a cookie that was issued before the status change.
             db.ChangeTracker.Clear();

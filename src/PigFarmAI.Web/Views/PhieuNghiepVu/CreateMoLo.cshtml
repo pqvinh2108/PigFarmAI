@@ -46,8 +46,30 @@
                                 }
                             </select>
                             <div id="openingBatchInfo" class="form-text" aria-live="polite">
-                                @(batches.Count == 0 ? "Không có lô đủ điều kiện mở đàn." : "Chọn lô để xem chuồng và số chỗ có thể nhập.")
+                                @(batches.Count == 0 ? "Tất cả các lô đang nuôi hiện tại đều đã mở đàn." : "Chọn lô để xem chuồng và số chỗ có thể nhập.")
                             </div>
+                            @if (batches.Count == 0)
+                            {
+                                <div class="alert alert-warning border-warning-subtle bg-warning-subtle bg-opacity-50 small py-2 px-3 mt-2 mb-0">
+                                    <div class="fw-semibold text-dark mb-1">
+                                        <i class="bi bi-info-circle-fill text-warning me-1"></i>Chưa có lô trống nào để lập phiếu Mở đàn (MO_LO)
+                                    </div>
+                                    <p class="mb-2 text-secondary">
+                                        Mỗi lô chỉ được mở đàn <strong>1 lần duy nhất</strong>. Để mở đàn mới, hãy tạo một chuồng trống (chọn <em>Chưa gắn lô</em>) rồi khởi tạo hồ sơ lô nuôi mới.
+                                    </p>
+                                    @if (isChuTrai)
+                                    {
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <a asp-controller="Chuong" asp-action="Create" class="btn btn-sm btn-light border text-dark">
+                                                <i class="bi bi-house-add me-1"></i>1. Thêm chuồng trống
+                                            </a>
+                                            <a asp-controller="LoNuoi" asp-action="Create" class="btn btn-sm btn-farm-primary">
+                                                <i class="bi bi-plus-circle me-1"></i>2. Tạo hồ sơ lô mới
+                                            </a>
+                                        </div>
+                                    }
+                                </div>
+                            }
                             <span asp-validation-for="LoId" class="text-danger small"></span>
                         </div>
 

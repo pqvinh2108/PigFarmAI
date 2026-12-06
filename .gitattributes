@@ -10,3 +10,10 @@
 *.css text eol=lf
 *.sh text eol=lf
 *.ps1 text eol=crlf
+
+# GitHub Linguist: đảm bảo thống kê ngôn ngữ phản ánh đúng mã nguồn C# chính của dự án
+.agents/** linguist-vendored
+src/PigFarmAI.Web/wwwroot/lib/** linguist-vendored
+artifacts/** linguist-generated
+docs/** linguist-documentation
+*.map linguist-generated

@@ -60,44 +60,53 @@ public class BaoCaoController(
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.ChuTrai)]
-    public async Task<IActionResult> SetMonthlyFeedQuota(long loId, decimal quotaKg)
+    public async Task<IActionResult> SetMonthlyFeedQuota(long loId, decimal? quotaKg, bool returnToPlan = false, string? inlineMonth = null)
     {
         if (await authorization.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
-        if (!ModelState.IsValid || quotaKg < 0 || quotaKg > 1000000m)
+        var today = DateTime.Today;
+        if (inlineMonth != null && inlineMonth != today.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture))
+            return Conflict(new { message = "Tháng kế hoạch đã thay đổi. Vui lòng tải lại trang." });
+
+        IActionResult Finish(string message, bool saved)
         {
-            TempData["ErrorMessage"] = "Hạn mức cám tháng không hợp lệ.";
-            return RedirectToAction(nameof(Index));
+            if (inlineMonth != null)
+                return saved ? Ok(new { message, quotaKg = Math.Round(quotaKg!.Value, 1) }) : BadRequest(new { message });
+            TempData[saved ? "SuccessMessage" : "ErrorMessage"] = message;
+            return returnToPlan ? RedirectToAction("Index", "KeHoachCam", new { loId }) : RedirectToAction(nameof(Index));
         }
+
+        if (!ModelState.IsValid || quotaKg is null or < 0 or > 1000000m)
+            return Finish("Hạn mức cám tháng không hợp lệ.", false);
 
         if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } userId) return Challenge();
         string userName = User.Identity?.Name ?? "Chủ trại";
         if (!await context.LoNuois.AnyAsync(l => l.LoId == loId && l.DangHoatDong)) return NotFound();
         try
         {
-            await feedQuotaService.SetMonthlyQuotaAsync(loId, DateTime.Today.Year, DateTime.Today.Month, quotaKg, userId, userName);
-            TempData["SuccessMessage"] = $"Đã cập nhật hạn mức cám tháng {DateTime.Today:MM/yyyy} là {quotaKg:N1} kg.";
+            await feedQuotaService.SetMonthlyQuotaAsync(loId, today.Year, today.Month, quotaKg.Value, userId, userName);
+            return Finish($"Đã cập nhật hạn mức cám tháng {today:MM/yyyy} là {quotaKg:N1} kg.", true);
         }
         catch (InvalidOperationException ex)
         {
-            TempData["ErrorMessage"] = ex.Message;
+            return Finish(ex.Message, false);
         }
         catch (DbUpdateConcurrencyException)
         {
-            TempData["ErrorMessage"] = "Kế hoạch cám vừa được thay đổi. Vui lòng kiểm tra lại hạn mức và phân bổ.";
+            return Finish("Kế hoạch cám vừa được thay đổi. Vui lòng kiểm tra lại hạn mức và phân bổ.", false);
         }
-        return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetWeeklyFeedAllocations(long loId, decimal week1Kg, decimal week2Kg, decimal week3Kg, decimal week4Kg)
+    [Authorize(Roles = AppRoles.QuanLy)]
+    public async Task<IActionResult> SetWeeklyFeedAllocations(long loId, decimal week1Kg, decimal week2Kg, decimal week3Kg, decimal week4Kg, bool returnToPlan = false)
     {
         if (await authorization.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         if (!await authorization.CanManageLoAsync(User, loId)) return Forbid();
         if (!ModelState.IsValid)
         {
             TempData["ErrorMessage"] = "Số kg phân bổ tuần không hợp lệ.";
-            return RedirectToAction(nameof(Index));
+            return (returnToPlan ? RedirectToAction("Index", "KeHoachCam", new { loId }) : RedirectToAction(nameof(Index)));
         }
 
         if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { } userId) return Challenge();
@@ -115,7 +124,7 @@ public class BaoCaoController(
         {
             TempData["ErrorMessage"] = err ?? "Không thể lưu phân bổ cám 4 tuần.";
         }
-        return RedirectToAction(nameof(Index));
+        return (returnToPlan ? RedirectToAction("Index", "KeHoachCam", new { loId }) : RedirectToAction(nameof(Index)));
     }
 
     [HttpGet]

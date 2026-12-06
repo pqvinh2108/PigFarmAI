@@ -17,10 +17,7 @@
                         <span>Lập Phiếu Cân Mẫu Định Kỳ (CAN_MAU)</span>
                     </h5>
                     <div class="d-flex align-items-center gap-2">
-                        @if (Model.LoId > 0 && Model.SoDanHienTai > 0)
-                        {
-                            <span class="badge-status active">Đàn hiện tại: @Model.SoDanHienTai con</span>
-                        }
+                        <span id="badgeCanMauStock" class="badge-status active @(Model.LoId > 0 && Model.SoDanHienTai > 0 ? "" : "d-none")">Đàn hiện tại: @Model.SoDanHienTai con</span>
                         <a asp-action="Index" class="btn btn-sm btn-farm-outline">
                             <i class="bi bi-arrow-left"></i> Quay lại
                         </a>
@@ -56,6 +53,10 @@
                                 <input asp-for="MaPhieu" class="form-control" />
                                 <span asp-validation-for="MaPhieu" class="text-danger small"></span>
                             </div>
+                        </div>
+
+                        <div id="canMauBatchInfo" class="alert alert-success bg-success-subtle bg-opacity-25 border-success-subtle py-2 px-3 small mb-3 d-none" role="status">
+                            <span id="canMauBatchInfoText"></span>
                         </div>
 
                         <div class="mb-3">
@@ -158,19 +159,50 @@
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
     <script>
-        function updateCanMauBinhQuan() {
-            var con = parseFloat(document.getElementById('inputSoConCanMau')?.value) || 0;
-            var kg = parseFloat(document.getElementById('inputTongKgMau')?.value) || 0;
-            var txt = document.getElementById('txtTrongLuongBinhQuanMau');
-            if (con > 0 && kg > 0) {
-                var bq = (kg / con).toFixed(2);
-                txt.textContent = bq + ' kg/con';
-            } else {
-                txt.textContent = '-- kg/con';
+        (function () {
+            const batchMeta = @Html.Raw(ViewBag.XuatBanBatchMetaJson ?? "{}");
+            const loSelect = document.getElementById('LoId');
+            const infoBox = document.getElementById('canMauBatchInfo');
+            const infoText = document.getElementById('canMauBatchInfoText');
+            const stockBadge = document.getElementById('badgeCanMauStock');
+            const fmt = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+
+            function updateCanMauBinhQuan() {
+                const con = parseFloat(document.getElementById('inputSoConCanMau')?.value) || 0;
+                const kg = parseFloat(document.getElementById('inputTongKgMau')?.value) || 0;
+                const txt = document.getElementById('txtTrongLuongBinhQuanMau');
+                if (con > 0 && kg > 0) {
+                    txt.textContent = (kg / con).toFixed(2) + ' kg/con';
+                } else {
+                    txt.textContent = '-- kg/con';
+                }
             }
-        }
-        document.getElementById('inputSoConCanMau')?.addEventListener('input', updateCanMauBinhQuan);
-        document.getElementById('inputTongKgMau')?.addEventListener('input', updateCanMauBinhQuan);
-        updateCanMauBinhQuan();
+
+            function updateSelectedBatchInfo() {
+                const info = loSelect ? batchMeta[loSelect.value] : null;
+                if (!info) {
+                    infoBox?.classList.add('d-none');
+                    stockBadge?.classList.add('d-none');
+                    return;
+                }
+                if (stockBadge) {
+                    stockBadge.textContent = `Đàn hiện tại: ${fmt.format(info.stock)} con`;
+                    stockBadge.classList.remove('d-none');
+                }
+                if (infoBox && infoText) {
+                    const weightHtml = info.avgWeightKg != null
+                        ? ` · Bình quân gần nhất: <strong>${fmt.format(info.avgWeightKg)} kg/con</strong> <span class="text-muted">(${info.weightSource})</span> · Ước tính tổng: <strong>~${fmt.format(info.estimatedTotalKg)} kg</strong>`
+                        : ' · <span class="text-muted">Chưa có dữ liệu trọng lượng cân mẫu trước đó</span>';
+                    infoText.innerHTML = `<i class="bi bi-info-circle-fill text-success me-1"></i>Tồn đàn hiện tại: <strong>${fmt.format(info.stock)} con</strong>${weightHtml}`;
+                    infoBox.classList.remove('d-none');
+                }
+            }
+
+            loSelect?.addEventListener('change', updateSelectedBatchInfo);
+            document.getElementById('inputSoConCanMau')?.addEventListener('input', updateCanMauBinhQuan);
+            document.getElementById('inputTongKgMau')?.addEventListener('input', updateCanMauBinhQuan);
+            updateSelectedBatchInfo();
+            updateCanMauBinhQuan();
+        })();
     </script>
 }
