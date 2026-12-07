@@ -53,6 +53,8 @@
             </form>
         }
     </div>
+    @if (!owner)
+    {
     <div class="card-modern p-3 mb-3">
         <h2 class="h5">Phân bổ cám tuần</h2>
         <form asp-controller="BaoCao" asp-action="SetWeeklyFeedAllocations" method="post">
@@ -77,6 +79,7 @@
             }
         </form>
     </div>
+    }
     @if (staff && canWrite)
     {
         <form asp-action="Propose" method="post" class="card-modern p-3 mb-3">

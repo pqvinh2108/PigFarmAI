@@ -84,7 +84,9 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
 
             if (isChuTrai)
             {
+                var staffFeedApprovalIds = TicketSemantics.StaffFeedApprovalIds(context);
                 var pendingTickets = await pendingTicketsQuery
+                    .Where(p => !staffFeedApprovalIds.Contains(p.PhieuId))
                     .OrderByDescending(p => p.TaoLuc)
                     .ThenByDescending(p => p.PhieuId)
                     .Select(p => new PendingShiftTicketViewModel

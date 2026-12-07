@@ -128,7 +128,8 @@
                     @foreach (var item in Model)
                     {
                         bool routineTicket = !item.CoHaoHutChamSoc && (item.LoaiPhieu is "CHAM_SOC" or "CAN_MAU" or "KIEM_DEM");
-                        bool canRowApprove = item.TrangThai == "CHO_XAC_NHAN" && (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && routineTicket));
+                        bool canRowApprove = item.TrangThai == "CHO_XAC_NHAN" && !item.CamNhanVienChoQuanLy &&
+                            (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && routineTicket));
                         <tr>
                             @if (isChuTrai || isQuanLy)
                             {
@@ -183,7 +184,7 @@
                                 {
                                     case "CHINH_THUC":
                                         <span class="badge-status chinh-thuc">
-                                            <i class="bi bi-check-circle-fill"></i> Chính thức
+                                            <i class="bi bi-check-circle"></i> Chính thức
                                         </span>
                                         break;
                                     case "CHO_XAC_NHAN":
@@ -290,7 +291,7 @@
                     <i class="bi bi-door-open text-success"></i> Mở Đàn Mới
                 </a>
                 <a asp-action="CreateXuatBan" asp-route-loId="@currentLoId" class="btn btn-warning text-dark fw-bold shadow-sm">
-                    <i class="bi bi-truck-front-fill"></i> Xuất Bán Heo
+                    <i class="bi bi-truck-front"></i> Xuất Bán Heo
                 </a>
             }
             <a asp-action="CreateCanMau" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">

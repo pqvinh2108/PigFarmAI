@@ -15,7 +15,7 @@
                     LÔ PHỤ TRÁCH HÔM NAY
                 </span>
                 <span class="badge bg-primary-subtle text-primary p-2 rounded-3">
-                    <i class="bi bi-collection-fill fs-6"></i>
+                    <i class="bi bi-collection fs-6"></i>
                 </span>
             </div>
             <div class="fs-2 fw-bold text-dark font-monospace mb-1">
@@ -35,7 +35,7 @@
                     TIẾN ĐỘ CHỐT CA NGÀY
                 </span>
                 <span class="badge @(Model.LoChuaChotHomNay > 0 ? "bg-warning-subtle text-warning-emphasis" : "bg-success-subtle text-success") p-2 rounded-3">
-                    <i class="bi bi-calendar2-check-fill fs-6"></i>
+                    <i class="bi bi-calendar2-check fs-6"></i>
                 </span>
             </div>
             <div class="fs-2 fw-bold text-dark font-monospace mb-1">
@@ -116,7 +116,7 @@
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
                     <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-sm btn-outline-success rounded-pill px-3 d-inline-flex align-items-center gap-1 fw-semibold">
-                        <i class="bi bi-lightning-charge-fill"></i> Cấp cám nhanh tuần
+                        <i class="bi bi-lightning-charge"></i> Cấp cám nhanh tuần
                     </a>
                     <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="feed" class="btn btn-sm btn-farm-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
                         <i class="bi bi-bag-plus"></i> + Cấp cám tuần
@@ -198,10 +198,10 @@
                                     {
                                         <div class="d-flex flex-column align-items-center gap-1">
                                             <span class="badge @(b.DaCapCamHomNay ? "bg-success-subtle text-success border border-success-subtle" : "bg-warning-subtle text-warning-emphasis border border-warning-subtle")">
-                                                <i class="bi @(b.DaCapCamHomNay ? "bi-check-circle-fill" : "bi-clock") me-1"></i>@(b.DaCapCamHomNay ? "Đã cấp cám" : "Chưa cấp cám")
+                                                <i class="bi @(b.DaCapCamHomNay ? "bi-check-circle" : "bi-clock") me-1"></i>@(b.DaCapCamHomNay ? "Đã cấp cám" : "Chưa cấp cám")
                                             </span>
                                             <span class="badge @(b.DaChotHomNay ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle")">
-                                                <i class="bi @(b.DaChotHomNay ? "bi-lock-fill" : "bi-exclamation-circle") me-1"></i>@(b.DaChotHomNay ? "Đã chốt ca" : "Chưa chốt ca")
+                                                <i class="bi @(b.DaChotHomNay ? "bi-lock" : "bi-exclamation-circle") me-1"></i>@(b.DaChotHomNay ? "Đã chốt ca" : "Chưa chốt ca")
                                             </span>
                                         </div>
                                     }

@@ -1,34 +1,86 @@
 @model PigFarmAI.Web.Models.ViewModels.AdminEditUserViewModel
+@inject PigFarmAI.Web.Services.AccountAvatarStore AvatarStore
 @{
     ViewData["Title"] = "Sửa hồ sơ tài khoản";
+    var avatarVer = AvatarStore.GetVersion(Model.UserId);
+    var displayName = !string.IsNullOrWhiteSpace(Model.HoTen) ? Model.HoTen : Model.UserName;
+    var initial = !string.IsNullOrWhiteSpace(displayName) ? displayName.Trim()[..1].ToUpperInvariant() : "U";
 }
 
 <div class="page-container admin-page">
     <header class="admin-page-heading">
-        <div><h1>@ViewData["Title"]</h1><p>@Model.UserName</p></div>
-        <a asp-action="Users" class="btn btn-farm-outline">Danh sách tài khoản</a>
+        <div>
+            <span class="admin-eyebrow"><i class="bi bi-person-vcard"></i> HỒ SƠ NHÂN SỰ HỆ THỐNG</span>
+            <h1>@ViewData["Title"]</h1>
+            <p>Cập nhật thông tin liên hệ và định danh cho tài khoản <strong>@@@Model.UserName</strong>.</p>
+        </div>
+        <a asp-action="Users" class="btn btn-light border fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i>Danh sách tài khoản
+        </a>
     </header>
-    <form asp-action="EditUser" method="post" class="admin-panel p-4 col-lg-7">
-        <input asp-for="UserId" type="hidden" />
-        <input asp-for="ConcurrencyStamp" type="hidden" />
-        <div asp-validation-summary="ModelOnly" class="text-danger mb-2" role="alert"></div>
-        <div class="mb-3">
-            <label asp-for="HoTen" class="form-label"></label>
-            <input asp-for="HoTen" class="form-control" autocomplete="off" maxlength="100" required />
-            <span asp-validation-for="HoTen" class="text-danger"></span>
+
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-7">
+            <form asp-action="EditUser" method="post" class="admin-panel p-4">
+                <input asp-for="UserId" type="hidden" />
+                <input asp-for="ConcurrencyStamp" type="hidden" />
+
+                <div class="d-flex align-items-center gap-3 pb-3 mb-4 border-bottom">
+                    @if (avatarVer.HasValue)
+                    {
+                        <img src="@Url.Action("Avatar", "Home", new { userId = Model.UserId, v = avatarVer.Value })"
+                             alt="@displayName"
+                             class="admin-user-avatar" style="width: 48px; height: 48px;" />
+                    }
+                    else
+                    {
+                        <div class="admin-user-monogram is-chutrai" style="width: 48px; height: 48px; font-size: 1.05rem;">@initial</div>
+                    }
+                    <div>
+                        <div class="fw-bold text-dark fs-6">@displayName</div>
+                        <div class="small text-muted">Tên đăng nhập: <strong class="text-secondary">@@@Model.UserName</strong></div>
+                    </div>
+                </div>
+
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
+
+                <div class="mb-3">
+                    <label asp-for="HoTen" class="form-label small fw-semibold"></label>
+                    <input asp-for="HoTen" class="form-control" autocomplete="off" maxlength="100" required />
+                    <span asp-validation-for="HoTen" class="text-danger small"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Email" class="form-label small fw-semibold"></label>
+                    <input asp-for="Email" class="form-control" type="email" autocomplete="off" maxlength="256"
+                           aria-describedby="adminEmailHint" required />
+                    <div class="form-text" id="adminEmailHint">Đổi email sẽ yêu cầu tài khoản xác thực địa chỉ mới.</div>
+                    <span asp-validation-for="Email" class="text-danger small"></span>
+                </div>
+                <div class="mb-4">
+                    <label asp-for="PhoneNumber" class="form-label small fw-semibold"></label>
+                    <input asp-for="PhoneNumber" class="form-control" type="tel" autocomplete="off" maxlength="30" placeholder="VD: 0912345678" />
+                    <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
+                    <a asp-action="Users" class="btn btn-light border">Hủy bỏ</a>
+                    <button type="submit" class="btn btn-farm-primary px-4">
+                        <i class="bi bi-check2-circle me-1"></i>Lưu hồ sơ
+                    </button>
+                </div>
+            </form>
         </div>
-        <div class="mb-3">
-            <label asp-for="Email" class="form-label"></label>
-            <input asp-for="Email" class="form-control" type="email" autocomplete="off" maxlength="256"
-                   aria-describedby="adminEmailHint" required />
-            <div class="form-text" id="adminEmailHint">Đổi email sẽ yêu cầu tài khoản xác thực địa chỉ mới.</div>
-            <span asp-validation-for="Email" class="text-danger"></span>
+
+        <div class="col-lg-5">
+            <aside class="admin-panel p-4">
+                <h2 class="h6 fw-bold text-dark mb-2">
+                    <i class="bi bi-shield-check text-success me-1"></i>Lưu ý quản trị hồ sơ
+                </h2>
+                <ul class="small text-muted ps-3 mb-0 d-grid gap-2">
+                    <li>Mọi thay đổi họ tên, email hoặc số điện thoại đều được ghi nhận vào <strong>Nhật ký kiểm toán quản trị</strong>.</li>
+                    <li>Để thay đổi vai trò (<code>ADMIN</code>, <code>CHUTRAI</code>, <code>QUANLY</code>, <code>NHANVIEN</code>) hoặc đặt lại mật khẩu, thao tác trực tiếp tại trang <strong>Tài khoản và vai trò</strong>.</li>
+                </ul>
+            </aside>
         </div>
-        <div class="mb-3">
-            <label asp-for="PhoneNumber" class="form-label"></label>
-            <input asp-for="PhoneNumber" class="form-control" type="tel" autocomplete="off" maxlength="30" />
-            <span asp-validation-for="PhoneNumber" class="text-danger"></span>
-        </div>
-        <button type="submit" class="btn btn-farm-primary">Lưu hồ sơ</button>
-    </form>
+    </div>
 </div>

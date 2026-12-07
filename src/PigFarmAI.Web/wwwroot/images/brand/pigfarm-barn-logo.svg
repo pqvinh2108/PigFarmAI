@@ -1,54 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="barnRoofTop" x1="8" y1="12" x2="54" y2="28" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#aac592" />
-      <stop offset="100%" stop-color="#7f9f68" />
-    </linearGradient>
-    <linearGradient id="barnSideWall" x1="39" y1="28" x2="59" y2="44" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ca572d" />
-      <stop offset="100%" stop-color="#a53d1c" />
-    </linearGradient>
-    <linearGradient id="barnFrontWall" x1="9" y1="16" x2="39" y2="51" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#9e391e" />
-      <stop offset="100%" stop-color="#772613" />
-    </linearGradient>
-  </defs>
-
-  <!-- Đường nền đồng cỏ chân chuồng -->
-  <path d="M4 51.5 Q32 49 60 51.5 L60 54.5 Q32 53 4 54.5 Z" fill="#6b9645" opacity="0.9" />
-
-  <!-- Khối tường bên phải góc phối cảnh & chân bê tông sáng -->
-  <polygon points="39,28 58,24 58,43 39,51" fill="url(#barnSideWall)" />
-  <polygon points="39,44.5 58,38.5 58,43 39,51" fill="#ebe6dc" />
-  <line x1="44" y1="27.2" x2="44" y2="42.8" stroke="#903217" stroke-width="0.9" opacity="0.45" />
-  <line x1="49" y1="26" x2="49" y2="41.2" stroke="#903217" stroke-width="0.9" opacity="0.45" />
-  <line x1="53.5" y1="25" x2="53.5" y2="39.8" stroke="#903217" stroke-width="0.9" opacity="0.45" />
-
-  <!-- Mặt tiền hồi chữ A màu đỏ gạch -->
-  <polygon points="8,27 23.5,14.5 39,28 39,51 8,51" fill="url(#barnFrontWall)" />
-  <rect x="8" y="48.2" width="31" height="2.8" fill="#d8d1c4" />
-
-  <!-- Đường xẻ dọc vách gỗ mặt tiền -->
-  <line x1="12" y1="25.5" x2="12" y2="48.2" stroke="#601c0c" stroke-width="0.9" opacity="0.55" />
-  <line x1="35" y1="26" x2="35" y2="48.2" stroke="#601c0c" stroke-width="0.9" opacity="0.55" />
-
-  <!-- Mái tôn xanh sage rộng vươn về bên phải -->
-  <polygon points="23.5,12.5 44.5,10 61,23.5 39.5,28" fill="url(#barnRoofTop)" />
-  <line x1="30" y1="12" x2="46" y2="26.5" stroke="#d5e5c5" stroke-width="0.85" opacity="0.65" />
-  <line x1="37" y1="11.2" x2="53" y2="25" stroke="#d5e5c5" stroke-width="0.85" opacity="0.55" />
-  <!-- Viền diềm mái phía trước -->
-  <path d="M5 27.5 L23.5 12.2 L40.5 27.5 L39 29.3 L23.5 15.2 L6.5 29.2 Z" fill="#6f9058" />
-  <path d="M39.5 28 L61 23.5 L60.5 25 L39 29.3 Z" fill="#5e7d4a" />
-
-  <!-- Đèn cảm biến & biển nhỏ trên đỉnh hồi -->
-  <circle cx="23.5" cy="18.2" r="1.4" fill="#fef3c7" />
-  <rect x="21.5" y="21.8" width="4" height="2" rx="1" fill="#f3efe6" opacity="0.9" />
-
-  <!-- Cửa lùa lớn mặt tiền chuồng -->
-  <rect x="13" y="30" width="21" height="2.6" rx="1" fill="#ad4627" />
-  <rect x="15.2" y="32.6" width="16.6" height="18.4" fill="#1e1310" />
-  <rect x="13.5" y="32.6" width="4" height="18.4" fill="#822c16" />
-  <rect x="29.5" y="32.6" width="4" height="18.4" fill="#822c16" />
-  <rect x="17.5" y="45.2" width="12" height="5.8" fill="none" stroke="#9ca3af" stroke-width="1" opacity="0.7" />
+  <rect width="64" height="64" rx="11" fill="#203c2e"/>
+  <path d="M10 32 32 15l22 17M15 29v20h34V29" stroke="#f1eee4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M22 49V33h20v16M22 39h20m-20 5h20" stroke="#f1eee4" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M10 52h44" stroke="#c9aa74" stroke-width="2.5" stroke-linecap="round"/>
 </svg>
-

@@ -637,7 +637,19 @@ static class HttpWorkflowChecks
                     PhatSinhLuc = openingAt.AddDays(2), SoKgCam = 200m, RequestKey = Guid.NewGuid() }))
                 Check(IsRedirect(result), "staff records actual feed before the final sale");
             var feedTicket = await TicketState(db, "HTTP-FCR-FEED", TrangThaiPhieuConstants.ChoXacNhan);
-            await Approve(owner, feedTicket.PhieuId);
+            var pendingFeedUrl = $"/PhieuNghiepVu/PendingApproval?loId={batch.LoId}&loaiPhieu=CHAM_SOC";
+            using (var ownerQueue = await owner.GetAsync(pendingFeedUrl))
+                Check(ownerQueue.IsSuccessStatusCode &&
+                    !(await ownerQueue.Content.ReadAsStringAsync()).Contains(feedTicket.MaPhieu),
+                    "staff feed is absent from the owner's approval queue and notifications");
+            using (var managerQueue = await manager.GetAsync(pendingFeedUrl))
+                Check(managerQueue.IsSuccessStatusCode &&
+                    (await managerQueue.Content.ReadAsStringAsync()).Contains(feedTicket.MaPhieu),
+                    "staff feed is visible in the assigned manager's approval queue");
+            var feedDetails = $"/PhieuNghiepVu/Details/{feedTicket.PhieuId}";
+            using (var denied = await Post(owner, feedDetails, "/PhieuNghiepVu/Approve", new { id = feedTicket.PhieuId }))
+                Check(Denied(denied), "owner cannot directly approve a staff feed ticket");
+            await Approve(manager, feedTicket.PhieuId);
             await TicketState(db, "HTTP-FCR-FEED", TrangThaiPhieuConstants.ChinhThuc);
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateXuatBan?loId=" + batch.LoId, "/PhieuNghiepVu/CreateXuatBan", new { LoId = batch.LoId, MaPhieu = "HTTP-SALE", SoLuongXuat = 99, TongKhoiLuongKg = 9900, PhatSinhLuc = openingAt.AddDays(5), RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check(IsRedirect(result), "owner sells remaining stock");
             await TicketState(db, "HTTP-SALE", TrangThaiPhieuConstants.ChinhThuc);

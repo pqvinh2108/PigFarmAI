@@ -1,120 +1,217 @@
 @model IEnumerable<PigFarmAI.Web.Models.ViewModels.UserRoleViewModel>
+@inject PigFarmAI.Web.Services.AccountAvatarStore AvatarStore
 
 @{
     ViewData["Title"] = "Quản lý Người Dùng & Phân Quyền";
     var roles = ViewBag.AvailableRoles as string[] ?? [];
-    var pendingRoleCount = Model.Count(u => !u.Roles.Any());
+    var usersList = Model.ToList();
+    var pendingRoleCount = usersList.Count(u => !u.Roles.Any());
+    var activeCount = usersList.Count(u => u.DangHoatDong);
+    var lockedCount = usersList.Count(u => !u.DangHoatDong);
     var currentFilter = (ViewBag.RoleFilter as string ?? "ALL").ToUpperInvariant();
+
+    static (string Label, string PillClass, string MonogramClass) RoleMeta(string? role) => role switch
+    {
+        "ADMIN" => ("Quản trị viên", "role-pill-admin", "is-admin"),
+        "CHUTRAI" => ("Chủ trại", "role-pill-chutrai", "is-chutrai"),
+        "QUANLY" => ("Quản lý", "role-pill-quanly", "is-quanly"),
+        "NHANVIEN" => ("Nhân viên", "role-pill-nhanvien", "is-nhanvien"),
+        _ => ("Chờ cấp quyền", "role-pill-pending", "is-pending")
+    };
 }
 
 <div class="page-container admin-page">
     <header class="admin-page-heading">
         <div>
+            <span class="admin-eyebrow"><i class="bi bi-shield-lock"></i> QUẢN TRỊ TRUY CẬP &amp; PHÂN QUYỀN (RBAC)</span>
             <h1>Tài khoản và vai trò</h1>
-            <p>Quản lý hồ sơ, vai trò, mật khẩu và quyền đăng nhập.</p>
+            <p>Quản lý danh sách nhân sự, gán vai trò vận hành, cấp lại mật khẩu và kiểm soát trạng thái đăng nhập.</p>
         </div>
-        <button type="button" class="btn btn-farm-primary" data-bs-toggle="modal" data-bs-target="#createUserModal">
-            <partial name="_AdminIcon" model='@("add")' />Thêm tài khoản
-        </button>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Index" class="btn btn-light border fw-semibold">
+                <i class="bi bi-grid-1x2 me-1"></i>Tổng quan
+            </a>
+            <button type="button" class="btn btn-farm-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#createUserModal">
+                <partial name="_AdminIcon" model='@("add")' />Thêm tài khoản
+            </button>
+        </div>
     </header>
+
+    <!-- Summary KPI Strip -->
+    <section class="iam-stat-grid" aria-label="Thống kê tài khoản đang hiển thị">
+        <div class="iam-stat-card">
+            <div class="iam-stat-icon bg-light text-dark border"><i class="bi bi-people"></i></div>
+            <div>
+                <small>Đang hiển thị</small>
+                <strong>@usersList.Count</strong>
+            </div>
+        </div>
+        <div class="iam-stat-card">
+            <div class="iam-stat-icon bg-success-subtle text-success"><i class="bi bi-person-check"></i></div>
+            <div>
+                <small>Đang hoạt động</small>
+                <strong class="text-success">@activeCount</strong>
+            </div>
+        </div>
+        <div class="iam-stat-card">
+            <div class="iam-stat-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-hourglass-split"></i></div>
+            <div>
+                <small>Chờ cấp vai trò</small>
+                <strong class="@(pendingRoleCount > 0 ? "text-warning-emphasis" : "text-dark")">@pendingRoleCount</strong>
+            </div>
+        </div>
+        <div class="iam-stat-card">
+            <div class="iam-stat-icon bg-danger-subtle text-danger"><i class="bi bi-lock"></i></div>
+            <div>
+                <small>Đang tạm khóa</small>
+                <strong class="@(lockedCount > 0 ? "text-danger" : "text-dark")">@lockedCount</strong>
+            </div>
+        </div>
+    </section>
 
     <!-- Alert Security Guideline -->
     @if (pendingRoleCount > 0 && currentFilter != "PENDING")
     {
-        <div class="alert alert-warning border shadow-sm rounded-3 p-3 mb-4 d-flex align-items-center justify-content-between gap-3">
-            <div class="d-flex align-items-center gap-3">
-                <div class="rounded-circle bg-warning text-dark d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
-                    <partial name="_AdminIcon" model='@("shield")' />
-                </div>
-                <div>
-                    <div class="fw-bold text-dark">Có @pendingRoleCount tài khoản mới đăng ký đang chờ cấp vai trò:</div>
-                    <div class="text-muted small">Vui lòng kiểm tra và chọn vai trò thích hợp (CHUTRAI, QUANLY, NHANVIEN) để kích hoạt quyền làm việc cho nhân sự.</div>
-                </div>
+        <div class="admin-notice">
+            <partial name="_AdminIcon" model='@("shield")' />
+            <div>
+                <strong>Có @pendingRoleCount tài khoản mới đăng ký đang chờ cấp vai trò.</strong>
+                <span class="d-block small opacity-75">Kiểm tra danh tính và chỉ định vai trò (Chủ trại, Quản lý hoặc Nhân viên) để kích hoạt quyền làm việc.</span>
             </div>
-            <a asp-action="Users" asp-route-roleFilter="PENDING" class="btn btn-sm btn-dark text-nowrap">
+            <a asp-action="Users" asp-route-roleFilter="PENDING">
                 Lọc xem danh sách <partial name="_AdminIcon" model='@("arrow")' />
             </a>
         </div>
     }
 
-    <!-- Quick Role Filter Pills -->
-    <nav class="admin-filters d-flex flex-wrap gap-2 mb-3" aria-label="Lọc theo vai trò hoặc trạng thái">
-        <a asp-action="Users" asp-route-roleFilter="ALL" class="btn btn-sm @(currentFilter == "ALL" ? "btn-dark" : "btn-light border")">
+    <!-- Role Permissions Reference Matrix -->
+    <details class="mb-3">
+        <summary class="small fw-semibold text-secondary mb-2" style="cursor: pointer;">
+            <i class="bi bi-diagram-3 me-1 text-success"></i>Xem ma trận phân tách quyền hạn theo 4 vai trò hệ thống
+        </summary>
+        <div class="rbac-matrix-grid mt-2">
+            <div class="rbac-matrix-card">
+                <span class="role-pill role-pill-admin"><span class="role-pill-dot"></span>ADMIN · Quản trị viên</span>
+                <p>Quản lý tài khoản, cấp vai trò, đặt lại mật khẩu, xem nhật ký đăng nhập &amp; cấu hình AI. Không can thiệp số liệu đàn.</p>
+            </div>
+            <div class="rbac-matrix-card">
+                <span class="role-pill role-pill-chutrai"><span class="role-pill-dot"></span>CHUTRAI · Chủ trại</span>
+                <p>Toàn quyền chuồng trại, phê duyệt Mở đàn / Xuất bán / Điều chỉnh, định mức cám tháng, phân công Quản lý và báo cáo.</p>
+            </div>
+            <div class="rbac-matrix-card">
+                <span class="role-pill role-pill-quanly"><span class="role-pill-dot"></span>QUANLY · Quản lý</span>
+                <p>Điều hành các lô được giao, duyệt phiếu chăm sóc / cân mẫu (nguyên tắc 4 mắt), chốt ca ngày và phân công Nhân viên.</p>
+            </div>
+            <div class="rbac-matrix-card">
+                <span class="role-pill role-pill-nhanvien"><span class="role-pill-dot"></span>NHANVIEN · Nhân viên</span>
+                <p>Thực hiện ca trực hằng ngày: ghi nhận cấp cám, báo heo chết, quan sát sức khỏe đàn và theo dõi nhật ký lô phụ trách.</p>
+            </div>
+        </div>
+    </details>
+
+    <!-- Segmented Role Filter Bar -->
+    <nav class="admin-filter-strip" aria-label="Lọc theo vai trò hoặc trạng thái">
+        <a asp-action="Users" asp-route-roleFilter="ALL" class="admin-filter-tab @(currentFilter == "ALL" ? "is-active" : "")">
             Tất cả
         </a>
-        <a asp-action="Users" asp-route-roleFilter="PENDING" class="btn btn-sm @(currentFilter == "PENDING" ? "btn-warning text-dark fw-bold" : "btn-light border")">
+        <a asp-action="Users" asp-route-roleFilter="PENDING" class="admin-filter-tab @(currentFilter == "PENDING" ? "is-active is-warning" : "")">
             Chờ cấp quyền
             @if (pendingRoleCount > 0)
             {
-                <span class="badge bg-danger ms-1">@pendingRoleCount</span>
+                <span class="badge rounded-pill bg-danger text-white">@pendingRoleCount</span>
             }
         </a>
-        <a asp-action="Users" asp-route-roleFilter="ADMIN" class="btn btn-sm @(currentFilter == "ADMIN" ? "btn-dark" : "btn-light border")">
-            ADMIN
+        <a asp-action="Users" asp-route-roleFilter="ADMIN" class="admin-filter-tab @(currentFilter == "ADMIN" ? "is-active" : "")">
+            <span class="role-pill-dot" style="background:#334155;"></span>Quản trị viên
         </a>
-        <a asp-action="Users" asp-route-roleFilter="CHUTRAI" class="btn btn-sm @(currentFilter == "CHUTRAI" ? "btn-success" : "btn-light border")">
-            CHỦ TRẠI
+        <a asp-action="Users" asp-route-roleFilter="CHUTRAI" class="admin-filter-tab @(currentFilter == "CHUTRAI" ? "is-active" : "")">
+            <span class="role-pill-dot" style="background:#16a34a;"></span>Chủ trại
         </a>
-        <a asp-action="Users" asp-route-roleFilter="QUANLY" class="btn btn-sm @(currentFilter == "QUANLY" ? "btn-primary" : "btn-light border")">
-            QUẢN LÝ
+        <a asp-action="Users" asp-route-roleFilter="QUANLY" class="admin-filter-tab @(currentFilter == "QUANLY" ? "is-active" : "")">
+            <span class="role-pill-dot" style="background:#2563eb;"></span>Quản lý
         </a>
-        <a asp-action="Users" asp-route-roleFilter="NHANVIEN" class="btn btn-sm @(currentFilter == "NHANVIEN" ? "btn-info text-white" : "btn-light border")">
-            NHÂN VIÊN
+        <a asp-action="Users" asp-route-roleFilter="NHANVIEN" class="admin-filter-tab @(currentFilter == "NHANVIEN" ? "is-active" : "")">
+            <span class="role-pill-dot" style="background:#14b8a6;"></span>Nhân viên
         </a>
-        <a asp-action="Users" asp-route-roleFilter="LOCKED" class="btn btn-sm @(currentFilter == "LOCKED" ? "btn-danger" : "btn-light border")">
-            Bị khóa
+        <a asp-action="Users" asp-route-roleFilter="LOCKED" class="admin-filter-tab @(currentFilter == "LOCKED" ? "is-active is-danger" : "")">
+            <i class="bi bi-lock small"></i>Bị khóa
         </a>
     </nav>
 
     <!-- Search & Filter Bar -->
     <div class="filter-toolbar mb-3">
-        <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
+        <div class="search-input-wrapper flex-grow-1" style="max-width: 380px;">
             <partial name="_AdminIcon" model='@("search")' />
-            <input type="search" class="form-control" aria-label="Tìm tài khoản" placeholder="Tìm theo tên hoặc email" data-table-search="tableUsers">
+            <input type="search" class="form-control" aria-label="Tìm tài khoản" placeholder="Tìm theo họ tên, username hoặc email..." data-table-search="tableUsers">
         </div>
         <div class="d-flex align-items-center gap-2">
-            <span class="text-muted small">Hiển thị: <strong>@Model.Count()</strong> tài khoản</span>
+            <span class="text-muted small">Hiển thị: <strong class="text-dark">@usersList.Count</strong> tài khoản</span>
         </div>
     </div>
 
-    <!-- Modern Data Table -->
+    <!-- Modern IAM Data Table -->
     <div class="admin-panel">
         <div class="table-responsive-modern">
             <table class="table-farm admin-table" id="tableUsers">
                 <thead>
                     <tr>
-                        <th>TÊN ĐĂNG NHẬP / EMAIL</th>
-                        <th>HỌ VÀ TÊN</th>
+                        <th>NHÂN SỰ &amp; TÀI KHOẢN</th>
+                        <th>ĐĂNG NHẬP GẦN NHẤT</th>
                         <th class="text-center">TRẠNG THÁI</th>
                         <th>VAI TRÒ HIỆN TẠI</th>
-                        <th class="text-end">Thao tác</th>
+                        <th class="text-end">PHÂN QUYỀN &amp; THAO TÁC</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @if (!Model.Any())
+                    @if (!usersList.Any())
                     {
                         <tr>
-                            <td colspan="5" class="text-center py-4 text-muted">
+                            <td colspan="5" class="text-center py-5 text-muted">
+                                <i class="bi bi-person-x fs-2 d-block mb-2 opacity-50"></i>
                                 Không tìm thấy tài khoản nào phù hợp bộ lọc.
                             </td>
                         </tr>
                     }
                     else
                     {
-                        @foreach (var user in Model.OrderBy(u => u.Roles.Any() ? 1 : 0).ThenBy(u => u.UserName))
+                        @foreach (var user in usersList.OrderBy(u => u.Roles.Any() ? 1 : 0).ThenBy(u => u.UserName))
                         {
+                            var primaryRole = user.Roles.FirstOrDefault();
+                            var (_, _, monogramClass) = RoleMeta(primaryRole);
+                            var avatarVer = AvatarStore.GetVersion(user.UserId);
+                            var displayName = !string.IsNullOrWhiteSpace(user.HoTen) ? user.HoTen : user.UserName;
+                            var initial = !string.IsNullOrWhiteSpace(displayName) ? displayName.Trim()[..1].ToUpperInvariant() : "U";
+
                             <tr class="@(!user.Roles.Any() ? "table-warning bg-opacity-10" : "")">
                                 <td>
-                                    <div class="fw-bold text-dark">@user.UserName</div>
-                                    <small class="text-muted">@user.Email</small>
-                                    <div class="small mt-1">
-                                        <a asp-action="Activity" asp-route-userId="@user.UserId">
-                                            Lần đăng nhập cuối: @(user.LastLoginUtc?.AddHours(7).ToString("dd/MM/yyyy HH:mm") ?? "Chưa ghi nhận")
-                                        </a>
+                                    <div class="admin-user-cell">
+                                        @if (avatarVer.HasValue)
+                                        {
+                                            <img src="@Url.Action("Avatar", "Home", new { userId = user.UserId, v = avatarVer.Value })"
+                                                 alt="@displayName"
+                                                 class="admin-user-avatar" />
+                                        }
+                                        else
+                                        {
+                                            <div class="admin-user-monogram @monogramClass" aria-hidden="true">@initial</div>
+                                        }
+                                        <div class="min-w-0">
+                                            <div class="fw-bold text-dark text-truncate">@displayName</div>
+                                            <div class="small text-muted text-truncate">
+                                                <span class="fw-semibold text-secondary">@@@user.UserName</span>
+                                                @if (!string.IsNullOrWhiteSpace(user.Email))
+                                                {
+                                                    <span> · @user.Email</span>
+                                                }
+                                            </div>
+                                        </div>
                                     </div>
                                 </td>
                                 <td>
-                                    <span class="fw-semibold">@user.HoTen</span>
+                                    <a asp-action="Activity" asp-route-userId="@user.UserId" class="text-decoration-none small text-secondary d-inline-flex align-items-center gap-1" title="Xem nhật ký đăng nhập">
+                                        <i class="bi bi-clock-history text-muted"></i>
+                                        @(user.LastLoginUtc?.AddHours(7).ToString("dd/MM/yyyy HH:mm") ?? "Chưa đăng nhập")
+                                    </a>
                                 </td>
                                 <td class="text-center">
                                     @if (user.DangHoatDong)
@@ -135,48 +232,45 @@
                                     {
                                         foreach (var r in user.Roles)
                                         {
-                                            var badgeColor = r switch {
-                                                "ADMIN" => "dark",
-                                                "CHUTRAI" => "success",
-                                                "QUANLY" => "primary",
-                                                "NHANVIEN" => "info",
-                                                _ => "secondary"
-                                            };
-                                            <span class="badge bg-@badgeColor text-white me-1">@r</span>
+                                            var (rLabel, rPill, _) = RoleMeta(r);
+                                            <span class="role-pill @rPill me-1">
+                                                <span class="role-pill-dot"></span>@rLabel
+                                            </span>
                                         }
                                     }
                                     else
                                     {
-                                        <span class="badge bg-warning text-dark border">Chờ cấp quyền</span>
+                                        <span class="role-pill role-pill-pending">
+                                            <span class="role-pill-dot"></span>Chờ cấp quyền
+                                        </span>
                                     }
                                 </td>
                                 <td class="text-end">
                                     <div class="d-inline-flex flex-wrap justify-content-end align-items-center gap-2">
-                                        <a asp-action="EditUser" asp-route-userId="@user.UserId" class="btn btn-sm btn-light border"
-                                           aria-label="Sửa hồ sơ @user.UserName">Sửa hồ sơ</a>
-                                        @if (!user.DangHoatDong)
-                                        {
-                                            <a asp-action="DeleteUser" asp-route-userId="@user.UserId" class="btn btn-sm btn-light border text-danger"
-                                               aria-label="Xóa tài khoản @user.UserName">Xóa</a>
-                                        }
                                         <!-- Form đổi vai trò -->
-                                        <form asp-action="AssignRole" method="post" class="d-inline-flex align-items-center gap-1">
+                                        <form asp-action="AssignRole" method="post" class="admin-role-assign-group">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="userId" value="@user.UserId" />
-                                            <select name="roleName" class="form-select form-select-sm" style="width: auto;">
+                                            <select name="roleName" class="form-select form-select-sm" style="width: auto;" aria-label="Chọn vai trò cho @user.UserName">
                                                 <option value="" disabled selected="@(!user.Roles.Any())">Chọn vai trò</option>
                                                 @foreach (var role in roles)
                                                 {
-                                                    <option value="@role" selected="@(user.Roles.Contains(role))">@role</option>
+                                                    var (optLabel, _, _) = RoleMeta(role);
+                                                    <option value="@role" selected="@(user.Roles.Contains(role))">@optLabel (@role)</option>
                                                 }
                                             </select>
-                                            <button type="submit" class="btn btn-sm btn-light border text-primary" title="Lưu vai trò">
-                                                <partial name="_AdminIcon" model='@("check")' /> Gán
+                                            <button type="submit" class="btn btn-sm btn-farm-primary" title="Lưu vai trò">
+                                                Gán
                                             </button>
                                         </form>
 
+                                        <a asp-action="EditUser" asp-route-userId="@user.UserId" class="btn btn-sm btn-light border"
+                                           aria-label="Sửa hồ sơ @user.UserName" title="Sửa hồ sơ">
+                                            <i class="bi bi-pencil-square me-1"></i>Sửa
+                                        </a>
+
                                         <!-- Nút mở modal Đặt lại mật khẩu -->
-                                        <button type="button" class="btn btn-sm btn-light border text-warning" 
+                                        <button type="button" class="btn btn-sm btn-light border text-warning-emphasis"
                                                 title="Đặt lại mật khẩu cho người dùng này"
                                                 aria-label="Đặt lại mật khẩu"
                                                 data-reset-user="@user.UserId" data-reset-name="@user.UserName" data-reset-full-name="@user.HoTen">
@@ -187,13 +281,19 @@
                                         <form asp-action="ToggleUserStatus" method="post" class="d-inline">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="userId" value="@user.UserId" />
-                                            <button type="submit" class="btn btn-sm btn-light border @(user.DangHoatDong ? "text-danger" : "text-success")" 
+                                            <button type="submit" class="btn btn-sm btn-light border @(user.DangHoatDong ? "text-danger" : "text-success")"
                                                     title="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
                                                     aria-label="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
                                                     onclick="return confirm('Xác nhận đổi trạng thái đăng nhập của tài khoản?');">
                                                 <partial name="_AdminIcon" model='@(user.DangHoatDong ? "lock" : "unlock")' />
                                             </button>
                                         </form>
+
+                                        @if (!user.DangHoatDong)
+                                        {
+                                            <a asp-action="DeleteUser" asp-route-userId="@user.UserId" class="btn btn-sm btn-outline-danger"
+                                               aria-label="Xóa tài khoản @user.UserName" title="Xóa vĩnh viễn tài khoản">Xóa</a>
+                                        }
                                     </div>
                                 </td>
                             </tr>
@@ -208,48 +308,53 @@
 <!-- Modal Thêm Người Dùng Mới (Direct Provisioning) -->
 <div class="modal fade" id="createUserModal" tabindex="-1" aria-labelledby="createUserModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <form asp-action="CreateUser" method="post">
                 @Html.AntiForgeryToken()
-                <div class="modal-header bg-light">
-                    <h5 class="modal-title fw-bold text-dark" id="createUserModalLabel">
-                        <partial name="_AdminIcon" model='@("add")' />Thêm Tài Khoản Người Dùng Mới
+                <div class="modal-header bg-white border-bottom py-3 px-4">
+                    <h5 class="modal-title fw-bold text-dark fs-6 d-flex align-items-center gap-2" id="createUserModalLabel">
+                        <span class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                            <i class="bi bi-person-plus"></i>
+                        </span>
+                        <span>Thêm Tài Khoản Người Dùng Mới</span>
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-4">
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Tên đăng nhập (Username) <span class="text-danger">*</span></label>
-                        <input type="text" name="UserName" class="form-control" placeholder="vd: nguyenvanan" required minlength="3" maxlength="50" autocomplete="off" />
-                        <div class="form-text">Dùng để đăng nhập vào hệ thống, không dấu cách.</div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Họ và tên nhân sự <span class="text-danger">*</span></label>
-                        <input type="text" name="HoTen" class="form-control" placeholder="vd: Nguyễn Văn An" required maxlength="100" />
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Địa chỉ Email <span class="text-danger">*</span></label>
-                        <input type="email" name="Email" class="form-control" placeholder="vd: an.nguyen@pigfarm.vn" required />
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Mật khẩu khởi tạo <span class="text-danger">*</span></label>
-                        <input type="password" name="Password" class="form-control" placeholder="≥ 8 ký tự, hoa, thường, số & ký tự đặc biệt" required minlength="8" autocomplete="new-password" />
-                        <div class="form-text">Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số, ký tự đặc biệt và không chứa tên đăng nhập.</div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Vai trò hệ thống <span class="text-danger">*</span></label>
-                        <select name="Role" class="form-select" required>
-                            <option value="" disabled>-- Chọn vai trò chỉ định --</option>
-                            <option value="NHANVIEN" selected>NHÂN VIÊN (Chăm sóc đàn, ghi nhật ký, cân mẫu)</option>
-                            <option value="QUANLY">QUẢN LÝ (Giám sát chuồng, lập lô, duyệt phiếu)</option>
-                            <option value="CHUTRAI">CHỦ TRẠI (Toàn quyền trang trại, xuất bán, báo cáo)</option>
-                            <option value="ADMIN">ADMIN (Quản trị hệ thống & bảo mật)</option>
-                        </select>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Tên đăng nhập <span class="text-danger">*</span></label>
+                            <input type="text" name="UserName" class="form-control" placeholder="vd: nguyenvanan" required minlength="3" maxlength="50" autocomplete="off" />
+                            <div class="form-text">Không dấu cách.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Họ và tên nhân sự <span class="text-danger">*</span></label>
+                            <input type="text" name="HoTen" class="form-control" placeholder="vd: Nguyễn Văn An" required maxlength="100" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Địa chỉ Email <span class="text-danger">*</span></label>
+                            <input type="email" name="Email" class="form-control" placeholder="vd: an.nguyen@pigfarm.vn" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Mật khẩu khởi tạo <span class="text-danger">*</span></label>
+                            <input type="password" name="Password" class="form-control" placeholder="≥ 8 ký tự, hoa, thường, số & ký tự đặc biệt" required minlength="8" autocomplete="new-password" />
+                            <div class="form-text">Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số, ký tự đặc biệt và không chứa tên đăng nhập.</div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Vai trò hệ thống <span class="text-danger">*</span></label>
+                            <select name="Role" class="form-select" required>
+                                <option value="" disabled>-- Chọn vai trò chỉ định --</option>
+                                <option value="NHANVIEN" selected>Nhân viên (Chăm sóc đàn, ghi nhật ký, cân mẫu)</option>
+                                <option value="QUANLY">Quản lý (Giám sát chuồng, duyệt phiếu, chốt ca)</option>
+                                <option value="CHUTRAI">Chủ trại (Toàn quyền trang trại, xuất bán, báo cáo)</option>
+                                <option value="ADMIN">Quản trị viên (Quản trị tài khoản &amp; bảo mật)</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-farm-primary shadow-sm">
+                <div class="modal-footer bg-light border-top py-3 px-4">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy bỏ</button>
+                    <button type="submit" class="btn btn-farm-primary shadow-sm px-4">
                         <partial name="_AdminIcon" model='@("check")' /> Tạo tài khoản
                     </button>
                 </div>
@@ -261,13 +366,16 @@
 <!-- Modal Đặt Lại Mật Khẩu (Password Reset) -->
 <div class="modal fade" id="resetPasswordModal" tabindex="-1" aria-labelledby="resetPasswordModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <form asp-action="ResetPassword" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="resetUserId" name="UserId" value="" />
-                <div class="modal-header bg-light">
-                    <h5 class="modal-title fw-bold text-dark" id="resetPasswordModalLabel">
-                        <partial name="_AdminIcon" model='@("key")' />Đặt Lại Mật Khẩu Người Dùng
+                <div class="modal-header bg-white border-bottom py-3 px-4">
+                    <h5 class="modal-title fw-bold text-dark fs-6 d-flex align-items-center gap-2" id="resetPasswordModalLabel">
+                        <span class="rounded-circle bg-warning-subtle text-warning-emphasis d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                            <i class="bi bi-key"></i>
+                        </span>
+                        <span>Đặt Lại Mật Khẩu Người Dùng</span>
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -276,8 +384,8 @@
                         <div class="text-muted small">Đang đặt lại mật khẩu cho tài khoản:</div>
                         <div class="fw-bold fs-6 text-dark" id="resetUserDisplay"></div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Mật khẩu mới <span class="text-danger">*</span></label>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Mật khẩu mới <span class="text-danger">*</span></label>
                         <div class="input-group">
                             <input type="password" id="resetNewPassword" name="NewPassword" class="form-control" placeholder="≥ 8 ký tự, hoa, thường, số & ký tự đặc biệt" required minlength="8" />
                             <button class="btn btn-outline-secondary" type="button" aria-label="Hiện hoặc ẩn mật khẩu" onclick="togglePasswordVisibility('resetNewPassword')">
@@ -287,9 +395,9 @@
                         <div class="form-text">Mật khẩu mới có hiệu lực ngay sau khi lưu. Người dùng sẽ dùng mật khẩu này để đăng nhập lại.</div>
                     </div>
                 </div>
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-warning text-dark fw-bold shadow-sm">
+                <div class="modal-footer bg-light border-top py-3 px-4">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy bỏ</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold shadow-sm px-4">
                         <partial name="_AdminIcon" model='@("check")' /> Cập nhật mật khẩu
                     </button>
                 </div>

@@ -14,8 +14,9 @@
         ? Model.ChiTiets.Where(row => row.LoaiGhiNhan is not ("CHET" or "QUAN_SAT")).ToList()
         : Model.ChiTiets;
 
+    bool camNhanVienChoQuanLy = ViewBag.CamNhanVienChoQuanLy == true;
     bool canApprove = false;
-    if (Model.TrangThai == "CHO_XAC_NHAN")
+    if (Model.TrangThai == "CHO_XAC_NHAN" && !camNhanVienChoQuanLy)
     {
         if (Model.LoaiPhieu == "MO_LO" || Model.LoaiPhieu == "XUAT_BAN" || Model.LoaiPhieu == "DIEU_CHINH")
         {
@@ -28,7 +29,7 @@
         }
     }
 
-    bool canReject = (isChuTrai || (isQuanLy && !isCreator && (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU" || Model.LoaiPhieu == "KIEM_DEM"))) && (Model.TrangThai == "CHO_XAC_NHAN");
+    bool canReject = !camNhanVienChoQuanLy && (isChuTrai || (isQuanLy && !isCreator && (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU" || Model.LoaiPhieu == "KIEM_DEM"))) && (Model.TrangThai == "CHO_XAC_NHAN");
     bool canCancel = (isCreator || isChuTrai || isQuanLy) && (Model.TrangThai != "CHINH_THUC" && Model.TrangThai != "HUY");
     bool canSend = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
     bool canEdit = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
@@ -54,7 +55,7 @@
     {
         <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border-start border-warning border-4 shadow-sm">
             <div class="d-flex align-items-start gap-3">
-                <i class="bi bi-lock-fill fs-4 text-warning-emphasis mt-1"></i>
+                <i class="bi bi-lock fs-4 text-warning-emphasis mt-1"></i>
                 <div>
                     <h6 class="fw-bold mb-1 text-dark">
                         Ngày nghiệp vụ @firstClosedJournal.Ngay.ToString("dd/MM/yyyy") của lô @Model.MaLo đang ở trạng thái Đã chốt
@@ -76,7 +77,7 @@
             {
                 <button type="button" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm"
                         data-bs-toggle="modal" data-bs-target="#reopenDayModal">
-                    <i class="bi bi-unlock-fill me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy") Ngay
+                    <i class="bi bi-unlock me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy") Ngay
                 </button>
             }
         </div>
@@ -86,7 +87,7 @@
     {
         <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border-start border-warning border-4 shadow-sm">
             <div class="d-flex align-items-start gap-3">
-                <i class="bi bi-door-open-fill fs-4 text-warning-emphasis mt-1"></i>
+                <i class="bi bi-door-open fs-4 text-warning-emphasis mt-1"></i>
                 <div>
                     <h6 class="fw-bold mb-1 text-dark">Lô @Model.MaLo chưa được mở đàn (MO_LO)</h6>
                     <div class="small text-secondary">
@@ -103,7 +104,7 @@
     @if (Model.TrangThai == "TRA_LAI")
     {
         <div class="alert alert-danger d-flex align-items-center mb-4 border-start border-danger border-4 shadow-sm">
-            <i class="bi bi-exclamation-octagon-fill fs-3 text-danger me-3"></i>
+            <i class="bi bi-exclamation-octagon fs-3 text-danger me-3"></i>
             <div>
                 <h6 class="fw-bold mb-1 text-danger">Phiếu này đã bị cấp trên từ chối / trả lại yêu cầu chỉnh sửa</h6>
                 <div><strong>Lý do từ chối:</strong> @(string.IsNullOrEmpty(Model.LyDoTuChoi) ? (string.IsNullOrEmpty(Model.GhiChu) ? "Cần kiểm tra và cập nhật lại thông tin theo yêu cầu." : Model.GhiChu) : Model.LyDoTuChoi)</div>
@@ -121,7 +122,7 @@
                 @switch (Model.TrangThai)
                 {
                     case "CHINH_THUC":
-                        <span class="badge-status chinh-thuc"><i class="bi bi-check-circle-fill"></i> Chính thức</span>
+                        <span class="badge-status chinh-thuc"><i class="bi bi-check-circle"></i> Chính thức</span>
                         break;
                     case "CHO_XAC_NHAN":
                         <span class="badge-status cho-xac-nhan"><i class="bi bi-hourglass-split"></i> Chờ xác nhận</span>
@@ -275,7 +276,7 @@
                 @if (isChuTrai && creatorIsManager && Model.TrangThai == "CHO_XAC_NHAN")
                 {
                     <div class="alert alert-warning py-2 px-3 small mb-3">
-                        <i class="bi bi-people-fill me-1"></i><strong>Kiểm soát chéo 4 mắt:</strong> Phiếu này do Quản lý trực tiếp lập và gửi lên — bắt buộc Chủ trang trại kiểm tra và phê duyệt.
+                        <i class="bi bi-people me-1"></i><strong>Kiểm soát chéo 4 mắt:</strong> Phiếu này do Quản lý trực tiếp lập và gửi lên — bắt buộc Chủ trang trại kiểm tra và phê duyệt.
                     </div>
                 }
 
@@ -483,7 +484,7 @@
                 {
                     <button type="button" class="btn btn-warning text-dark fw-bold"
                             data-bs-toggle="modal" data-bs-target="#reopenDayModal">
-                        <i class="bi bi-unlock-fill me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy")
+                        <i class="bi bi-unlock me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy")
                     </button>
                 }
                 @if (needsOpeningBatch)
@@ -599,7 +600,7 @@
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="returnUrl" value="@detailsReturnUrl" />
                     <div class="modal-header bg-warning text-dark">
-                        <h5 class="modal-title"><i class="bi bi-unlock-fill me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy")</h5>
+                        <h5 class="modal-title"><i class="bi bi-unlock me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy")</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body p-4">
@@ -612,7 +613,7 @@
                     <div class="modal-footer bg-light border-0">
                         <button type="button" class="btn btn-farm-secondary" data-bs-dismiss="modal">Đóng</button>
                         <button type="submit" class="btn btn-warning text-dark fw-bold">
-                            <i class="bi bi-unlock-fill me-1"></i> Xác Nhận Mở Chốt Ngay
+                            <i class="bi bi-unlock me-1"></i> Xác Nhận Mở Chốt Ngay
                         </button>
                     </div>
                 </form>

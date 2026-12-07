@@ -108,8 +108,19 @@ public partial class PhieuNghiepVuController : Controller
             targetRoles));
     }
 
+    private async Task NotifyStaffFeedResubmissionAsync(PhieuNghiepVu ticket, string actorId)
+    {
+        if (!await TicketSemantics.StaffFeedApprovalIds(_context).ContainsAsync(ticket.PhieuId)) return;
+        await NotifyBatchStakeholdersAsync(ticket.LoId, actorId, "SUBMITTED", "Phiếu cám chờ Quản lý duyệt",
+            $"Phiếu {ticket.MaPhieu} đã được gửi chờ duyệt.", Url.Action(nameof(Details), new { id = ticket.PhieuId }),
+            notifyAssignedManagers: true);
+    }
+
     // GET: PhieuNghiepVu
-    public async Task<IActionResult> Index(long? loId, string? loaiPhieu, string? trangThai)
+    public Task<IActionResult> Index(long? loId, string? loaiPhieu, string? trangThai) =>
+        TicketIndexAsync(loId, loaiPhieu, trangThai, pendingOnly: false);
+
+    private async Task<IActionResult> TicketIndexAsync(long? loId, string? loaiPhieu, string? trangThai, bool pendingOnly)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
@@ -128,6 +139,9 @@ public partial class PhieuNghiepVuController : Controller
         }
 
         IQueryable<PhieuNghiepVu> query = _context.PhieuNghiepVus.AsNoTracking();
+        var staffFeedApprovalIds = TicketSemantics.StaffFeedApprovalIds(_context);
+        if (pendingOnly && isChuTrai)
+            query = query.Where(p => !staffFeedApprovalIds.Contains(p.PhieuId));
 
         if (!isChuTrai)
         {
@@ -170,6 +184,7 @@ public partial class PhieuNghiepVuController : Controller
                 SoChungTu = p.SoChungTu,
                 DuKienLuc = p.DuKienLuc,
                 SoLuongChiTiet = p.ChiTietGhiNhans.Count,
+                CamNhanVienChoQuanLy = isChuTrai && staffFeedApprovalIds.Contains(p.PhieuId),
                 CoHaoHutChamSoc = p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
                     p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon > 0)
             })
@@ -209,7 +224,7 @@ public partial class PhieuNghiepVuController : Controller
 
         if (!isChuTrai && !isQuanLy) return Forbid(); // Nhân viên không có quyền duyệt phiếu
 
-        return await Index(loId, loaiPhieu, TrangThaiPhieuConstants.ChoXacNhan);
+        return await TicketIndexAsync(loId, loaiPhieu, TrangThaiPhieuConstants.ChoXacNhan, pendingOnly: true);
     }
 
     // GET: PhieuNghiepVu/Details/5
@@ -332,6 +347,8 @@ public partial class PhieuNghiepVuController : Controller
         ViewBag.IsChuTrai = isChuTrai;
         ViewBag.IsQuanLy = isQuanLy;
         ViewBag.IsNhanVien = isNhanVien;
+        ViewBag.CamNhanVienChoQuanLy = isChuTrai && phieu.TrangThai == TrangThaiPhieuConstants.ChoXacNhan &&
+            await TicketSemantics.StaffFeedApprovalIds(_context).ContainsAsync(phieu.PhieuId);
         ViewBag.CurrentUserId = user?.Id;
         await LoadAttachmentsAsync(phieu, canAccess, isChuTrai || isQuanLy, isNhanVien, user?.Id);
 
@@ -920,13 +937,14 @@ public partial class PhieuNghiepVuController : Controller
                 }
                 else if (!isDraft)
                 {
-                    bool hasMortality = model.SoConChet.HasValue && model.SoConChet.Value > 0;
+                    bool hasMortality = TicketSemantics.HasCareMortality(phieu);
+                    bool managerOnly = await TicketSemantics.StaffFeedApprovalIds(_context).ContainsAsync(phieu.PhieuId);
                     await NotifyBatchStakeholdersAsync(
                         lo.LoId, user.Id, "SUBMITTED",
                         "Phiếu chăm sóc mới chờ duyệt",
                         $"{actorName} vừa gửi phiếu {phieu.MaPhieu} (Lô {lo.MaLo}) chờ phê duyệt.",
                         detailsUrl,
-                        notifyOwners: true,
+                        notifyOwners: !managerOnly,
                         notifyAssignedManagers: isNhanVien && !hasMortality);
                 }
 
@@ -1053,7 +1071,6 @@ public partial class PhieuNghiepVuController : Controller
 
                 decimal alreadyFedTodayKg = fedTodayByLo.TryGetValue(loId, out var fed) ? fed : 0m;
                 decimal remainingTodayKg = Math.Max(0m, Math.Round((dailyCmdKg * healthFactor) - alreadyFedTodayKg, 1));
-                decimal bags25Kg = Math.Round(remainingTodayKg / 25m, 1);
                 decimal suggestedMonthlyKg = Math.Min(1000000m, Math.Round(curveDailyKg * DateTime.DaysInMonth(today.Year, today.Month), 1));
                 decimal monthlyBags25Kg = Math.Round(suggestedMonthlyKg / 25m, 1);
                 decimal suggestedWeeklyKg = Math.Min(250000m, Math.Round(curveDailyKg * 7m, 1));
@@ -1089,7 +1106,6 @@ public partial class PhieuNghiepVuController : Controller
                     isFromWeeklyPlan,
                     weekNum,
                     weekBudgetKg,
-                    bags25Kg,
                     savedMonthlyKg = mq?.QuotaKg,
                     suggestedMonthlyKg,
                     monthlyBags25Kg,
@@ -1406,6 +1422,7 @@ public partial class PhieuNghiepVuController : Controller
         if (LoaiPhieuConstants.IsLifecycle(phieu.LoaiPhieu)) return Forbid();
         if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
         if (!isChuTrai && TicketSemantics.HasCareMortality(phieu)) return Forbid();
+        if (isChuTrai && await TicketSemantics.StaffFeedApprovalIds(_context).ContainsAsync(id)) return Forbid();
 
         // Idempotency: Nếu phiếu đã chính thức rồi thì trả về thành công không ghi trùng
         if (phieu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
@@ -1591,6 +1608,9 @@ public partial class PhieuNghiepVuController : Controller
         int approvedCount = 0;
         int skippedCount = 0;
 
+        var managerOnlyIds = isChuTrai
+            ? (await TicketSemantics.StaffFeedApprovalIds(_context).Where(id => selectedIds.Contains(id)).ToListAsync()).ToHashSet()
+            : new HashSet<long>();
         foreach (var id in selectedIds.Distinct())
         {
             var phieu = await _context.PhieuNghiepVus
@@ -1614,7 +1634,7 @@ public partial class PhieuNghiepVuController : Controller
                 continue;
             }
 
-            if ((!isChuTrai && (phieu.NguoiLapId == user.Id || hasWeeklyFeedNote)) || TicketSemantics.HasCareMortality(phieu))
+            if (managerOnlyIds.Contains(id) || (!isChuTrai && (phieu.NguoiLapId == user.Id || hasWeeklyFeedNote)) || TicketSemantics.HasCareMortality(phieu))
             {
                 skippedCount++;
                 continue;
@@ -1710,6 +1730,7 @@ public partial class PhieuNghiepVuController : Controller
         if (phieu == null) return NotFound();
         if (LoaiPhieuConstants.IsLifecycle(phieu.LoaiPhieu)) return Forbid();
         if (!await _authService.CanManageLoAsync(User, phieu.LoId)) return Forbid();
+        if (isChuTrai && await TicketSemantics.StaffFeedApprovalIds(_context).ContainsAsync(id)) return Forbid();
 
         // Kiểm tra thẩm quyền trả lại theo loại phiếu (đồng bộ với Approve)
         if (phieu.LoaiPhieu == LoaiPhieuConstants.MoLo || phieu.LoaiPhieu == LoaiPhieuConstants.XuatBan || phieu.LoaiPhieu == LoaiPhieuConstants.DieuChinh)
@@ -1860,6 +1881,7 @@ public partial class PhieuNghiepVuController : Controller
         await _soPhatSinhService.AddAuditLogAsync(user.Id, phieu.PhieuId, LichSuHanhDongConstants.GuiXacNhan,
             $"Gửi phiếu {phieu.MaPhieu} chờ xác nhận.");
         await _context.SaveChangesAsync();
+        await NotifyStaffFeedResubmissionAsync(phieu, user.Id);
 
         TempData["SuccessMessage"] = $"Đã gửi phiếu {phieu.MaPhieu} đến cấp quản lý chờ phê duyệt.";
         return RedirectToAction(nameof(Details), new { id });
@@ -2470,6 +2492,8 @@ public partial class PhieuNghiepVuController : Controller
                 TempData["SuccessMessage"] = sendNow
                     ? $"Đã cập nhật và gửi lại phiếu chăm sóc {phieu.MaPhieu} chờ phê duyệt."
                     : $"Đã lưu thay đổi cho phiếu chăm sóc {phieu.MaPhieu}.";
+                if (sendNow)
+                    await NotifyStaffFeedResubmissionAsync(phieu, user.Id);
                 return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
             }
             catch (Exception ex)

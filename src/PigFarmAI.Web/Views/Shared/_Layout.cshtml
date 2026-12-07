@@ -53,7 +53,12 @@
         if (owner || manager)
         {
             var pending = tickets.Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan);
-            if (!owner)
+            if (owner)
+            {
+                var staffFeedApprovalIds = PigFarmAI.Web.Services.TicketSemantics.StaffFeedApprovalIds(DbContext);
+                pending = pending.Where(p => !staffFeedApprovalIds.Contains(p.PhieuId));
+            }
+            else
             {
                 var permittedLoIds = await AuthService.GetPermittedLoIdsAsync(User);
                 pending = pending.Where(p => permittedLoIds.Contains(p.LoId) && p.NguoiLapId != account.Id &&
@@ -82,7 +87,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] · PigFarmAI</title>
-    <link rel="icon" type="image/svg+xml" href="~/favicon.svg" asp-append-version="true" />
+    <link rel="icon" type="image/png" href="~/images/brand/pigfarmai-emblem.png" asp-append-version="true" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" />
@@ -93,6 +98,7 @@
     {
         <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
     }
+    <link rel="stylesheet" href="~/css/farm-visual.css" asp-append-version="true" />
 </head>
 <body class="farm-workspace" data-list-page="@(action == "Index" || action == "Users" || action == "PendingApproval" ? "true" : "false")">
 <a class="skip-link" href="#mainContent">Đến nội dung chính</a>
@@ -102,7 +108,7 @@
         <div class="sidebar-header">
             <a class="sidebar-brand" asp-controller="Home" asp-action="Index">
                 <span class="sidebar-brand-icon">
-                    <img src="~/images/brand/pigfarm-barn-logo.svg" class="brand-logo-img" alt="PigFarmAI" aria-hidden="true" asp-append-version="true" />
+                    <img src="~/images/brand/pigfarmai-emblem.png" class="brand-logo-img" alt="PigFarmAI" aria-hidden="true" asp-append-version="true" />
                 </span>
                 <span class="sidebar-brand-text">
                     <span class="title">PigFarm<span class="brand-ai">AI</span></span>
@@ -127,11 +133,11 @@
             <!-- SIDEBAR DÀNH RIÊNG CHO CHỦ TRANG TRẠI (QUẢN TRỊ VĨ MÔ & TÀI SẢN) -->
             <div class="sidebar-group-title">TỔNG QUAN & TÀI SẢN</div>
             <nav class="sidebar-nav">
-                <a class="nav-link @(controller == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index"><i class="bi bi-grid-1x2-fill"></i><span>Tổng quan toàn trại</span></a>
-                <a class="nav-link @(controller == "Chuong" ? "active" : "")" asp-controller="Chuong" asp-action="Index"><i class="bi bi-house-door-fill"></i><span>Quản lý chuồng nuôi</span></a>
-                <a class="nav-link @(controller == "LoNuoi" && action != "NhapExcel" ? "active" : "")" asp-controller="LoNuoi" asp-action="Index"><i class="bi bi-collection-fill"></i><span>Danh mục lô nuôi</span></a>
-                <a class="nav-link @(controller == "LoNuoi" && action == "NhapExcel" ? "active" : "")" asp-controller="LoNuoi" asp-action="NhapExcel"><i class="bi bi-file-earmark-excel-fill text-success"></i><span>Nhập Excel lô nuôi</span></a>
-                <a class="nav-link @(controller == "PhanCong" ? "active" : "")" asp-controller="PhanCong" asp-action="Index"><i class="bi bi-person-lines-fill"></i><span>Phân bổ nhân sự</span></a>
+                <a class="nav-link @(controller == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index"><i class="bi bi-grid-1x2"></i><span>Tổng quan toàn trại</span></a>
+                <a class="nav-link @(controller == "Chuong" ? "active" : "")" asp-controller="Chuong" asp-action="Index"><i class="bi bi-house-door"></i><span>Quản lý chuồng nuôi</span></a>
+                <a class="nav-link @(controller == "LoNuoi" && action != "NhapExcel" ? "active" : "")" asp-controller="LoNuoi" asp-action="Index"><i class="bi bi-collection"></i><span>Danh mục lô nuôi</span></a>
+                <a class="nav-link @(controller == "LoNuoi" && action == "NhapExcel" ? "active" : "")" asp-controller="LoNuoi" asp-action="NhapExcel"><i class="bi bi-file-earmark-excel text-success"></i><span>Nhập Excel lô nuôi</span></a>
+                <a class="nav-link @(controller == "PhanCong" ? "active" : "")" asp-controller="PhanCong" asp-action="Index"><i class="bi bi-person-vcard"></i><span>Phân bổ nhân sự</span></a>
             </nav>
             <div class="sidebar-group-title">THƯƠNG MẠI & PHÊ DUYỆT</div>
             <nav class="sidebar-nav">
@@ -142,13 +148,13 @@
                         <span class="badge rounded-pill bg-danger ms-auto">@pendingApprovalCount</span>
                     }
                 </a>
-                <a class="nav-link @(controller == "PhieuNghiepVu" && action == "CreateXuatBan" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan"><i class="bi bi-truck-front-fill"></i><span>Xuất bán heo</span></a>
-                <a class="nav-link @(controller == "SoPhatSinh" ? "active" : "")" asp-controller="SoPhatSinh" asp-action="Index"><i class="bi bi-journal-bookmark-fill"></i><span>Sổ phát sinh số đàn</span></a>
+                <a class="nav-link @(controller == "PhieuNghiepVu" && action == "CreateXuatBan" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan"><i class="bi bi-truck-front"></i><span>Xuất bán heo</span></a>
+                <a class="nav-link @(controller == "SoPhatSinh" ? "active" : "")" asp-controller="SoPhatSinh" asp-action="Index"><i class="bi bi-journal-bookmark"></i><span>Sổ phát sinh số đàn</span></a>
                 <a class="nav-link @(controller == "PhieuNghiepVu" && action != "PendingApproval" && action != "CreateXuatBan" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="Index"><i class="bi bi-journal-text"></i><span>Tra cứu phiếu</span></a>
             </nav>
             <div class="sidebar-group-title">CHIẾN LƯỢC & BÁO CÁO</div>
             <nav class="sidebar-nav">
-                <a class="nav-link @(controller == "BaoCao" ? "active" : "")" asp-controller="BaoCao" asp-action="Index"><i class="bi bi-bar-chart-line-fill"></i><span>Báo cáo FCR / ADG</span></a>
+                <a class="nav-link @(controller == "BaoCao" ? "active" : "")" asp-controller="BaoCao" asp-action="Index"><i class="bi bi-bar-chart-line"></i><span>Báo cáo FCR / ADG</span></a>
                 <a class="nav-link @(controller == "NhatKyNgay" ? "active" : "")" asp-controller="NhatKyNgay" asp-action="Index"><i class="bi bi-calendar2-check"></i><span>Theo dõi nhật ký</span></a>
             </nav>
         }
@@ -158,7 +164,7 @@
             <div class="sidebar-group-title">GIÁM SÁT CA TRỰC</div>
             <nav class="sidebar-nav">
                 <a class="nav-link @(controller == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index"><i class="bi bi-speedometer2"></i><span>Bàn làm việc ca trực</span></a>
-                <a class="nav-link @(controller == "NhatKyNgay" ? "active" : "")" asp-controller="NhatKyNgay" asp-action="Index"><i class="bi bi-calendar2-check-fill"></i><span>Theo dõi & chốt ca</span></a>
+                <a class="nav-link @(controller == "NhatKyNgay" ? "active" : "")" asp-controller="NhatKyNgay" asp-action="Index"><i class="bi bi-calendar2-check"></i><span>Theo dõi & chốt ca</span></a>
                 <a class="nav-link @(action == "PendingApproval" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="PendingApproval">
                     <i class="bi bi-check2-square"></i><span>Duyệt phiếu ca trực</span>
                     @if (pendingApprovalCount > 0)
@@ -172,7 +178,7 @@
             <nav class="sidebar-nav">
                 <a class="nav-link @(controller == "LoNuoi" ? "active" : "")" asp-controller="LoNuoi" asp-action="Index"><i class="bi bi-collection"></i><span>Các lô phụ trách</span></a>
                 <a class="nav-link @(controller == "PhieuNghiepVu" && action == "CreateCanMau" ? "active" : "")" asp-controller="PhieuNghiepVu" asp-action="CreateCanMau"><i class="bi bi-speedometer"></i><span>Lập phiếu cân mẫu</span></a>
-                <a class="nav-link @(controller == "PhanCong" ? "active" : "")" asp-controller="PhanCong" asp-action="Index"><i class="bi bi-people-fill"></i><span>Phân công nhân viên</span></a>
+                <a class="nav-link @(controller == "PhanCong" ? "active" : "")" asp-controller="PhanCong" asp-action="Index"><i class="bi bi-people"></i><span>Phân công nhân viên</span></a>
                 <a class="nav-link @(controller == "Chuong" ? "active" : "")" asp-controller="Chuong" asp-action="Index"><i class="bi bi-house-door"></i><span>Chuồng nuôi phụ trách</span></a>
                 <a class="nav-link @(controller == "SoPhatSinh" ? "active" : "")" asp-controller="SoPhatSinh" asp-action="Index"><i class="bi bi-journal-bookmark"></i><span>Sổ phát sinh đàn</span></a>
             </nav>
@@ -235,26 +241,26 @@
                 {
                     <div class="dropdown">
                         <button type="button"
-                                id="notifBellBtn"
-                                class="btn btn-light border rounded-pill position-relative d-inline-flex align-items-center justify-content-center"
-                                style="width: 40px; height: 40px;"
+                                id="notifBellBtn" aria-controls="notifDropdownMenu"
+                                class="btn notification-trigger position-relative d-inline-flex align-items-center justify-content-center"
                                 data-bs-toggle="dropdown"
+                                data-bs-offset="0,10"
                                 aria-expanded="false"
                                 aria-label="Thông báo phiếu nghiệp vụ"
                                 title="Thông báo phiếu nghiệp vụ">
-                            <i id="notifBellIcon" class="bi @(notificationCount > 0 ? "bi-bell-fill text-warning-emphasis" : "bi-bell text-secondary") fs-6"></i>
+                            <i id="notifBellIcon" class="bi @(notificationCount > 0 ? "bi-bell notification-bell-active" : "bi-bell text-secondary") fs-6"></i>
                             @if (notificationCount > 0)
                             {
-                                <span id="notifBellBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.68rem;">
+                                <span id="notifBellBadge" class="notification-count">
                                     @notificationCount
                                 </span>
                             }
                         </button>
-                        <ul id="notifDropdownMenu" class="dropdown-menu dropdown-menu-end shadow-sm p-0 border-0" style="width: 390px; max-width: 92vw; max-height: 460px; overflow-y: auto;">
-                            <li class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center">
+                        <ul id="notifDropdownMenu" class="dropdown-menu dropdown-menu-end notification-panel" aria-labelledby="notifBellBtn">
+                            <li class="notification-panel-heading d-flex justify-content-between align-items-center gap-2">
                                 <span class="fw-bold text-dark small">
-                                    <i class="bi bi-bell-fill text-warning-emphasis me-1"></i>
-                                    @((owner || manager) ? $"Thông báo phê duyệt ({pendingApprovalCount})" : $"Thông báo phiếu của tôi ({notificationCount})")
+                                    <i class="bi bi-bell notification-bell-active me-1"></i>
+                                    @((owner || manager) ? "Thông báo phê duyệt" : "Thông báo phiếu của tôi")
                                 </span>
                                 <a asp-controller="PhieuNghiepVu" asp-action="@((owner || manager) ? "PendingApproval" : "Index")" class="small text-decoration-none fw-semibold">
                                     Xem tất cả
@@ -389,7 +395,7 @@
                 <div class="alert alert-warning border border-warning shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4" role="alert">
                     <div class="d-flex align-items-center gap-3">
                         <span class="rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
-                            <i class="bi bi-bell-fill fs-5"></i>
+                            <i class="bi bi-bell fs-5"></i>
                         </span>
                         <div>
                             <div class="fw-bold text-dark">

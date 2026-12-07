@@ -136,6 +136,8 @@ static class BrowserWorkflowChecks
                 await Expect(owner.GetByText("Tồn đàn hiện tại: 100 con (8 ngày tuổi)", new() { Exact = true })).ToBeVisibleAsync();
                 var carePath = "/PhieuNghiepVu/CreateChamSoc?loId=" + loId;
                 var feedPath = "/KeHoachCam?loId=" + loId;
+                await owner.GotoAsync(feedPath);
+                await Expect(owner.GetByRole(AriaRole.Heading, new() { Name = "Phân bổ cám tuần" })).ToHaveCountAsync(0);
                 await owner.GotoAsync(carePath);
                 await Expect(owner.Locator("[data-ai-ocr-ticket], [name='BieuHienQuanSat'], #inputSoKgCam, #inputSoKgCamTuan")).ToHaveCountAsync(0);
                 await Expect(owner.GetByRole(AriaRole.Link, new() { Name = "Xem kế hoạch và đề xuất cám" })).ToHaveCountAsync(0);
@@ -236,7 +238,18 @@ static class BrowserWorkflowChecks
                 await staff.GotoAsync("/");
                 await Expect(staff.Locator("#mainContent")).ToBeVisibleAsync();
                 Pass("staff dashboard renders with assigned stock");
-                await staff.GotoAsync("/PhieuNghiepVu/CreateChamSoc?loId=" + loId);
+                await staff.GotoAsync("/PhieuNghiepVu/CreateChamSoc?loId=" + loId + "&mode=feed");
+                var feedInput = staff.Locator("#inputSoKgCam");
+                var fillFeed = staff.Locator("#btnSmartFillChamSoc");
+                await fillFeed.ClickAsync();
+                var initialFeed = decimal.Parse(await feedInput.InputValueAsync(), CultureInfo.InvariantCulture);
+                await Fill(staff, "SoConChet", "3");
+                await Expect(staff.Locator("#smartFeedHint")).ToContainTextAsync("97 con (tạm trừ 3 con vừa nhập)");
+                await Expect(feedInput).ToHaveValueAsync(initialFeed.ToString(CultureInfo.InvariantCulture));
+                await fillFeed.ClickAsync();
+                if (decimal.Parse(await feedInput.InputValueAsync(), CultureInfo.InvariantCulture) >= initialFeed)
+                    throw new InvalidOperationException("New mortality did not reduce the daily feed suggestion.");
+                await feedInput.FillAsync("");
                 await Fill(staff, "MaPhieu", "BROWSER-INVALID");
                 await Fill(staff, "PhatSinhLuc", Time(at.AddDays(1)));
                 await Fill(staff, "SoConChet", "101");
@@ -398,6 +411,35 @@ static class BrowserWorkflowChecks
                 var overflow = await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > window.innerWidth + 1");
                 if (overflow) throw new Exception(role + " page overflows mobile viewport; see screenshots.");
                 Pass(role + " desktop/mobile page fits viewport");
+                if (layoutOnly && role != "admin")
+                {
+                    var bell = page.Locator("#notifBellBtn");
+                    var panel = page.Locator("#notifDropdownMenu");
+                    await bell.ClickAsync();
+                    await Expect(panel).ToBeVisibleAsync();
+                    await Expect(panel).ToHaveCSSAsync("backdrop-filter", "blur(18px) saturate(1.25)");
+                    var bounds = await panel.BoundingBoxAsync();
+                    if (bounds == null || bounds.X < -1 || bounds.X + bounds.Width > 391)
+                        throw new InvalidOperationException($"{role} notification panel overflows the mobile viewport.");
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(output, role + "-notifications-mobile.png"), Animations = ScreenshotAnimations.Disabled });
+                    await page.Keyboard.PressAsync("Escape");
+                    await Expect(panel).ToBeHiddenAsync();
+                }
+                if (layoutOnly)
+                {
+                    var menuPaths = await page.Locator("#appSidebar .sidebar-nav a[href]")
+                        .EvaluateAllAsync<string[]>("links => [...new Set(links.map(link => link.getAttribute('href')))].filter(path => path.startsWith('/') && !path.startsWith('//'))");
+                    foreach (var path in menuPaths)
+                    {
+                        var response = await activeContext!.APIRequest.GetAsync(path);
+                        if (!response.Ok || !(await response.TextAsync()).Contains("/css/farm-visual.css", StringComparison.Ordinal))
+                            throw new InvalidOperationException($"{role} menu page {path} did not load the shared visual stylesheet ({response.Status}).");
+                    }
+                    Pass($"{role} menu loads the shared visual stylesheet on {menuPaths.Length} routes");
+                    var theme = await activeContext!.APIRequest.GetAsync("/css/farm-visual.css");
+                    if (!theme.Ok || !(await theme.TextAsync()).Contains("--field-forest", StringComparison.Ordinal))
+                        throw new InvalidOperationException("Shared visual stylesheet was not served.");
+                }
                 if (role == "owner" && layoutOnly)
                 {
                     await page.GotoAsync("/");

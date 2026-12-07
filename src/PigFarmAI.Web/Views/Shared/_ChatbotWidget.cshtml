@@ -16,7 +16,7 @@
         s => AiScopeCatalog.Suggestions(role, s.Code)));
     var initialSuggestions = AiScopeCatalog.Suggestions(role, roleScope.Code);
     var quickBriefingPrompt = AiScopeCatalog.QuickBriefingPrompt(role);
-    var logoUrl = Url.Content("~/images/brand/pigfarm-barn-logo.svg");
+    var logoUrl = Url.Content("~/images/brand/pigfarmai-emblem.png");
 }
 
 <div id="aiChatbotShell" class="ai-chatbot-shell">
@@ -92,7 +92,7 @@
                         data-briefing-prompt="@quickBriefingPrompt"
                         disabled="@(!configured)"
                         title="Tạo tóm tắt nhanh tình hình hôm nay">
-                    <i class="bi bi-lightning-charge-fill"></i><span>Tóm tắt</span>
+                    <i class="bi bi-lightning-charge"></i><span>Tóm tắt</span>
                 </button>
                 <div class="ai-scope-pills js-ai-scope-group" role="group">
                     <input type="radio" class="btn-check js-ai-scope-radio" name="aiWidgetScope" id="wScopeRole"
@@ -108,7 +108,7 @@
             </div>
 
             <div class="ai-widget-lot-bar js-ai-widget-lot" hidden>
-                <span><i class="bi bi-collection-fill text-success me-1"></i>Đang hỏi theo lô: <strong class="js-ai-widget-lot-name"></strong></span>
+                <span><i class="bi bi-collection text-success me-1"></i>Đang hỏi theo lô: <strong class="js-ai-widget-lot-name"></strong></span>
                 <button type="button" class="ai-widget-lot-clear js-ai-widget-lot-clear" title="Bỏ chọn lô để quay lại phạm vi mặc định" aria-label="Bỏ chọn lô">
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
                 </button>

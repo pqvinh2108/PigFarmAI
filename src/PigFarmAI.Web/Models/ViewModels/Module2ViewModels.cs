@@ -253,6 +253,7 @@ public class PhieuNghiepVuListViewModel
     public string? LyDoTuChoi { get; set; }
     public int SoLuongChiTiet { get; set; }
     public bool CoHaoHutChamSoc { get; set; }
+    public bool CamNhanVienChoQuanLy { get; set; }
 }
 
 public class PhieuNghiepVuDetailViewModel

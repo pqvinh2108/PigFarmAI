@@ -7,6 +7,24 @@ namespace PigFarmAI.Web.Services;
 
 public static class TicketSemantics
 {
+    public static IQueryable<long> StaffFeedApprovalIds(ApplicationDbContext db)
+    {
+        var staff = from membership in db.UserRoles
+                    join role in db.Roles on membership.RoleId equals role.Id
+                    where role.Name == AppRoles.NhanVien
+                    select membership.UserId;
+        var supervisors = from membership in db.UserRoles
+                          join role in db.Roles on membership.RoleId equals role.Id
+                          where role.Name == AppRoles.ChuTrai || role.Name == AppRoles.QuanLy
+                          select membership.UserId;
+
+        return db.PhieuNghiepVus.Where(p => p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
+            staff.Contains(p.NguoiLapId) && !supervisors.Contains(p.NguoiLapId) &&
+            p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Cam && d.SoKg > 0) &&
+            !p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon > 0))
+            .Select(p => p.PhieuId);
+    }
+
     public static bool HasCareMortality(PhieuNghiepVu ticket) =>
         ticket.LoaiPhieu == LoaiPhieuConstants.ChamSoc && ticket.ChiTietGhiNhans.Any(
             row => row.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && row.SoCon > 0);

@@ -50,7 +50,7 @@
                 <div>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                         <span class="badge role-hero-badge border border-white border-opacity-25 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
-                            <i class="bi bi-lightning-charge-fill text-warning me-1"></i> GIÁM SÁT VẬN HÀNH · QUẢN LÝ CA TRỰC
+                            <i class="bi bi-lightning-charge text-warning me-1"></i> GIÁM SÁT VẬN HÀNH · QUẢN LÝ CA TRỰC
                         </span>
                         @if (Model.LoChuaChotHomNay > 0)
                         {
@@ -86,13 +86,13 @@
                         }
                     </a>
                     <a asp-controller="NhatKyNgay" asp-action="Index" class="btn btn-light text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-calendar2-check-fill text-primary"></i> Kiểm Tra Nhật Ký
+                        <i class="bi bi-calendar2-check text-primary"></i> Kiểm Tra Nhật Ký
                     </a>
                     <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" class="btn btn-white bg-white text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
                         <i class="bi bi-speedometer2 text-success"></i> Cân Mẫu Đàn
                     </a>
                     <a asp-controller="PhanCong" asp-action="Index" class="btn role-hero-glass-btn px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-people-fill"></i> Phân Công Ca
+                        <i class="bi bi-people"></i> Phân Công Ca
                     </a>
                     <a asp-controller="TroLyAI" asp-action="Index" class="btn role-hero-glass-btn px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
                         <i class="bi bi-robot text-warning"></i> Trợ Lý AI
@@ -111,12 +111,12 @@
                 <div>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                         <span class="badge role-hero-badge border border-white border-opacity-25 text-white px-3 py-1 rounded-pill fw-semibold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.06em;">
-                            <i class="bi bi-sun-fill text-warning me-1"></i> CA TRỰC NHÂN VIÊN CHĂM SÓC
+                            <i class="bi bi-sun text-warning me-1"></i> CA TRỰC NHÂN VIÊN CHĂM SÓC
                         </span>
                         @if (Model.PhieuTraLaiCanSua > 0)
                         {
                             <span class="badge bg-warning text-dark px-2 py-1 rounded-pill small fw-semibold">
-                                <i class="bi bi-exclamation-circle-fill me-1"></i> Có @Model.PhieuTraLaiCanSua phiếu cần sửa lại
+                                <i class="bi bi-exclamation-circle me-1"></i> Có @Model.PhieuTraLaiCanSua phiếu cần sửa lại
                             </span>
                         }
                         else
@@ -133,7 +133,7 @@
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
                     <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-plus-circle-fill"></i> Ghi Nhận Cám &amp; Chết
+                        <i class="bi bi-plus-circle"></i> Ghi Nhận Cám &amp; Chết
                     </a>
                     <a asp-controller="NhatKyNgay" asp-action="Index" class="btn btn-light text-dark fw-semibold px-3 py-2 shadow-sm rounded-pill d-inline-flex align-items-center gap-1">
                         <i class="bi bi-journal-check text-success"></i> Nhật Ký Ca Trực
@@ -149,7 +149,7 @@
     @if (!Model.HasRealData)
     {
         <div class="alert alert-warning border shadow-sm rounded-3 p-3 mb-4" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>Chưa tải được dữ liệu vận hành trang trại. Vui lòng tải lại trang hoặc liên hệ quản trị viên kỹ thuật.
+            <i class="bi bi-exclamation-triangle me-2"></i>Chưa tải được dữ liệu vận hành trang trại. Vui lòng tải lại trang hoặc liên hệ quản trị viên kỹ thuật.
         </div>
     }
     else
@@ -184,10 +184,10 @@
 
                         string alertIconClass = alert.Level switch
                         {
-                            "danger" => "bi-exclamation-octagon-fill text-danger",
-                            "warning" => "bi-exclamation-triangle-fill text-warning-emphasis",
-                            "info" => "bi-info-circle-fill text-info",
-                            _ => "bi-check-circle-fill text-success"
+                            "danger" => "bi-exclamation-octagon text-danger",
+                            "warning" => "bi-exclamation-triangle text-warning-emphasis",
+                            "info" => "bi-info-circle text-info",
+                            _ => "bi-check-circle text-success"
                         };
 
                         <div class="col-12 col-md-6">
@@ -273,7 +273,7 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-2">
                 <div>
                     <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
-                        <i class="bi bi-bar-chart-line-fill text-success"></i>
+                        <i class="bi bi-bar-chart-line text-success"></i>
                         <span>Quy mô đàn và sức chứa</span>
                     </h5>
                 </div>
@@ -425,7 +425,7 @@
                                 @if (excessCapacity > 0)
                                 {
                                     <p class="small text-danger fw-semibold mb-0 mt-2">
-                                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Vượt sức chứa toàn trại @excessCapacity.ToString("N0") con
+                                        <i class="bi bi-exclamation-triangle me-1"></i>Vượt sức chứa toàn trại @excessCapacity.ToString("N0") con
                                     </p>
                                 }
                             }
@@ -526,11 +526,11 @@
                                             {
                                                 <div class="d-flex flex-column align-items-center gap-1">
                                                     <span class="badge-status @(b.DaCapCamHomNay ? "active" : "pending") py-0 px-2" style="font-size: 0.7rem;">
-                                                        <i class="bi @(b.DaCapCamHomNay ? "bi-check-circle-fill" : "bi-clock")"></i>
+                                                        <i class="bi @(b.DaCapCamHomNay ? "bi-check-circle" : "bi-clock")"></i>
                                                         @(b.DaCapCamHomNay ? "Đã cấp cám" : "Chưa cấp cám")
                                                     </span>
                                                     <span class="badge-status @(b.DaChotHomNay ? "active" : "pending") py-0 px-2" style="font-size: 0.7rem;">
-                                                        <i class="bi @(b.DaChotHomNay ? "bi-lock-fill" : "bi-clock-fill")"></i>
+                                                        <i class="bi @(b.DaChotHomNay ? "bi-lock" : "bi-clock")"></i>
                                                         @(b.DaChotHomNay ? "Đã chốt ca" : "Chưa chốt ca")
                                                     </span>
                                                 </div>

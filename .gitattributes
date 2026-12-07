@@ -12,8 +12,15 @@
 *.ps1 text eol=crlf
 
 # GitHub Linguist: đảm bảo thống kê ngôn ngữ phản ánh đúng mã nguồn C# chính của dự án
+/.agents/** linguist-vendored
 .agents/** linguist-vendored
+.agents/**/* linguist-vendored
 src/PigFarmAI.Web/wwwroot/lib/** linguist-vendored
+src/PigFarmAI.Web/wwwroot/lib/**/* linguist-vendored
+*.html linguist-vendored
+*.mjs linguist-vendored
+*.cjs linguist-vendored
+*.py linguist-vendored
 artifacts/** linguist-generated
 docs/** linguist-documentation
 *.map linguist-generated

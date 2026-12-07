@@ -5,26 +5,32 @@
 <div class="page-container py-4">
     <div class="row justify-content-center">
         <div class="col-md-8 col-lg-7">
-            <div class="card-modern">
-                <div class="card-header-modern">
-                    <h5 class="card-title-modern">
-                        <i class="bi bi-shield-exclamation text-warning"></i>
-                        <span>Hạn chế quyền truy cập dữ liệu chăn nuôi</span>
-                    </h5>
-                    <span class="badge-status pending">Phân tách quyền ADMIN</span>
+            <div class="card-modern shadow-sm border rounded-4 overflow-hidden bg-white">
+                <div class="p-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle bg-warning-subtle text-warning-emphasis border border-warning-subtle d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                            <i class="bi bi-shield-lock fs-5"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold text-dark mb-0">Hạn chế quyền truy cập dữ liệu chăn nuôi</h5>
+                            <span class="small text-muted">Nguyên tắc phân tách trách nhiệm hệ thống (Separation of Duties)</span>
+                        </div>
+                    </div>
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1">Phân tách quyền ADMIN</span>
                 </div>
-                <div class="card-body-modern">
-                    <div class="alert alert-warning small mb-3">
-                        <strong>Quy tắc nghiệp vụ:</strong> Tài khoản quản trị viên hệ thống (<code>ADMIN</code>) không mặc định có quyền xem hoặc thao tác trên dữ liệu chăn nuôi (chuồng, lô, nhật ký, phân công).
+                <div class="p-4">
+                    <div class="alert alert-light border border-warning-subtle small mb-3">
+                        <strong class="text-dark"><i class="bi bi-info-circle text-warning me-1"></i>Quy tắc nghiệp vụ:</strong>
+                        Tài khoản quản trị viên hệ thống (<code>ADMIN</code>) chỉ quản trị tài khoản, phân quyền, bảo mật và cấu hình AI — không trực tiếp xem hoặc chỉnh sửa dữ liệu đàn heo (chuồng, lô, nhật ký, phiếu nghiệp vụ).
                     </div>
                     <p class="text-muted small mb-4">
-                        Theo quy định phân định trách nhiệm của đồ án, dữ liệu chăn nuôi chỉ dành cho Chủ trang trại (<code>CHUTRAI</code>), Quản lý (<code>QUANLY</code>) và Nhân viên chăm sóc (<code>NHANVIEN</code>).
+                        Dữ liệu vận hành chăn nuôi chỉ được cấp quyền cho <strong>Chủ trang trại</strong> (<code>CHUTRAI</code>), <strong>Quản lý</strong> (<code>QUANLY</code>) và <strong>Nhân viên chăm sóc</strong> (<code>NHANVIEN</code>) theo đúng phân công.
                     </p>
-                    <div class="d-flex flex-wrap gap-2 pt-2 border-top">
-                        <a href="/Admin/Users" class="btn btn-farm-primary">
-                            <i class="bi bi-person-gear me-1"></i>Đi đến Quản lý Người dùng & Vai trò
+                    <div class="d-flex flex-wrap gap-2 pt-3 border-top">
+                        <a href="/Admin/Users" class="btn btn-farm-primary fw-semibold">
+                            <i class="bi bi-person-gear me-1"></i>Đi đến Quản lý Tài khoản &amp; Vai trò
                         </a>
-                        <a href="/" class="btn btn-farm-secondary">Về trang chủ</a>
+                        <a href="/Admin" class="btn btn-light border fw-semibold">Về Tổng quan Quản trị</a>
                     </div>
                 </div>
             </div>

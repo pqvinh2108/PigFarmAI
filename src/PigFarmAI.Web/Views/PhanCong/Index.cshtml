@@ -21,7 +21,7 @@
                 QUẢN LÝ NHÂN LỰC TRANG TRẠI
             </div>
             <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-people-fill text-success me-2"></i>Phân Công & Giám Sát Ca Trực
+                <i class="bi bi-people text-success me-2"></i>Phân Công & Giám Sát Ca Trực
             </h3>
             <p class="text-muted small mb-0">Theo dõi sơ đồ phụ trách theo chuồng - lô nuôi, kiểm soát tải công việc và lịch sử bàn giao trách nhiệm.</p>
         </div>
@@ -39,7 +39,7 @@
     <ul class="nav nav-pills mb-4 gap-2 border-bottom pb-3" id="phanCongTab" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link active fw-semibold d-flex align-items-center gap-2" id="diagram-tab" data-bs-toggle="pill" data-bs-target="#tabDiagram" type="button" role="tab" aria-controls="tabDiagram" aria-selected="true">
-                <i class="bi bi-diagram-3-fill text-success"></i> Sơ đồ phân công trực quan
+                <i class="bi bi-diagram-3 text-success"></i> Sơ đồ phân công trực quan
                 <span class="badge bg-success-subtle text-success">@Model.SoDoPhanCong.Count lô</span>
             </button>
         </li>
@@ -47,7 +47,7 @@
         {
             <li class="nav-item" role="presentation">
                 <button class="nav-link fw-semibold d-flex align-items-center gap-2" id="workload-tab" data-bs-toggle="pill" data-bs-target="#tabWorkload" type="button" role="tab" aria-controls="tabWorkload" aria-selected="false">
-                    <i class="bi bi-person-lines-fill text-primary"></i> Danh sách & Tải công việc
+                    <i class="bi bi-person-vcard text-primary"></i> Danh sách & Tải công việc
                     <span class="badge bg-light text-muted border">@Model.TaiCongViecNhanSu.Count người</span>
                 </button>
             </li>
@@ -96,7 +96,7 @@
                                     @if (isChuTrai || isQuanLy)
                                     {
                                         <a asp-action="Create" asp-route-loId="@batch.LoId" class="btn btn-sm btn-light border text-success" title="Thêm phân công vào lô này">
-                                            <i class="bi bi-person-plus-fill"></i>
+                                            <i class="bi bi-person-plus"></i>
                                         </a>
                                     }
                                 </div>
@@ -213,7 +213,7 @@
                         <div>
                             <span class="eyebrow">CÂN BẰNG TẢI TRANG TRẠI</span>
                             <h5 class="card-title-modern text-dark">
-                                <i class="bi bi-person-check-fill text-success"></i>
+                                <i class="bi bi-person-check text-success"></i>
                                 <span>Thống Kê Tải Công Việc Nhân Sự</span>
                             </h5>
                         </div>
@@ -293,11 +293,11 @@
                                             }
                                             else if (staff.SoLoDangPhuTrach <= 3)
                                             {
-                                                <span class="badge-status active"><i class="bi bi-check-circle-fill"></i> Tải tiêu chuẩn</span>
+                                                <span class="badge-status active"><i class="bi bi-check-circle"></i> Tải tiêu chuẩn</span>
                                             }
                                             else
                                             {
-                                                <span class="badge-status pending"><i class="bi bi-exclamation-triangle-fill"></i> Tải cao (>3 lô)</span>
+                                                <span class="badge-status pending"><i class="bi bi-exclamation-triangle"></i> Tải cao (>3 lô)</span>
                                             }
                                         </td>
                                         <td class="text-end">
@@ -403,7 +403,7 @@
                                         @if (item.DangHieuLuc)
                                         {
                                             <span class="badge-status active">
-                                                <i class="bi bi-check-circle-fill"></i> Đang hiệu lực
+                                                <i class="bi bi-check-circle"></i> Đang hiệu lực
                                             </span>
                                         }
                                         else

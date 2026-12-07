@@ -17,7 +17,7 @@
     var initialSuggestions = suggestionsByScope.GetValueOrDefault(initialScope.Code) ?? [];
     var suggestionsJson = JsonSerializer.Serialize(suggestionsByScope);
     var quickBriefingPrompt = ViewBag.QuickBriefingPrompt as string ?? "";
-    var logoUrl = Url.Content("~/images/brand/pigfarm-barn-logo.svg");
+    var logoUrl = Url.Content("~/images/brand/pigfarmai-emblem.png");
 
     static string RadioId(string code) => code switch
     {
@@ -134,7 +134,7 @@
                             data-briefing-prompt="@quickBriefingPrompt"
                             disabled="@(!configured)"
                             title="Tạo bản tin tóm tắt nhanh tình hình hôm nay">
-                        <i class="bi bi-lightning-charge-fill"></i><span>Tóm tắt hôm nay</span>
+                        <i class="bi bi-lightning-charge"></i><span>Tóm tắt hôm nay</span>
                     </button>
                     <button type="button" class="btn btn-sm btn-light border text-secondary fw-semibold rounded-pill px-3 js-ai-reset">
                         <i class="bi bi-arrow-counterclockwise me-1"></i> Làm mới

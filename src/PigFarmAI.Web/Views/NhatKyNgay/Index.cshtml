@@ -125,7 +125,7 @@
                                             @if (item.DaKiemTraCam)
                                             {
                                                 <span class="badge-status active">
-                                                    <i class="bi bi-check-circle-fill"></i> Đã kiểm tra
+                                                    <i class="bi bi-check-circle"></i> Đã kiểm tra
                                                 </span>
                                             }
                                             else
@@ -189,7 +189,7 @@
                                             @if (item.DaKiemTraChet)
                                             {
                                                 <span class="badge-status active">
-                                                    <i class="bi bi-check-circle-fill"></i> Đã kiểm tra
+                                                    <i class="bi bi-check-circle"></i> Đã kiểm tra
                                                 </span>
                                             }
                                             else
@@ -218,7 +218,7 @@
                                         @if (item.DaKiemTraQuanSat)
                                         {
                                             <span class="badge-status active">
-                                                <i class="bi bi-check-circle-fill"></i> Đã kiểm tra
+                                                <i class="bi bi-check-circle"></i> Đã kiểm tra
                                             </span>
                                         }
                                         else
@@ -245,7 +245,7 @@
                                         @if (item.DaChot)
                                         {
                                             <span class="badge-status active">
-                                                <i class="bi bi-lock-fill"></i> Đã chốt ngày
+                                                <i class="bi bi-lock"></i> Đã chốt ngày
                                             </span>
                                             <div class="small text-muted" style="font-size: 0.75rem;">
                                                 @item.NguoiChot (@(item.ChotLuc.HasValue ? item.ChotLuc.Value.ToString("HH:mm") : ""))
@@ -345,7 +345,7 @@
         <div>
             <div class="eyebrow">QUẢN LÝ VẬN HÀNH TRANG TRẠI</div>
             <h3 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-                <i class="bi bi-calendar-check-fill text-success"></i>
+                <i class="bi bi-calendar-check text-success"></i>
                 <span>Công Việc Hằng Ngày & Sổ Nhật Ký Lô</span>
             </h3>
             <p class="text-muted small mb-0">
@@ -358,7 +358,7 @@
     @if (TempData["WarningMessage"] != null)
     {
         <div class="alert alert-warning border-0 shadow-sm mb-3">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["WarningMessage"]
+            <i class="bi bi-exclamation-triangle me-2"></i>@TempData["WarningMessage"]
         </div>
     }
 
@@ -403,7 +403,7 @@
     {
         <div class="alert alert-warning border-warning shadow-xs rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
             <div class="d-flex align-items-center gap-2">
-                <i class="bi bi-exclamation-triangle-fill fs-5 text-warning-emphasis"></i>
+                <i class="bi bi-exclamation-triangle fs-5 text-warning-emphasis"></i>
                 <div>
                     <strong class="text-dark">Nhắc việc: Còn @unclosedYesterdayList.Count lô chưa chốt nhật ký ca ngày hôm qua (@DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy"))</strong>
                     <div class="small text-muted">Chọn lô bên dưới để mở Sổ theo dõi lịch sử (Tab 2), tích đủ 3 cờ kiểm tra và bấm <strong>Chốt Ngày</strong>.</div>
@@ -536,7 +536,7 @@
                                         @if (ck.DaCapCam)
                                         {
                                             <span class="badge-status active d-block mb-1">
-                                                <i class="bi bi-check-circle-fill"></i> @(ck.TrangThaiCam == "DA_CAP" ? "Đã cấp cám" : "Đã kiểm tra cám")
+                                                <i class="bi bi-check-circle"></i> @(ck.TrangThaiCam == "DA_CAP" ? "Đã cấp cám" : "Đã kiểm tra cám")
                                             </span>
                                             <small class="text-muted fw-bold d-block">
                                                 @(ck.SoKgCamDaCap.HasValue ? ck.SoKgCamDaCap.Value.ToString("N1") : "0")
@@ -615,7 +615,7 @@
                                             else
                                             {
                                                 <span class="badge-status active d-block mb-1">
-                                                    <i class="bi bi-check-circle-fill"></i> Đã kiểm tra (0 chết)
+                                                    <i class="bi bi-check-circle"></i> Đã kiểm tra (0 chết)
                                                 </span>
                                             }
                                         }
@@ -649,7 +649,7 @@
                                         @if (ck.DaQuanSat)
                                         {
                                             <span class="badge-status active d-block mb-1">
-                                                <i class="bi bi-check-circle-fill"></i> @(ck.TrangThaiQuanSat switch { "CO_GHI_NHAN" => "Có ghi nhận", "BINH_THUONG" => "Bình thường", _ => "Đã quan sát" })
+                                                <i class="bi bi-check-circle"></i> @(ck.TrangThaiQuanSat switch { "CO_GHI_NHAN" => "Có ghi nhận", "BINH_THUONG" => "Bình thường", _ => "Đã quan sát" })
                                             </span>
                                             <small class="text-muted d-block text-truncate" style="max-width: 140px;">
                                                 @ck.BieuHienQuanSat
@@ -677,7 +677,7 @@
                                         @if (ck.DaCanMauHomNay)
                                         {
                                             <span class="badge-status active d-block mb-1">
-                                                <i class="bi bi-check-circle-fill"></i> Đã cân mẫu
+                                                <i class="bi bi-check-circle"></i> Đã cân mẫu
                                             </span>
                                             <small class="text-success fw-bold">BQ: @(ck.TrongLuongMauHomNay.HasValue ? ck.TrongLuongMauHomNay.Value.ToString("N1") : "—") kg</small>
                                         }
@@ -704,7 +704,7 @@
                                         @if (ck.DaChotNgay)
                                         {
                                             <span class="badge-status active">
-                                                <i class="bi bi-lock-fill"></i> Đã chốt ngày
+                                                <i class="bi bi-lock"></i> Đã chốt ngày
                                             </span>
                                             <div class="small text-muted" style="font-size: 0.72rem;">
                                                 @ck.NguoiChot (@(ck.ChotLuc.HasValue ? ck.ChotLuc.Value.ToString("HH:mm") : ""))

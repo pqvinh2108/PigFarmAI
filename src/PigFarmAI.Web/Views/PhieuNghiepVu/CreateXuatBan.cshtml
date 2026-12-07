@@ -177,7 +177,7 @@
                     const weightHtml = info.avgWeightKg != null
                         ? ` · Bình quân: <strong>${fmt.format(info.avgWeightKg)} kg/con</strong> <span class="text-muted">(${info.weightSource})</span> · Ước tính tổng: <strong>~${fmt.format(info.estimatedTotalKg)} kg</strong>`
                         : ' · <span class="text-muted">Chưa có dữ liệu trọng lượng cân mẫu</span>';
-                    infoText.innerHTML = `<i class="bi bi-info-circle-fill text-success me-1"></i>Tồn đàn hiện tại: <strong>${fmt.format(info.stock)} con</strong>${weightHtml}`;
+                    infoText.innerHTML = `<i class="bi bi-info-circle text-success me-1"></i>Tồn đàn hiện tại: <strong>${fmt.format(info.stock)} con</strong>${weightHtml}`;
                     infoBox.classList.remove('d-none');
                 }
                 if (btnFill) {

@@ -3,21 +3,23 @@
     ViewData["Title"] = "Tổng quan quản trị";
     var roles = new[]
     {
-        ("Quản trị viên", "ADMIN", Model.SoAdmin),
-        ("Chủ trại", "CHUTRAI", Model.SoChuTrai),
-        ("Quản lý", "QUANLY", Model.SoQuanLy),
-        ("Nhân viên", "NHANVIEN", Model.SoNhanVien),
-        ("Chờ cấp vai trò", "PENDING", Model.SoChuaPhanQuyen)
+        ("Quản trị viên", "ADMIN", Model.SoAdmin, "#334155"),
+        ("Chủ trại", "CHUTRAI", Model.SoChuTrai, "#16a34a"),
+        ("Quản lý", "QUANLY", Model.SoQuanLy, "#2563eb"),
+        ("Nhân viên", "NHANVIEN", Model.SoNhanVien, "#14b8a6"),
+        ("Chờ cấp vai trò", "PENDING", Model.SoChuaPhanQuyen, "#f59e0b")
     };
+    var totalForBar = Math.Max(1, Model.TongSoUsers);
 }
 
 <div class="page-container admin-page">
     <header class="admin-page-heading admin-overview-heading">
         <div>
+            <span class="admin-eyebrow"><i class="bi bi-shield-check"></i> TRUNG TÂM QUẢN TRỊ &amp; BẢO MẬT</span>
             <h1>Tổng quan quản trị</h1>
-            <p>Theo dõi tài khoản, đăng nhập và mức sử dụng trợ lý AI.</p>
+            <p>Theo dõi cơ cấu tài khoản, lịch sử đăng nhập, kiểm toán phân quyền và mức sử dụng trợ lý AI.</p>
         </div>
-        <a asp-action="Users" class="btn"><partial name="_AdminIcon" model='@("users")' />Quản lý tài khoản</a>
+        <a asp-action="Users" class="btn"><partial name="_AdminIcon" model='@("users")' />Quản lý tài khoản &amp; vai trò</a>
     </header>
 
     @if (Model.SoChuaPhanQuyen > 0)
@@ -100,11 +102,21 @@
             <section class="admin-panel" aria-labelledby="admin-roles-title">
                 <header class="admin-panel-heading"><h2 id="admin-roles-title"><partial name="_AdminIcon" model='@("users")' />Tài khoản theo vai trò</h2></header>
                 <ul class="admin-role-list">
-                    @foreach (var (label, filter, count) in roles)
+                    @foreach (var (label, filter, count, barColor) in roles)
                     {
-                        <li><a asp-action="Users" asp-route-roleFilter="@filter">
-                            <span>@label</span><strong>@count.ToString("N0")</strong>
-                        </a></li>
+                        var pct = Math.Min(100, (int)Math.Round(100.0 * count / totalForBar));
+                        <li>
+                            <a asp-action="Users" asp-route-roleFilter="@filter">
+                                <span class="d-inline-flex align-items-center gap-2">
+                                    <span class="role-pill-dot" style="background: @barColor;"></span>
+                                    @label
+                                </span>
+                                <strong>@count.ToString("N0")</strong>
+                            </a>
+                            <div class="admin-role-bar" aria-hidden="true">
+                                <span style="width: @pct%; background: @barColor;"></span>
+                            </div>
+                        </li>
                     }
                 </ul>
             </section>

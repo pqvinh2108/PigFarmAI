@@ -142,7 +142,7 @@ public class NotificationsController(
             return Json(new
             {
                 count,
-                headerText = $"Thông báo phê duyệt ({count})",
+                headerText = "Thông báo phê duyệt",
                 allUrl = Url.Action("PendingApproval", "PhieuNghiepVu"),
                 emptyText = "Không có phiếu nghiệp vụ nào đang chờ bạn duyệt.",
                 items
@@ -181,7 +181,7 @@ public class NotificationsController(
             return Json(new
             {
                 count = returnedCount,
-                headerText = $"Thông báo phiếu của tôi ({returnedCount})",
+                headerText = "Thông báo phiếu của tôi",
                 allUrl = Url.Action("Index", "PhieuNghiepVu"),
                 emptyText = "Chưa có phiếu bị trả lại hay cập nhật mới hôm nay.",
                 items

@@ -22,7 +22,7 @@
                     CHUỒNG &amp; LÔ ĐƯỢC GIAO
                 </span>
                 <span class="badge p-2 rounded-3 shadow-xs" style="background: linear-gradient(135deg, #16a34a 0%, #059669 100%); color: #ffffff;">
-                    <i class="bi bi-house-heart-fill fs-6"></i>
+                    <i class="bi bi-house-heart fs-6"></i>
                 </span>
             </div>
             <div class="fs-2 fw-bold text-dark font-monospace mb-1">
@@ -47,7 +47,7 @@
                 </span>
                 <span class="badge p-2 rounded-3 shadow-xs"
                       style="@(capCamDone ? "background: linear-gradient(135deg, #16a34a 0%, #059669 100%); color: #ffffff;" : "background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff;")">
-                    <i class="bi bi-bucket-fill fs-6"></i>
+                    <i class="bi bi-bucket fs-6"></i>
                 </span>
             </div>
             <div class="fs-2 fw-bold text-dark font-monospace mb-1">
@@ -144,13 +144,13 @@
                         <span class="status-dot bg-success"></span> NHIỆM VỤ CA TRỰC HÔM NAY
                     </div>
                     <h5 class="fw-bold mb-0 text-dark">
-                        <i class="bi bi-clipboard2-check-fill text-success me-1"></i>
+                        <i class="bi bi-clipboard2-check text-success me-1"></i>
                         Danh Sách Chuồng &amp; Lô Cần Chăm Sóc (@Model.ActiveBatches.Count)
                     </h5>
                 </div>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
                     <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-sm btn-outline-success rounded-pill px-3 d-inline-flex align-items-center gap-1 fw-semibold">
-                        <i class="bi bi-lightning-charge-fill"></i> Cấp cám nhanh ngày
+                        <i class="bi bi-lightning-charge"></i> Cấp cám nhanh ngày
                     </a>
                     <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="feed" class="btn btn-sm btn-farm-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
                         <i class="bi bi-bag-plus"></i> + Cấp cám ngày
@@ -184,7 +184,7 @@
                                 <div class="min-w-0">
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
                                         <span class="badge px-2 py-1 rounded-2 shadow-xs" style="background: linear-gradient(135deg, #0f766e 0%, #059669 100%); color: #ffffff;">
-                                            <i class="bi bi-house-door-fill me-1"></i>@b.TenChuong (@b.MaChuong)
+                                            <i class="bi bi-house-door me-1"></i>@b.TenChuong (@b.MaChuong)
                                         </span>
                                         <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId" class="fw-bold text-success text-decoration-none">
                                             Lô @b.MaLo
@@ -205,7 +205,7 @@
                                     {
                                         decimal bao25 = Math.Round(b.LenhCamHomNayKg / 25m, 1);
                                         <div class="mt-2 px-2 py-1 rounded-2 bg-success-subtle text-success-emphasis small d-inline-flex align-items-center gap-2">
-                                            <i class="bi bi-basket2-fill"></i>
+                                            <i class="bi bi-basket2"></i>
                                             <span>
                                                 @(b.LenhCamTuKeHoachTuan ? "Lệnh cám tuần chia hôm nay:" : "Định mức gợi ý hôm nay:")
                                                 <strong>@b.LenhCamHomNayKg.ToString("N1") kg</strong> (~@bao25.ToString("0.0") bao 25kg)
@@ -230,11 +230,11 @@
                                     else
                                     {
                                         <span class="badge @(b.DaCapCamHomNay ? "bg-success-subtle text-success border border-success-subtle" : "bg-warning-subtle text-warning-emphasis border border-warning-subtle")">
-                                            <i class="bi @(b.DaCapCamHomNay ? "bi-check-circle-fill" : "bi-exclamation-circle") me-1"></i>
+                                            <i class="bi @(b.DaCapCamHomNay ? "bi-check-circle" : "bi-exclamation-circle") me-1"></i>
                                             @(b.DaCapCamHomNay ? "Đã ghi nhận cám" : "Chưa ghi nhận cám hôm nay")
                                         </span>
                                         <span class="badge @(b.DaChotHomNay ? "bg-success-subtle text-success border border-success-subtle" : "bg-light text-secondary border")">
-                                            <i class="bi @(b.DaChotHomNay ? "bi-lock-fill" : "bi-unlock") me-1"></i>
+                                            <i class="bi @(b.DaChotHomNay ? "bi-lock" : "bi-unlock") me-1"></i>
                                             @(b.DaChotHomNay ? "Ca đã chốt sổ" : "Ca đang mở")
                                         </span>
                                     }
