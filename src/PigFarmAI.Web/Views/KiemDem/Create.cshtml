@@ -2,8 +2,8 @@
 @{ ViewData["Title"] = "Ghi kiểm đếm thực tế"; var batches = ViewBag.Batches as IReadOnlyList<PigFarmAI.Web.Models.ViewModels.PeriodLockBatch> ?? []; }
 <div class="page-container">
     <h1 class="h3">Ghi kiểm đếm thực tế</h1>
-    <p>Nhập số con đếm được và cách kiểm đếm. Khi duyệt, hệ thống so với số sổ tại đúng thời điểm này; phiếu không tự thay đổi tồn đàn.</p>
-    <form asp-action="Create" method="post" class="surface-panel">
+    <p class="text-muted">Chọn lô và thời điểm, rồi nhập số con đếm được. Hệ thống sẽ đối chiếu với tồn sổ và hao hụt đã gửi duyệt.</p>
+    <form asp-action="Create" method="post" class="surface-panel" data-count-preview="@Url.Action("Preview")">
         <input asp-for="PhieuId" type="hidden" /><input asp-for="RequestKey" type="hidden" />
         <div asp-validation-summary="All" class="text-danger" role="alert"></div>
         <div class="row g-3">
@@ -11,9 +11,27 @@
             <div class="col-md-6"><label asp-for="MaPhieu" class="form-label">Mã phiếu</label><input asp-for="MaPhieu" class="form-control" maxlength="50" required /></div>
             <div class="col-md-6"><label asp-for="PhatSinhLuc" class="form-label">Thời điểm kiểm đếm</label><input asp-for="PhatSinhLuc" type="datetime-local" class="form-control" required /></div>
             <div class="col-md-6"><label asp-for="SoThucTe" class="form-label">Số con thực tế</label><input asp-for="SoThucTe" type="number" min="0" max="100000" step="1" class="form-control" required /></div>
+            <div class="col-12">
+                <section class="border rounded-3 p-3" aria-labelledby="countComparisonTitle">
+                    <h2 class="h6 mb-2" id="countComparisonTitle">Đối chiếu tại thời điểm kiểm đếm</h2>
+                    <p class="small text-muted mb-0" data-count-message role="status">Chọn lô và thời điểm để xem tồn đàn.</p>
+                    <div class="row g-2 mt-1" data-count-values hidden>
+                        <div class="col-6 col-md-4"><span class="small text-muted d-block">Tồn đã ghi sổ</span><strong data-count-book></strong></div>
+                        <div class="col-6 col-md-4"><span class="small text-muted d-block">Hao hụt chờ duyệt</span><strong data-count-pending></strong></div>
+                        <div class="col-12 col-md-4"><span class="small text-muted d-block">Tồn dự kiến sau duyệt hao hụt</span><strong data-count-estimate></strong></div>
+                    </div>
+                    <p class="small text-muted mb-0 mt-2" data-count-tickets hidden></p>
+                </section>
+            </div>
             <div class="col-12"><label asp-for="PhuongPhap" class="form-label">Cách kiểm đếm / ghi chú hiện trường</label><textarea asp-for="PhuongPhap" rows="3" class="form-control" maxlength="1000" required></textarea></div>
-            <div class="col-12 d-grid d-sm-flex gap-2"><button type="submit" class="btn btn-farm-primary">Gửi phiếu kiểm đếm để duyệt</button><a asp-action="Index" class="btn btn-outline-secondary">Danh sách kiểm đếm</a></div>
+            <div class="col-12 d-grid d-sm-flex gap-2">
+                <button type="submit" class="btn btn-farm-primary">Gửi kết quả kiểm đếm</button>
+                <a asp-controller="NhatKyNgay" asp-action="Index" asp-route-loId="@(Model.LoId > 0 ? Model.LoId : (long?)null)" class="btn btn-outline-secondary">Về Nhật ký ngày</a>
+            </div>
         </div>
     </form>
 </div>
-@section Scripts { <partial name="_ValidationScriptsPartial" /> }
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/kiem-dem.js" asp-append-version="true"></script>
+}

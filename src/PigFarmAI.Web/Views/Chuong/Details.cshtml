@@ -4,7 +4,8 @@
     ViewData["Title"] = $"Chi tiết chuồng {Model.MaChuong}";
     bool isChuTrai = ViewBag.IsChuTrai == true;
     int currentPigs = ViewBag.CurrentPigs is int cp ? cp : 0;
-    var batchStocks = ViewBag.BatchStocks as Dictionary<long, int> ?? new Dictionary<long, int>();
+    bool confirmed = ViewBag.CurrentPigs is int;
+    var barnCounts = ViewBag.BarnCounts as Dictionary<long, int?> ?? new();
     double fillPct = Model.SucChua > 0 ? Math.Clamp(100.0 * currentPigs / Model.SucChua, 0, 100) : 0;
     int availableSlots = Math.Max(0, Model.SucChua - currentPigs);
     bool overCap = Model.SucChua > 0 && currentPigs > Model.SucChua;
@@ -40,6 +41,8 @@
                     <p class="mb-2"><strong>Mã chuồng:</strong> @Model.MaChuong</p>
                     <p class="mb-2"><strong>Tên chuồng:</strong> @Model.TenChuong</p>
                     <p class="mb-2"><strong>Sức chứa tối đa:</strong> @Model.SucChua.ToString("N0") con</p>
+                    @if (confirmed)
+                    {
                     <p class="mb-2">
                         <strong>Số heo hiện tại:</strong>
                         <span class="fw-bold @(overCap ? "text-danger" : "text-success")">@currentPigs.ToString("N0") / @Model.SucChua.ToString("N0") con</span>
@@ -52,6 +55,11 @@
                     <p class="mb-2 small text-muted">
                         @(overCap ? $"Vượt sức chứa {currentPigs - Model.SucChua:N0} con" : $"Còn trống: {availableSlots:N0} chỗ")
                     </p>
+                    }
+                    else
+                    {
+                        <p class="mb-2 text-muted">Cần xác nhận phân đàn</p>
+                    }
                     <p class="mb-0">
                         <strong>Trạng thái:</strong>
                         @if (Model.DangHoatDong)
@@ -99,11 +107,11 @@
                             }
                             @foreach (var lo in Model.LoNuois.OrderByDescending(l => l.NgayTao))
                             {
-                                var loStock = batchStocks.GetValueOrDefault(lo.LoId);
+                                var loStock = barnCounts.GetValueOrDefault(lo.LoId);
                                 <tr>
                                     <td><a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@lo.LoId" class="table-code">@lo.MaLo</a></td>
                                     <td>@lo.NgayTao.ToString("dd/MM/yyyy")</td>
-                                    <td class="text-center fw-semibold">@loStock.ToString("N0") con</td>
+                                    <td class="text-center fw-semibold">@(loStock.HasValue ? $"{loStock.Value:N0} con" : lo.DangHoatDong ? "Cần xác nhận" : "—")</td>
                                     <td>
                                         @if (lo.DangHoatDong)
                                         {

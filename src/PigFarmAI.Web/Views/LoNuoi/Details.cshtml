@@ -60,8 +60,17 @@
             <a asp-controller="SoPhatSinh" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
                 <i class="bi bi-journal-bookmark"></i> Sổ phát sinh
             </a>
+            @{
+                bool canManageLo = ViewBag.CanManageLo != false;
+            }
             @if (isChuTrai || isQuanLy)
             {
+                @if (canManageLo && Model.DangHoatDong && Model.Chuongs.Count > 1)
+                {
+                    <a asp-controller="Chuong" asp-action="PhanDan" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
+                        Phân đàn theo chuồng
+                    </a>
+                }
                 <a asp-action="Settlement" asp-route-id="@Model.LoId" class="btn btn-farm-outline">
                     <i class="bi bi-file-earmark-check text-success"></i> Nghiệm thu lô
                 </a>
@@ -86,13 +95,13 @@
                class="btn btn-farm-primary">
                 <i class="bi bi-stars me-1"></i> Hỏi PigFarmAI về lô này
             </a>
-            @if (Model.DangHoatDong && tongMoDan > 0 && soDanHienTai > 0)
+            @if (canManageLo && Model.DangHoatDong && tongMoDan > 0 && soDanHienTai > 0)
             {
                 <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
                     <i class="bi bi-speedometer2 text-info"></i> + Cân mẫu
                 </a>
             }
-            @if ((isChuTrai || isQuanLy) && Model.DangHoatDong && tongMoDan > 0 && soDanHienTai > 0)
+            @if (canManageLo && (isChuTrai || isQuanLy) && Model.DangHoatDong && tongMoDan > 0 && soDanHienTai > 0)
             {
                 <a asp-controller="PhieuNghiepVu" asp-action="CreateXuatBan" asp-route-loId="@Model.LoId" class="btn btn-farm-primary">
                     <i class="bi bi-truck"></i> Xuất bán

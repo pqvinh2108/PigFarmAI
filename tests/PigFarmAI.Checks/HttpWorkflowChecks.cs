@@ -15,6 +15,7 @@ using PigFarmAI.Web.Data;
 using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Constants;
 using PigFarmAI.Web.Models.Entities;
+using PigFarmAI.Web.Models.ViewModels;
 using PigFarmAI.Web.Services.Excel;
 
 // Opt-in HTTP checks with real Identity cookies, Razor forms, antiforgery and SQL Server.
@@ -62,8 +63,8 @@ static class HttpWorkflowChecks
                 IdentityOk(await users.CreateAsync(user, password));
                 IdentityOk(await users.AddToRoleAsync(user, role));
             }
-            var batch = new LoNuoi { MaLo = "HTTP-FLOW", Chuongs = [new Chuong { MaChuong = "HTTP-C1", TenChuong = "HTTP test barn", SucChua = 60 },
-                new Chuong { MaChuong = "HTTP-C3", TenChuong = "Second HTTP test barn", SucChua = 60 }] };
+            var batch = new LoNuoi { MaLo = "HTTP-FLOW", Chuongs = [new Chuong { MaChuong = "HTTP-C1", TenChuong = "HTTP test barn", SucChua = 100 },
+                new Chuong { MaChuong = "HTTP-C3", TenChuong = "Second HTTP test barn", SucChua = 100 }] };
             var other = new LoNuoi { MaLo = "HTTP-PRIVATE", Chuongs = [new Chuong { MaChuong = "HTTP-C2", TenChuong = "Private barn", SucChua = 200 }] };
             db.LoNuois.AddRange(batch, other);
             await db.SaveChangesAsync();
@@ -403,6 +404,36 @@ static class HttpWorkflowChecks
             using (var detail = await owner.GetAsync("/PhieuNghiepVu/Details/" + opening.PhieuId))
                 Check(WebUtility.HtmlDecode(await detail.Content.ReadAsStringAsync()).Contains("(10 ngày tuổi)", StringComparison.Ordinal), "ticket detail age uses opening date, not dossier creation");
             await Stock(db, batch.LoId, 100);
+            var allocationBarns = batch.Chuongs.OrderBy(c => c.MaChuong).ToArray();
+            var allocationRoute = $"/Chuong/PhanDan?loId={batch.LoId}";
+            var firstBarnRoute = $"/Chuong/Details/{allocationBarns[0].ChuongId}";
+            var secondBarnRoute = $"/Chuong/Details/{allocationBarns[1].ChuongId}";
+            Check((await owner.GetStringAsync(firstBarnRoute)).Contains("Cần xác nhận phân đàn"),
+                "unconfirmed multi-barn stock is not displayed as physical barn stock");
+            var allocationRevision = await db.SoPhatSinhs.Where(s => s.PhieuCanCuId == opening.PhieuId).MaxAsync(s => s.ButToanId);
+            var allocationFields = new Dictionary<string, string>
+            {
+                ["Chuongs[0].ChuongId"] = allocationBarns[0].ChuongId.ToString(CultureInfo.InvariantCulture),
+                ["Chuongs[1].ChuongId"] = allocationBarns[1].ChuongId.ToString(CultureInfo.InvariantCulture),
+                ["Chuongs[0].SoCon"] = "60",
+                ["Chuongs[1].SoCon"] = "41"
+            };
+            using (var response = await Post(owner, allocationRoute, "/Chuong/PhanDan",
+                new { batch.LoId, ButToanTonId = allocationRevision }, allocationFields))
+                Check(response.StatusCode == HttpStatusCode.OK &&
+                      WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()).Contains("phải bằng tồn đàn"),
+                    "allocation rejects a total that differs from the ledger");
+            allocationFields["Chuongs[1].SoCon"] = "40";
+            using (var response = await Post(owner, allocationRoute, "/Chuong/PhanDan",
+                new { batch.LoId, ButToanTonId = allocationRevision }, allocationFields))
+                Check(IsRedirect(response), "owner saves actual barn counts of 60 and 40");
+            Check((await owner.GetStringAsync(firstBarnRoute)).Contains("60 / 100 con") &&
+                  (await owner.GetStringAsync(secondBarnRoute)).Contains("40 / 100 con"),
+                "barn details show 60/100 and 40/100 for the same batch");
+            var barnIndex = await owner.GetStringAsync("/Chuong");
+            Check(Regex.IsMatch(barnIndex, @"60\s*<span[^>]*>/ 100 con") &&
+                  Regex.IsMatch(barnIndex, @"40\s*<span[^>]*>/ 100 con"),
+                "barn list shows both physical counts separately");
             foreach (var client in new[] { owner, manager })
             {
                 using var result = await client.GetAsync($"/LoNuoi/Settlement/{batch.LoId}");
@@ -507,10 +538,38 @@ static class HttpWorkflowChecks
                 Check(Denied(result), "manager cannot approve a mortality ticket");
             Check(!await db.SoPhatSinhs.AnyAsync(s => s.PhieuCanCuId == care.PhieuId),
                 "mortality does not post before owner approval");
+            var countAt = openingAt.AddDays(4);
+            var countPreviewUrl = $"/KiemDem/Preview?loId={batch.LoId}&phatSinhLuc={countAt:yyyy-MM-ddTHH:mm:ss}";
+            var comparison = await staff.GetFromJsonAsync<KiemDemDoiChieu>(countPreviewUrl);
+            Check(comparison?.TonSo == 100 && comparison.HaoHutChoDuyet == 2 && comparison.TonDuKien == 98 &&
+                comparison.PhieuHaoHut.Single().PhieuId == care.PhieuId,
+                "count preview explains two pending deaths without deducting them from the ledger");
+            using (var outside = await staff.GetAsync($"/KiemDem/Preview?loId={other.LoId}&phatSinhLuc={countAt:yyyy-MM-ddTHH:mm:ss}"))
+                Check(Denied(outside), "count preview denies unassigned batches");
+            using (var response = await Post(staff, $"/KiemDem/Create?loId={batch.LoId}", "/KiemDem/Create",
+                new { batch.LoId, MaPhieu = "HTTP-COUNT-PENDING", SoThucTe = 97, PhatSinhLuc = countAt,
+                    PhuongPhap = "Count all pens", RequestKey = Guid.NewGuid() }))
+                Check(IsRedirect(response), "staff submits a count with one remaining discrepancy");
+            var countPending = await TicketState(db, "HTTP-COUNT-PENDING", TrangThaiPhieuConstants.ChoXacNhan);
+            var countPendingDetails = $"/PhieuNghiepVu/Details/{countPending.PhieuId}";
+            var pendingCountHtml = WebUtility.HtmlDecode(await manager.GetStringAsync(countPendingDetails));
+            Check(pendingCountHtml.Contains("thiếu 1 con") && pendingCountHtml.Contains("HTTP-CARE (2 con)"),
+                "count detail flags the unexplained head and links the existing mortality ticket");
             await Approve(owner, care.PhieuId);
             await Approve(owner, care.PhieuId);
             await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChinhThuc);
             await Stock(db, batch.LoId, 98);
+            comparison = await staff.GetFromJsonAsync<KiemDemDoiChieu>(countPreviewUrl);
+            Check(comparison?.TonSo == 98 && comparison.HaoHutChoDuyet == 0 && comparison.TonDuKien == 98,
+                "approved mortality is counted in the ledger once and removed from the preview's pending total");
+            Check(WebUtility.HtmlDecode(await manager.GetStringAsync(countPendingDetails)).Contains("HTTP-CARE (2 con)"),
+                "submitted count retains its related ticket after mortality approval");
+            using (var response = await Post(staff, countPendingDetails, "/PhieuNghiepVu/Cancel",
+                new { id = countPending.PhieuId, lyDo = "The discrepancy example is superseded by the next count." }))
+                Check(IsRedirect(response), "staff cancels the superseded count before recounting");
+            await TicketState(db, "HTTP-COUNT-PENDING", TrangThaiPhieuConstants.Huy);
+            Check((await owner.GetStringAsync(firstBarnRoute)).Contains("Cần xác nhận phân đàn"),
+                "a posted mortality invalidates the previous barn allocation");
             var lateMovement = await db.SoPhatSinhs.AsNoTracking().Include(s => (s as ButToanGoc)!.ChiTiet).SingleAsync(s => s.PhieuCanCuId == care.PhieuId);
             Check(lateMovement.ChiTietNguon!.PhatSinhLuc.Date == careData.PhatSinhLuc.Date && lateMovement.GhiSoLuc >= lateEntryRecordedAfter,
                 "late-entered ticket keeps its effective date and records the later posting time");
@@ -801,6 +860,38 @@ static class HttpWorkflowChecks
             Check(await db.NhatKyNgays.AsNoTracking().AnyAsync(n => n.NhatKyId == todayJournal.NhatKyId && n.ChotLuc == null) &&
                   await db.LichSuXuLys.AnyAsync(a => a.HanhDong == "BO_CHOT_NGAY"),
                 "reopening persists and is audited");
+            async Task<long> PostAlertMovement(string code, string ticketType, string detailType, int count)
+            {
+                var ticket = new PhieuNghiepVu
+                {
+                    MaPhieu = code, LoId = multi.LoId, NguoiLapId = "owner", LoaiPhieu = ticketType,
+                    TrangThai = TrangThaiPhieuConstants.ChinhThuc, RequestKey = Guid.NewGuid()
+                };
+                var detail = new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = detailType, SoCon = count,
+                    PhatSinhLuc = DateTime.Today.AddDays(-2), PhieuNghiepVu = ticket };
+                var posting = new ButToanGoc { PhieuCanCu = ticket, ChiTiet = detail };
+                db.SoPhatSinhs.Add(posting);
+                await db.SaveChangesAsync();
+                return posting.ButToanId;
+            }
+            await PostAlertMovement("HTTP-ALERT-OPEN", LoaiPhieuConstants.MoLo, LoaiGhiNhanConstants.MoDan, 100);
+            var alertRevision = await PostAlertMovement("HTTP-ALERT-DEATH", LoaiPhieuConstants.ChamSoc, LoaiGhiNhanConstants.Chet, 8);
+            var mortalityTitle = "Cảnh báo hao hụt cao: Lô HTTP-MULTI";
+            Check(WebUtility.HtmlDecode(await owner.GetStringAsync("/")).Contains(mortalityTitle),
+                "cumulative mortality is shown on the owner dashboard");
+            var acknowledgement = new { loId = multi.LoId, mortalityRevision = alertRevision, ghiChu = "Reviewed the losses for this batch." };
+            using (var response = await Post(staff, "/", "/Home/AcknowledgeMortalityAlert", acknowledgement))
+                Check(Denied(response), "staff cannot acknowledge the cumulative alert");
+            using (var response = await Post(owner, "/", "/Home/AcknowledgeMortalityAlert", acknowledgement))
+                Check(IsRedirect(response), "owner acknowledges the cumulative alert");
+            Check(!WebUtility.HtmlDecode(await owner.GetStringAsync("/")).Contains(mortalityTitle),
+                "acknowledged cumulative mortality is hidden on reload");
+            await PostAlertMovement("HTTP-ALERT-DEATH-NEXT", LoaiPhieuConstants.ChamSoc, LoaiGhiNhanConstants.Chet, 1);
+            using (var response = await Post(owner, "/", "/Home/AcknowledgeMortalityAlert", acknowledgement))
+                Check(IsRedirect(response), "posting an old acknowledgement returns safely");
+            Check(WebUtility.HtmlDecode(await owner.GetStringAsync("/")).Contains(mortalityTitle),
+                "newly posted mortality reopens the alert even when backdated");
+
             if (withBrowser)
             {
                 foreach (var id in new[] { "manager", "staff" })

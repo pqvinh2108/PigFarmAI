@@ -60,10 +60,14 @@
             }
             else
             {
-                var permittedLoIds = await AuthService.GetPermittedLoIdsAsync(User);
-                pending = pending.Where(p => permittedLoIds.Contains(p.LoId) && p.NguoiLapId != account.Id &&
+                var activeManagedLoIds = await AuthService.GetActiveManagedLoIdsAsync(User);
+                pending = pending.Where(p => activeManagedLoIds.Contains(p.LoId) && p.NguoiLapId != account.Id &&
                     (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau ||
-                     p.LoaiPhieu == LoaiPhieuConstants.KiemDem));
+                     p.LoaiPhieu == LoaiPhieuConstants.KiemDem) &&
+                    !(p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
+                      p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon > 0)) &&
+                    !(p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
+                      p.GhiChu != null && p.GhiChu.Contains("Cám theo tuần")));
             }
             pendingApprovals = await LatestTicketsAsync(pending, 6);
             pendingApprovalCount = pendingApprovals.Count == 6 ? await pending.CountAsync() : pendingApprovals.Count;
@@ -449,6 +453,8 @@
     <div id="notifToastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090; margin-top: 56px;"></div>
     <script src="~/js/realtime-notifications.js" asp-append-version="true"></script>
 }
+<div id="pjaxPageScripts" hidden>
 @await RenderSectionAsync("Scripts", required: false)
+</div>
 </body>
 </html>

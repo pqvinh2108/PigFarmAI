@@ -125,10 +125,17 @@
                             </td>
                         </tr>
                     }
+                    @{
+                        var activeManagedLoIds = ViewBag.ActiveManagedLoIds as HashSet<long>;
+                    }
                     @foreach (var item in Model)
                     {
-                        bool routineTicket = !item.CoHaoHutChamSoc && (item.LoaiPhieu is "CHAM_SOC" or "CAN_MAU" or "KIEM_DEM");
-                        bool canRowApprove = item.TrangThai == "CHO_XAC_NHAN" && !item.CamNhanVienChoQuanLy &&
+                        bool canManageRow = activeManagedLoIds == null || activeManagedLoIds.Contains(item.LoId);
+                        bool hasWeeklyFeedNote = item.LoaiPhieu == "CHAM_SOC"
+                            && !string.IsNullOrEmpty(item.GhiChu)
+                            && item.GhiChu.Contains("Cám theo tuần", StringComparison.OrdinalIgnoreCase);
+                        bool routineTicket = !item.CoHaoHutChamSoc && !hasWeeklyFeedNote && (item.LoaiPhieu is "CHAM_SOC" or "CAN_MAU" or "KIEM_DEM");
+                        bool canRowApprove = canManageRow && item.TrangThai == "CHO_XAC_NHAN" && !item.CamNhanVienChoQuanLy &&
                             (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && routineTicket));
                         <tr>
                             @if (isChuTrai || isQuanLy)
@@ -238,7 +245,7 @@
                                             </button>
                                         </form>
                                     }
-                                    @if ((item.TrangThai == "TRA_LAI" || item.TrangThai == "NHAP") && !string.IsNullOrEmpty(currentUserId) && item.NguoiLapId == currentUserId)
+                                    @if (canManageRow && (item.TrangThai == "TRA_LAI" || item.TrangThai == "NHAP") && !string.IsNullOrEmpty(currentUserId) && item.NguoiLapId == currentUserId)
                                     {
                                         <a asp-action="Edit" asp-route-id="@item.PhieuId" class="btn btn-sm btn-outline-primary" title="Chỉnh sửa phiếu">
                                             <i class="bi bi-pencil-square"></i> Sửa

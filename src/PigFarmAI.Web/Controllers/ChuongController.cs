@@ -58,22 +58,22 @@ public class ChuongController : Controller
             .SelectMany(c => c.LoNuois.Where(l => l.DangHoatDong).Select(l => l.LoId))
             .Distinct()
             .ToList();
-        var stocksByLo = activeBatchIds.Count == 0
-            ? new Dictionary<long, int>()
-            : await _soPhatSinhService.GetCurrentStocksAsync(activeBatchIds);
+        var (stocksByLo, barnCounts) = await LoadBarnCountsAsync(activeBatchIds);
 
         var viewModels = new List<ChuongViewModel>();
         foreach (var c in chuongList)
         {
             var activeBatchesInBarn = c.LoNuois.Where(l => l.DangHoatDong).ToList();
-            int pigsInBarn = activeBatchesInBarn.Sum(l => stocksByLo.GetValueOrDefault(l.LoId));
+            var counts = activeBatchesInBarn.Select(l => barnCounts.GetValueOrDefault((l.LoId, c.ChuongId))).ToList();
             viewModels.Add(new ChuongViewModel
             {
                 ChuongId = c.ChuongId,
                 MaChuong = c.MaChuong,
                 TenChuong = c.TenChuong,
                 SucChua = c.SucChua,
-                SoHeoHienTai = pigsInBarn,
+                SoHeoHienTai = counts.Sum(count => count ?? 0),
+                DaXacNhanTonChuong = counts.All(count => count.HasValue),
+                MaLoDangNuoi = string.Join(", ", activeBatchesInBarn.Select(l => l.MaLo).Order()),
                 DangHoatDong = c.DangHoatDong,
                 SoLoDangNuoi = activeBatchesInBarn.Count,
                 CoHoSoLo = c.LoNuois.Any()
@@ -83,7 +83,7 @@ public class ChuongController : Controller
         var farmTotalCapacity = await GetFarmTotalCapacityAsync();
         ViewBag.FarmTotalCapacity = farmTotalCapacity;
         ViewBag.ActiveTotalCapacity = viewModels.Where(c => c.DangHoatDong).Sum(c => c.SucChua);
-        ViewBag.TotalCurrentPigs = stocksByLo.Values.Sum();
+        ViewBag.TotalCurrentPigs = stocksByLo.Values.Sum(stock => stock.Count);
         ViewBag.IsChuTrai = isChuTrai;
         return View(viewModels);
     }
@@ -171,14 +171,126 @@ public class ChuongController : Controller
             var allowed = await _authService.GetPermittedLoIdsAsync(User);
             chuong.LoNuois = chuong.LoNuois.Where(l => allowed.Contains(l.LoId)).ToList();
         }
-        var batchIds = chuong.LoNuois.Select(l => l.LoId).Distinct().ToList();
-        var batchStocks = batchIds.Count == 0
-            ? new Dictionary<long, int>()
-            : await _soPhatSinhService.GetCurrentStocksAsync(batchIds);
-        ViewBag.BatchStocks = batchStocks;
-        ViewBag.CurrentPigs = chuong.LoNuois.Where(l => l.DangHoatDong).Sum(l => batchStocks.GetValueOrDefault(l.LoId));
+        var batchIds = chuong.LoNuois.Where(l => l.DangHoatDong).Select(l => l.LoId).ToList();
+        var (_, barnCounts) = await LoadBarnCountsAsync(batchIds);
+        var counts = batchIds.ToDictionary(loId => loId, loId => barnCounts.GetValueOrDefault((loId, id.Value)));
+        ViewBag.BarnCounts = counts;
+        ViewBag.CurrentPigs = counts.Values.All(count => count.HasValue) ? counts.Values.Sum(count => count ?? 0) : (int?)null;
         return View(chuong);
     }
+
+    private DbSet<Dictionary<string, object>> BarnAssignments =>
+        _context.Set<Dictionary<string, object>>("LoNuoiChuongs");
+
+    private async Task<(Dictionary<long, BatchStockState> Stocks, Dictionary<(long, long), int?> Counts)>
+        LoadBarnCountsAsync(List<long> batchIds)
+    {
+        var stocks = await _soPhatSinhService.GetCurrentStockStatesAsync(batchIds);
+        var counts = new Dictionary<(long, long), int?>();
+        if (batchIds.Count == 0) return (stocks, counts);
+
+        var rows = await BarnAssignments.AsNoTracking()
+            .Where(row => batchIds.Contains(EF.Property<long>(row, "LoId")))
+            .Select(row => new
+            {
+                LoId = EF.Property<long>(row, "LoId"),
+                ChuongId = EF.Property<long>(row, "ChuongId"),
+                SoCon = EF.Property<int?>(row, "SoCon"),
+                Revision = EF.Property<long?>(row, "ButToanTonId")
+            }).ToListAsync();
+
+        foreach (var group in rows.GroupBy(row => row.LoId))
+        {
+            var stock = stocks[group.Key];
+            var singleBarn = group.Count() == 1;
+            var confirmed = group.All(row => row.SoCon.HasValue && row.Revision == stock.Revision)
+                && group.Sum(row => (long?)row.SoCon) == stock.Count;
+            foreach (var row in group)
+            {
+                counts[(row.LoId, row.ChuongId)] = stock.Count == 0 || singleBarn
+                    ? stock.Count
+                    : confirmed ? row.SoCon : null;
+            }
+        }
+
+        return (stocks, counts);
+    }
+
+    [HttpGet]
+    [Authorize(Roles = AppRoles.ChuTrai + "," + AppRoles.QuanLy)]
+    public async Task<IActionResult> PhanDan(long loId)
+    {
+        if (!await _authService.CanManageLoAsync(User, loId)) return Forbid();
+        var batch = await _context.LoNuois.AsNoTracking().Include(l => l.Chuongs)
+            .SingleOrDefaultAsync(l => l.LoId == loId && l.DangHoatDong);
+        if (batch == null || batch.Chuongs.Count < 2) return NotFound();
+
+        var (stocks, counts) = await LoadBarnCountsAsync([loId]);
+        return View(BuildAllocationForm(batch, stocks[loId], counts));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = AppRoles.ChuTrai + "," + AppRoles.QuanLy)]
+    public async Task<IActionResult> PhanDan(PhanDanViewModel input)
+    {
+        if (!await _authService.CanManageLoAsync(User, input.LoId)) return Forbid();
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {input.LoId}");
+        var batch = await _context.LoNuois.Include(l => l.Chuongs)
+            .SingleOrDefaultAsync(l => l.LoId == input.LoId && l.DangHoatDong);
+        if (batch == null || batch.Chuongs.Count < 2) return NotFound();
+
+        var (stocks, counts) = await LoadBarnCountsAsync([batch.LoId]);
+        var stock = stocks[batch.LoId];
+        var form = BuildAllocationForm(batch, stock, counts);
+        if (input.ButToanTonId != stock.Revision ||
+            !input.Chuongs.Select(row => row.ChuongId).SequenceEqual(form.Chuongs.Select(row => row.ChuongId)))
+        {
+            ModelState.Clear();
+            ModelState.AddModelError("", "Tồn đàn hoặc danh sách chuồng đã thay đổi. Vui lòng kiểm tra lại.");
+            return View(form);
+        }
+
+        for (var i = 0; i < form.Chuongs.Count; i++)
+            form.Chuongs[i].SoCon = input.Chuongs[i].SoCon;
+
+        if (form.Chuongs.Any(row => row.SoCon == null || row.SoCon < 0 || row.SoCon > row.SucChua))
+            ModelState.AddModelError("", "Nhập số heo cho từng chuồng trong khoảng từ 0 đến sức chứa của chuồng.");
+        if (form.Chuongs.Sum(row => (long?)row.SoCon) != stock.Count)
+            ModelState.AddModelError("", "Tổng số heo ở các chuồng phải bằng tồn đàn của lô.");
+        if (!ModelState.IsValid) return View(form);
+
+        var submitted = form.Chuongs.ToDictionary(row => row.ChuongId, row => row.SoCon!.Value);
+        var rows = await BarnAssignments.Where(row => EF.Property<long>(row, "LoId") == batch.LoId).ToListAsync();
+        foreach (var row in rows)
+        {
+            var barnId = (long)row["ChuongId"];
+            row["SoCon"] = submitted[barnId];
+            row["ButToanTonId"] = stock.Revision;
+        }
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
+        TempData["SuccessMessage"] = "Đã cập nhật số heo theo chuồng.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private static PhanDanViewModel BuildAllocationForm(LoNuoi batch, BatchStockState stock,
+        Dictionary<(long, long), int?> counts) => new()
+    {
+        LoId = batch.LoId,
+        MaLo = batch.MaLo,
+        ButToanTonId = stock.Revision,
+        TonDan = stock.Count,
+        Chuongs = batch.Chuongs.OrderBy(c => c.MaChuong).Select(c => new PhanDanChuongInput
+        {
+            ChuongId = c.ChuongId,
+            TenChuong = $"{c.MaChuong} — {c.TenChuong}",
+            SucChua = c.SucChua,
+            SoCon = counts.GetValueOrDefault((batch.LoId, c.ChuongId))
+        }).ToList()
+    };
 
     // GET: Chuong/Create
     public async Task<IActionResult> Create()

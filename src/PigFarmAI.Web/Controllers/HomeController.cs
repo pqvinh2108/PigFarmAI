@@ -113,8 +113,15 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             }
             else if (isQuanLy)
             {
+                var activeManagedLoIds = await authorization.GetActiveManagedLoIdsAsync(User);
                 var managerPending = await pendingTicketsQuery
-                    .Where(p => (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau || p.LoaiPhieu == LoaiPhieuConstants.KiemDem) && p.NguoiLapId != userId)
+                    .Where(p => activeManagedLoIds.Contains(p.LoId)
+                        && (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc || p.LoaiPhieu == LoaiPhieuConstants.CanMau || p.LoaiPhieu == LoaiPhieuConstants.KiemDem)
+                        && p.NguoiLapId != userId
+                        && !(p.LoaiPhieu == LoaiPhieuConstants.ChamSoc
+                             && p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon > 0))
+                        && !(p.LoaiPhieu == LoaiPhieuConstants.ChamSoc
+                             && p.GhiChu != null && p.GhiChu.Contains("Cám theo tuần")))
                     .OrderByDescending(p => p.TaoLuc)
                     .ThenByDescending(p => p.PhieuId)
                     .Select(p => new PendingShiftTicketViewModel
@@ -166,10 +173,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 (isChuTrai || p.NguoiLapId == userId));
 
             var loIds = batches.Select(b => b.LoId).ToList();
-            var ledgerEntries = loIds.Count == 0 ? [] : await context.SoPhatSinhs.AsNoTracking()
-                .Include(s => s.PhieuCanCu)
-                .Include(s => (s as ButToanGoc)!.ChiTiet)
-                .Include(s => (s as ButToanDao)!.ButToanGoc).ThenInclude(d => d!.ChiTiet)
+            var ledgerEntries = loIds.Count == 0 ? [] : await DashboardLedger()
                 .Where(s => s.PhieuCanCu != null && loIds.Contains(s.PhieuCanCu.LoId))
                 .ToListAsync();
 
@@ -241,20 +245,25 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             int totalDeadCount = 0;
             var monthQuotas = await feedQuotaService.GetAllQuotasForMonthAsync(today.Year, today.Month);
 
-            // Lấy các xác nhận đã xử lý / báo thú y trong 24h qua để ẩn cảnh báo đột biến đã được xử lý
+            // Cảnh báo 24h hết hiệu lực theo thời gian. Hao hụt lũy kế theo phiên bản sổ.
             var recentVetAcks = await context.LichSuXuLys.AsNoTracking()
-                .Where(l => l.HanhDong == LichSuHanhDongConstants.XuLyCanhBaoThuY && l.ThoiDiem >= cutoff24hGlobal)
-                .OrderByDescending(l => l.ThoiDiem)
-                .Select(l => new { l.ThoiDiem, l.NoiDung })
+                .Where(l => (l.HanhDong == LichSuHanhDongConstants.XuLyCanhBaoThuY && l.ThoiDiem >= cutoff24hGlobal)
+                    || l.HanhDong == LichSuHanhDongConstants.XuLyCanhBaoHaoHut)
+                .OrderByDescending(l => l.LichSuId)
+                .Select(l => new { l.HanhDong, l.ThoiDiem, l.NoiDung, l.SauJson })
                 .ToListAsync();
             var latestVetAckByLo = new Dictionary<long, DateTime>();
+            var acknowledgedMortality = new Dictionary<long, long>();
             foreach (var ack in recentVetAcks)
             {
                 if (string.IsNullOrEmpty(ack.NoiDung) || !ack.NoiDung.StartsWith("[LO:", StringComparison.Ordinal)) continue;
                 var endBracket = ack.NoiDung.IndexOf(']');
                 if (endBracket > 4 && long.TryParse(ack.NoiDung.AsSpan(4, endBracket - 4), out var ackLoId))
                 {
-                    latestVetAckByLo.TryAdd(ackLoId, ack.ThoiDiem);
+                    if (ack.HanhDong == LichSuHanhDongConstants.XuLyCanhBaoThuY)
+                        latestVetAckByLo.TryAdd(ackLoId, ack.ThoiDiem);
+                    else if (long.TryParse(ack.SauJson, out var revision))
+                        acknowledgedMortality.TryAdd(ackLoId, revision);
                 }
             }
 
@@ -434,7 +443,8 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 if (initial > 0)
                 {
                     decimal tyLeHaoHut = Math.Round((decimal)chet / initial * 100m, 1);
-                    if (tyLeHaoHut > 3.0m)
+                    var mortalityRevision = MortalityRevision(entries);
+                    if (tyLeHaoHut > 3.0m && acknowledgedMortality.GetValueOrDefault(batch.LoId) != mortalityRevision)
                     {
                         model.SoLoCanhBaoChetCao++;
                         model.Alerts.Add(new DashboardAlertViewModel
@@ -447,7 +457,9 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                             LoId = batch.LoId,
                             BatchCode = batch.MaLo,
                             Badge = $"{tyLeHaoHut}% chết",
-                            ActionText = "Xem hồ sơ lô"
+                            ActionText = "Xem hồ sơ lô",
+                            CanAcknowledgeVet = isChuTrai || isQuanLy,
+                            MortalityRevision = mortalityRevision
                         });
                     }
                 }
@@ -608,14 +620,31 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
         LichSuHanhDongConstants.BoChotNgay => ("bi-calendar2-minus", "warning"),
         LichSuHanhDongConstants.CapNhat => ("bi-pencil-square", "info"),
         LichSuHanhDongConstants.XuLyCanhBaoThuY => ("bi-shield-check", "success"),
+        LichSuHanhDongConstants.XuLyCanhBaoHaoHut => ("bi-shield-check", "success"),
         _ => ("bi-journal-text", "success")
     };
+
+    private IQueryable<SoPhatSinh> DashboardLedger() => context.SoPhatSinhs.AsNoTracking()
+        .Include(s => s.PhieuCanCu)
+        .Include(s => (s as ButToanGoc)!.ChiTiet)
+        .Include(s => (s as ButToanDao)!.ButToanGoc).ThenInclude(d => d!.ChiTiet);
+
+    private static long MortalityRevision(IEnumerable<SoPhatSinh> entries) => entries
+        .Where(s =>
+        {
+            var detail = s.ChiTietNguon ?? s.DaoButToan?.ChiTietNguon;
+            return detail is { SoCon: > 0, LoaiGhiNhan: LoaiGhiNhanConstants.Chet or LoaiGhiNhanConstants.MoDan };
+        })
+        .Select(s => s.ButToanId)
+        .DefaultIfEmpty()
+        .Max();
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AcknowledgeMortalityAlert(
         long loId,
         string? ghiChu,
+        long? mortalityRevision,
         [FromServices] ISoPhatSinhService soPhatSinhService,
         [FromServices] IRealtimeNotificationService realtimeNotifications)
     {
@@ -632,18 +661,41 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
         var batch = await context.LoNuois.AsNoTracking().FirstOrDefaultAsync(l => l.LoId == loId);
         if (batch == null) return NotFound();
 
-        var note = string.IsNullOrWhiteSpace(ghiChu)
-            ? "Đã kiểm tra lâm sàng, cách ly ô nghi bệnh và báo thú y theo dõi."
-            : ghiChu.Trim();
+        if (string.IsNullOrWhiteSpace(ghiChu))
+        {
+            TempData["ErrorMessage"] = "Vui lòng ghi biện pháp đã thực hiện trước khi xác nhận.";
+            return RedirectToAction(nameof(Index));
+        }
+        var note = ghiChu.Trim();
         if (note.Length > 500) note = note[..500];
 
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        var batchTag = $"[LO:{loId}]";
+        var revisionJson = mortalityRevision?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (mortalityRevision.HasValue)
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}");
+            var entries = await DashboardLedger().Where(s => s.PhieuCanCu!.LoId == loId).ToListAsync();
+            if (mortalityRevision.Value <= 0 || MortalityRevision(entries) != mortalityRevision.Value)
+            {
+                TempData["ErrorMessage"] = "Số liệu hao hụt đã thay đổi. Vui lòng xem cảnh báo mới trước khi xác nhận.";
+                return RedirectToAction(nameof(Index));
+            }
+            if (await context.LichSuXuLys.AnyAsync(l => l.HanhDong == LichSuHanhDongConstants.XuLyCanhBaoHaoHut &&
+                l.NoiDung != null && l.NoiDung.StartsWith(batchTag) && l.SauJson == revisionJson))
+                return RedirectToAction(nameof(Index));
+        }
+        var alertName = mortalityRevision.HasValue ? "hao hụt lũy kế" : "dịch tễ 24h";
         var actorName = !string.IsNullOrWhiteSpace(user.HoTen) ? user.HoTen : (user.UserName ?? "Quản lý");
         await soPhatSinhService.AddAuditLogAsync(
             user.Id,
             null,
-            LichSuHanhDongConstants.XuLyCanhBaoThuY,
-            $"[LO:{loId}] Đã xử lý cảnh báo dịch tễ 24h (Lô {batch.MaLo}): {note}");
+            mortalityRevision.HasValue ? LichSuHanhDongConstants.XuLyCanhBaoHaoHut : LichSuHanhDongConstants.XuLyCanhBaoThuY,
+            $"{batchTag} Đã xử lý cảnh báo {alertName} (Lô {batch.MaLo}): {note}",
+            sauJson: revisionJson);
         await context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         var targetUserIds = await context.PhanCongs.AsNoTracking()
             .Where(p => p.LoId == loId && p.TuLuc <= DateTime.Now && (p.DenLuc == null || p.DenLuc > DateTime.Now))
@@ -663,7 +715,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
             TargetUserIds: targetUserIds,
             TargetRoles: [AppRoles.ChuTrai, AppRoles.QuanLy]));
 
-        TempData["SuccessMessage"] = $"Đã ghi nhận xử lý / báo thú y cho lô {batch.MaLo}. Cảnh báo đột biến 24h đã được ẩn (sẽ tự bật lại nếu phát sinh thêm ca chết mới).";
+        TempData["SuccessMessage"] = $"Đã lưu xử lý cảnh báo {alertName} cho lô {batch.MaLo}.";
         return RedirectToAction(nameof(Index));
     }
 

@@ -122,7 +122,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                     "LoNuoiChuongs",
                     link => link.HasOne<Chuong>().WithMany().HasForeignKey("ChuongId").OnDelete(DeleteBehavior.Restrict),
                     link => link.HasOne<LoNuoi>().WithMany().HasForeignKey("LoId"),
-                    link => link.HasKey("LoId", "ChuongId"));
+                    link =>
+                    {
+                        link.HasKey("LoId", "ChuongId");
+                        link.IndexerProperty<int?>("SoCon");
+                        link.IndexerProperty<long?>("ButToanTonId");
+                    });
         });
 
         // PhanCong

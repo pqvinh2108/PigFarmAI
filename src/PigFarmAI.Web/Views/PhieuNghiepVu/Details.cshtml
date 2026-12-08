@@ -9,14 +9,18 @@
     bool isCreator = !string.IsNullOrEmpty(currentUserId) && Model.NguoiLapId == currentUserId;
     bool hasCareMortality = Model.LoaiPhieu == "CHAM_SOC"
         && Model.ChiTiets.Any(row => row.LoaiGhiNhan == "CHET" && row.SoCon > 0);
+    bool hasWeeklyFeedNote = Model.LoaiPhieu == "CHAM_SOC"
+        && !string.IsNullOrEmpty(Model.GhiChu)
+        && Model.GhiChu.Contains("Cám theo tuần", StringComparison.OrdinalIgnoreCase);
     bool ownerCare = isChuTrai && Model.LoaiPhieu == "CHAM_SOC";
     var visibleRows = ownerCare
         ? Model.ChiTiets.Where(row => row.LoaiGhiNhan is not ("CHET" or "QUAN_SAT")).ToList()
         : Model.ChiTiets;
 
     bool camNhanVienChoQuanLy = ViewBag.CamNhanVienChoQuanLy == true;
+    bool canManageBatch = ViewBag.CanManageBatch != false;
     bool canApprove = false;
-    if (Model.TrangThai == "CHO_XAC_NHAN" && !camNhanVienChoQuanLy)
+    if (canManageBatch && Model.TrangThai == "CHO_XAC_NHAN" && !camNhanVienChoQuanLy)
     {
         if (Model.LoaiPhieu == "MO_LO" || Model.LoaiPhieu == "XUAT_BAN" || Model.LoaiPhieu == "DIEU_CHINH")
         {
@@ -24,15 +28,16 @@
         }
         else if (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU" || Model.LoaiPhieu == "KIEM_DEM")
         {
-            // Nguyên tắc 4 mắt: Quản lý không được tự duyệt phiếu của mình
-            canApprove = isChuTrai || (isQuanLy && !isCreator && !hasCareMortality);
+            // Nguyên tắc 4 mắt: Quản lý không được tự duyệt phiếu của mình, phiếu có heo chết hoặc phiếu cám tuần
+            canApprove = isChuTrai || (isQuanLy && !isCreator && !hasCareMortality && !hasWeeklyFeedNote);
         }
     }
 
-    bool canReject = !camNhanVienChoQuanLy && (isChuTrai || (isQuanLy && !isCreator && (Model.LoaiPhieu == "CHAM_SOC" || Model.LoaiPhieu == "CAN_MAU" || Model.LoaiPhieu == "KIEM_DEM"))) && (Model.TrangThai == "CHO_XAC_NHAN");
-    bool canCancel = (isCreator || isChuTrai || isQuanLy) && (Model.TrangThai != "CHINH_THUC" && Model.TrangThai != "HUY");
-    bool canSend = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
-    bool canEdit = isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
+    bool canReject = canApprove;
+    bool isOwnerOnlyTicket = Model.LoaiPhieu is "MO_LO" or "XUAT_BAN" or "DIEU_CHINH" || hasCareMortality || hasWeeklyFeedNote;
+    bool canCancel = canManageBatch && (isCreator || isChuTrai || (isQuanLy && !isOwnerOnlyTicket)) && (Model.TrangThai != "CHINH_THUC" && Model.TrangThai != "HUY");
+    bool canSend = canManageBatch && isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
+    bool canEdit = canManageBatch && isCreator && (Model.TrangThai == "TRA_LAI" || Model.TrangThai == "NHAP");
 
     int currentStock = ViewBag.CurrentStock is int cs ? cs : 0;
     int batchAgeDays = ViewBag.BatchAgeDays is int ba ? ba : 0;
@@ -51,6 +56,38 @@
 }
 
 <div class="page-container">
+    @if (Model.DoiChieuKiemDemLucGui is { } count)
+    {
+        var comparison = count.DoiChieu;
+        var difference = count.ThucTe - comparison.TonDuKien;
+        <section class="surface-panel mb-3" aria-labelledby="countSubmissionTitle">
+            <h2 id="countSubmissionTitle" class="h6">Đối chiếu lúc gửi kiểm đếm</h2>
+            <div class="d-flex flex-wrap gap-3 mb-2">
+                <span>Tồn sổ <strong>@comparison.TonSo con</strong></span>
+                <span>Hao hụt chờ duyệt <strong>@comparison.HaoHutChoDuyet con</strong></span>
+                <span>Tồn dự kiến <strong>@comparison.TonDuKien con</strong></span>
+                <span>Thực đếm <strong>@count.ThucTe con</strong></span>
+            </div>
+            @if (difference != 0)
+            {
+                <p class="text-warning-emphasis mb-2">Cần kiểm tra. Số đếm còn @(difference < 0 ? "thiếu" : "thừa") @Math.Abs(difference) con so với tồn dự kiến lúc gửi.</p>
+            }
+            else
+            {
+                <p class="text-success mb-2">@(comparison.HaoHutChoDuyet > 0 ? "Số đếm khớp sau khi tính hao hụt chờ duyệt." : "Số đếm khớp tồn sổ lúc gửi.")</p>
+            }
+            @if (comparison.PhieuHaoHut.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-2">
+                    <span>Phiếu hao hụt liên quan</span>
+                    @foreach (var ticket in comparison.PhieuHaoHut)
+                    {
+                        <a asp-action="Details" asp-route-id="@ticket.PhieuId">@ticket.MaPhieu (@ticket.SoCon con)</a>
+                    }
+                </div>
+            }
+        </section>
+    }
     @if (canApprove && firstClosedJournal != null)
     {
         <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border-start border-warning border-4 shadow-sm">
@@ -538,7 +575,7 @@
                     </button>
                 }
 
-                @if (Model.TrangThai == "CHINH_THUC" && (Model.LoaiPhieu is "MO_LO" or "CHAM_SOC" or "CAN_MAU" or "XUAT_BAN" or "DIEU_CHINH" or "KIEM_DEM") && (isChuTrai || isQuanLy))
+                @if (canManageBatch && Model.TrangThai == "CHINH_THUC" && (Model.LoaiPhieu is "MO_LO" or "CHAM_SOC" or "CAN_MAU" or "XUAT_BAN" or "DIEU_CHINH" or "KIEM_DEM") && (isChuTrai || isQuanLy))
                 {
                     <a asp-action="CreateDieuChinh" asp-route-phieuGocId="@Model.PhieuId" class="btn btn-warning fw-semibold">
                         <i class="bi bi-arrow-repeat me-1"></i> Lập Phiếu Điều Chỉnh

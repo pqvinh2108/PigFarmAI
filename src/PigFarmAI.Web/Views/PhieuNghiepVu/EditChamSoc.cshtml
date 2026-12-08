@@ -59,7 +59,7 @@
                             <span asp-validation-for="PhatSinhLuc" class="text-danger small"></span>
                         </div>
 
-                        @if (ViewBag.IsChuTrai != true)
+                        @if (ViewBag.IsChuTrai != true && ViewBag.IsQuanLy != true)
                         {
                         <div class="form-section-box">
                             <h6 class="fw-bold text-success mb-3"><i class="bi bi-bag me-1"></i>1. Lượng thức ăn (Cám đã cấp)</h6>

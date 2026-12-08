@@ -1,0 +1,33 @@
+@model PigFarmAI.Web.Models.ViewModels.PhanDanViewModel
+
+@{
+    ViewData["Title"] = $"Phân đàn lô {Model.MaLo}";
+}
+
+<div class="page-container">
+    <h3 class="fw-bold mb-2">Phân đàn lô @Model.MaLo</h3>
+    <p>Tồn đàn đã ghi sổ: <strong>@Model.TonDan.ToString("N0") con</strong></p>
+    <p class="text-muted">Nhập số heo thực tế trong từng chuồng. Tổng phải bằng tồn đàn của lô.</p>
+    <form asp-action="PhanDan" method="post" class="card-modern">
+        <div class="card-body-modern">
+            <input type="hidden" asp-for="LoId" />
+            <input type="hidden" asp-for="ButToanTonId" />
+            <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+            @for (var i = 0; i < Model.Chuongs.Count; i++)
+            {
+                <div class="mb-3">
+                    <input type="hidden" asp-for="Chuongs[i].ChuongId" />
+                    <label asp-for="Chuongs[i].SoCon" class="form-label fw-semibold">@Model.Chuongs[i].TenChuong</label>
+                    <input asp-for="Chuongs[i].SoCon" type="number" class="form-control" min="0"
+                           max="@Model.Chuongs[i].SucChua" required aria-describedby="capacity-@i" />
+                    <div id="capacity-@i" class="form-text">Sức chứa @Model.Chuongs[i].SucChua.ToString("N0") con</div>
+                </div>
+            }
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-farm-primary">Lưu phân đàn</button>
+                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@Model.LoId"
+                   class="btn btn-farm-secondary">Về chi tiết lô</a>
+            </div>
+        </div>
+    </form>
+</div>

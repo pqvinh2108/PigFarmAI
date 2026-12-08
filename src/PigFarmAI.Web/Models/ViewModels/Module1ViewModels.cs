@@ -5,6 +5,8 @@ namespace PigFarmAI.Web.Models.ViewModels;
 public class ChuongViewModel
 {
     public long ChuongId { get; set; }
+    public bool DaXacNhanTonChuong { get; set; } = true;
+    public string? MaLoDangNuoi { get; set; }
 
     [Display(Name = "Mã lô (không bắt buộc)")]
     public long? LoId { get; set; }
@@ -39,6 +41,23 @@ public class ChuongViewModel
 
 public sealed record LoNuoiIndexViewModel(
     IReadOnlyList<LoNuoiViewModel> Items, string? Query, string? Status, int Page, int PageCount, int Total);
+
+public sealed class PhanDanViewModel
+{
+    public long LoId { get; set; }
+    public long ButToanTonId { get; set; }
+    public string MaLo { get; set; } = "";
+    public int TonDan { get; set; }
+    public List<PhanDanChuongInput> Chuongs { get; set; } = [];
+}
+
+public sealed class PhanDanChuongInput
+{
+    public long ChuongId { get; set; }
+    public string? TenChuong { get; set; }
+    public int SucChua { get; set; }
+    public int? SoCon { get; set; }
+}
 
 public class LoNuoiViewModel
 {

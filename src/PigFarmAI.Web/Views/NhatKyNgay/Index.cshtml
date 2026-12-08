@@ -152,7 +152,7 @@
                                                     <span class="badge bg-warning-subtle text-warning-emphasis border" title="Phiếu cám đang chờ duyệt">
                                                         Chờ duyệt phiếu
                                                     </span>
-                                                    @if (isChuTrai || isQuanLy)
+                                                    @if (isQuanLy && !isChuTrai)
                                                     {
                                                         <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@item.PhieuCamChoDuyetId" method="post" class="d-inline">
                                                             @Html.AntiForgeryToken()
@@ -171,9 +171,18 @@
                                             {
                                                 <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
                                                     <span class="badge-status nhap" title="Bản nháp chưa gửi duyệt">Bản nháp</span>
-                                                    <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@item.PhieuCamNhapId" class="btn btn-sm btn-light border text-primary py-0 px-2" title="Chỉnh sửa và gửi duyệt bản nháp">
-                                                        Sửa nháp
-                                                    </a>
+                                                    @if (!isChuTrai && !isQuanLy)
+                                                    {
+                                                        <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@item.PhieuCamNhapId" class="btn btn-sm btn-light border text-primary py-0 px-2" title="Chỉnh sửa và gửi duyệt bản nháp">
+                                                            Sửa nháp
+                                                        </a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@item.PhieuCamNhapId" class="btn btn-sm btn-outline-secondary py-0 px-2">
+                                                            Xem
+                                                        </a>
+                                                    }
                                                 </div>
                                             }
 
@@ -521,7 +530,14 @@
                                             </a>
                                         </div>
                                         <div class="text-muted small">Chuồng: @ck.TenChuong</div>
-                                        <div class="badge bg-light text-dark border mt-1">Đàn: @ck.SoDanHienTai con</div>
+                                        <div class="badge bg-light text-dark border mt-1">Tổng đàn của lô: @ck.SoDanHienTai con</div>
+                                        @if (ck.DaMoDan)
+                                        {
+                                            <div class="mt-1">
+                                                <a asp-controller="KiemDem" asp-action="Create" asp-route-loId="@ck.LoId"
+                                                   class="small" aria-label="Kiểm đếm lô @ck.MaLo">Kiểm đếm thực tế</a>
+                                            </div>
+                                        }
                                         @if (isChuTrai || isQuanLy)
                                         {
                                             <div class="text-muted mt-1" style="font-size: 0.72rem; line-height: 1.3;">
@@ -567,7 +583,7 @@
                                                 <small class="text-muted d-block mb-1">@ck.SoKgCamTamTinh.Value.ToString("N1") kg</small>
                                             }
                                             <div class="d-inline-flex gap-1 flex-wrap justify-content-center mb-1">
-                                                @if (isChuTrai || isQuanLy)
+                                                @if (isQuanLy && !isChuTrai)
                                                 {
                                                     <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@ck.PhieuCamChoDuyetId" method="post" class="d-inline">
                                                         @Html.AntiForgeryToken()
@@ -589,9 +605,18 @@
                                             {
                                                 <small class="text-muted d-block mb-1">@ck.SoKgCamTamTinh.Value.ToString("N1") kg</small>
                                             }
-                                            <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@ck.PhieuCamNhapId" class="btn btn-sm btn-outline-primary py-0 px-2 d-block mx-auto mb-1" style="font-size: 0.75rem; width: fit-content;">
-                                                <i class="bi bi-pencil-square"></i> Sửa &amp; Gửi duyệt
-                                            </a>
+                                            @if (!isChuTrai && !isQuanLy)
+                                            {
+                                                <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@ck.PhieuCamNhapId" class="btn btn-sm btn-outline-primary py-0 px-2 d-block mx-auto mb-1" style="font-size: 0.75rem; width: fit-content;">
+                                                    <i class="bi bi-pencil-square"></i> Sửa &amp; Gửi duyệt
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@ck.PhieuCamNhapId" class="btn btn-sm btn-outline-secondary py-0 px-2 d-block mx-auto mb-1" style="font-size: 0.75rem; width: fit-content;">
+                                                    <i class="bi bi-eye"></i> Xem nháp
+                                                </a>
+                                            }
                                         }
 
                                         @if (!isChuTrai && !ck.DaChotNgay)

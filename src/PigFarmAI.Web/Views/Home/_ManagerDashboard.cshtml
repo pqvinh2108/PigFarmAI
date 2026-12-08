@@ -260,12 +260,15 @@
                             var (typeLabel, typeClass) = p.LoaiPhieu switch
                             {
                                 PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.CanMau => ("Cân mẫu", "bg-info-subtle text-info-emphasis"),
+                                PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.KiemDem => ("Kiểm đếm", "bg-secondary-subtle text-secondary-emphasis"),
                                 PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.MoLo => ("Mở đàn", "bg-success-subtle text-success"),
                                 PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.XuatBan => ("Xuất bán", "bg-warning-subtle text-warning-emphasis"),
                                 _ => ("Chăm sóc", "bg-primary-subtle text-primary")
                             };
-                            var canManagerApprove = p.LoaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.ChamSoc ||
-                                                    p.LoaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.CanMau;
+                            var canManagerApprove = !p.CoHaoHutChamSoc && (
+                                p.LoaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.ChamSoc ||
+                                p.LoaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.CanMau ||
+                                p.LoaiPhieu == PigFarmAI.Web.Models.Constants.LoaiPhieuConstants.KiemDem);
                             <div class="list-group-item px-0 py-2 border-bottom d-flex justify-content-between align-items-center gap-2">
                                 <div class="min-w-0">
                                     <div class="d-flex align-items-center gap-2">

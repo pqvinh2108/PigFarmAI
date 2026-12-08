@@ -294,7 +294,7 @@ public class PhanCongController : Controller
         IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuongs).Where(l => l.DangHoatDong);
         if (!isChuTrai)
         {
-            var managedLoIds = await _authService.GetPermittedLoIdsAsync(User);
+            var managedLoIds = await _authService.GetActiveManagedLoIdsAsync(User);
             loQuery = loQuery.Where(l => managedLoIds.Contains(l.LoId));
         }
 
@@ -385,7 +385,7 @@ public class PhanCongController : Controller
         IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuongs).Where(l => l.DangHoatDong);
         if (!isChuTrai)
         {
-            var managedLoIds = await _authService.GetPermittedLoIdsAsync(User);
+            var managedLoIds = await _authService.GetActiveManagedLoIdsAsync(User);
             loQuery = loQuery.Where(l => managedLoIds.Contains(l.LoId));
         }
 

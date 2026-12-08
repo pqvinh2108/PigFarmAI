@@ -1,5 +1,6 @@
 @inject PigFarmAI.Web.Services.IOpenAiChatService AiChat
 @inject PigFarmAI.Web.Services.AiRuntimeSettings AiSettings
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersions
 @using System.Text.Json
 @using PigFarmAI.Web.Models.Constants
 @using PigFarmAI.Web.Services.AiAssistant
@@ -16,7 +17,7 @@
         s => AiScopeCatalog.Suggestions(role, s.Code)));
     var initialSuggestions = AiScopeCatalog.Suggestions(role, roleScope.Code);
     var quickBriefingPrompt = AiScopeCatalog.QuickBriefingPrompt(role);
-    var logoUrl = Url.Content("~/images/brand/pigfarmai-emblem.png");
+    var logoUrl = FileVersions.AddFileVersionToPath(Context.Request.PathBase, Url.Content("~/images/brand/pigfarmai-emblem.png"));
 }
 
 <div id="aiChatbotShell" class="ai-chatbot-shell">

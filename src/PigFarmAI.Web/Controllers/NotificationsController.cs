@@ -30,11 +30,21 @@ public class NotificationsController(
             return;
         }
 
+        if (await authorization.IsAdminRestrictedAsync(User))
+        {
+            Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
         string primaryRole = User.IsInRole(AppRoles.ChuTrai) ? AppRoles.ChuTrai
             : User.IsInRole(AppRoles.QuanLy) ? AppRoles.QuanLy
             : User.IsInRole(AppRoles.NhanVien) ? AppRoles.NhanVien
-            : User.IsInRole(AppRoles.Admin) ? AppRoles.Admin
             : "";
+        if (string.IsNullOrEmpty(primaryRole))
+        {
+            Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
 
         Response.Headers.CacheControl = "no-cache";
         Response.Headers["X-Accel-Buffering"] = "no";
@@ -96,6 +106,8 @@ public class NotificationsController(
     [HttpGet]
     public async Task<IActionResult> Summary(CancellationToken cancellationToken)
     {
+        if (await authorization.IsAdminRestrictedAsync(User)) return Forbid();
+
         var userId = userManager.GetUserId(User);
         if (string.IsNullOrEmpty(userId)) return Unauthorized();
 
@@ -105,13 +117,20 @@ public class NotificationsController(
 
         if (owner || manager)
         {
-            var permitted = await authorization.GetPermittedLoIdsAsync(User);
+            var permitted = owner
+                ? await authorization.GetPermittedLoIdsAsync(User)
+                : await authorization.GetActiveManagedLoIdsAsync(User);
             var query = context.PhieuNghiepVus.AsNoTracking()
                 .Include(p => p.LoNuoi)
                 .Include(p => p.NguoiLap)
                 .Where(p => p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan && permitted.Contains(p.LoId));
 
-            if (!owner)
+            if (owner)
+            {
+                var staffFeedApprovalIds = TicketSemantics.StaffFeedApprovalIds(context);
+                query = query.Where(p => !staffFeedApprovalIds.Contains(p.PhieuId));
+            }
+            else
             {
                 query = query.Where(p =>
                     (p.LoaiPhieu == LoaiPhieuConstants.ChamSoc
@@ -119,7 +138,9 @@ public class NotificationsController(
                      || p.LoaiPhieu == LoaiPhieuConstants.KiemDem)
                     && p.NguoiLapId != userId
                     && !(p.LoaiPhieu == LoaiPhieuConstants.ChamSoc
-                         && p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon > 0)));
+                         && p.ChiTietGhiNhans.Any(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.SoCon > 0))
+                    && !(p.LoaiPhieu == LoaiPhieuConstants.ChamSoc
+                         && p.GhiChu != null && p.GhiChu.Contains("Cám theo tuần")));
             }
 
             var count = await query.CountAsync(cancellationToken);

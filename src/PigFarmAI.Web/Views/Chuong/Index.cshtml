@@ -105,28 +105,33 @@
                                 <span class="fw-bold">@item.SucChua</span> <span class="text-muted small">con</span>
                             </td>
                             <td class="text-center" style="min-width: 145px;">
-                                @{
+                                @if (!item.DaXacNhanTonChuong)
+                                {
+                                    <span class="text-muted">Cần xác nhận phân đàn</span>
+                                }
+                                else
+                                {
                                     bool isOverCapacity = item.SucChua > 0 && item.SoHeoHienTai > item.SucChua;
                                     string barClass = isOverCapacity ? "bg-danger" : (item.TyLeLapDay >= 85 ? "bg-warning" : "bg-success");
+                                    <div class="fw-bold @(isOverCapacity ? "text-danger" : "text-dark")">
+                                        @item.SoHeoHienTai.ToString("N0") <span class="text-muted fw-normal small">/ @item.SucChua.ToString("N0") con</span>
+                                    </div>
+                                    <div class="progress mt-1 mx-auto" style="height: 5px; max-width: 110px;">
+                                        <div class="progress-bar @barClass" role="progressbar"
+                                             style="width: @item.TyLeLapDay.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"
+                                             aria-valuenow="@item.TyLeLapDay.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                                             aria-valuemin="0" aria-valuemax="100"></div>
+                                    </div>
+                                    <small class="@(isOverCapacity ? "text-danger fw-semibold" : "text-muted")" style="font-size: 0.72rem;">
+                                        @(isOverCapacity ? $"Vượt {item.SoHeoHienTai - item.SucChua} con" : $"{item.TyLeLapDay:0.#}% lấp đầy")
+                                    </small>
                                 }
-                                <div class="fw-bold @(isOverCapacity ? "text-danger" : "text-dark")">
-                                    @item.SoHeoHienTai.ToString("N0") <span class="text-muted fw-normal small">/ @item.SucChua.ToString("N0") con</span>
-                                </div>
-                                <div class="progress mt-1 mx-auto" style="height: 5px; max-width: 110px;">
-                                    <div class="progress-bar @barClass" role="progressbar"
-                                         style="width: @item.TyLeLapDay.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"
-                                         aria-valuenow="@item.TyLeLapDay.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
-                                         aria-valuemin="0" aria-valuemax="100"></div>
-                                </div>
-                                <small class="@(isOverCapacity ? "text-danger fw-semibold" : "text-muted")" style="font-size: 0.72rem;">
-                                    @(isOverCapacity ? $"Vượt {item.SoHeoHienTai - item.SucChua} con" : $"{item.TyLeLapDay:0.#}% lấp đầy")
-                                </small>
                             </td>
                             <td class="text-center">
                                 @if (item.SoLoDangNuoi > 0)
                                 {
                                     <span class="badge-status pending">
-                                        <i class="bi bi-dot"></i> @item.SoLoDangNuoi lô đang nuôi
+                                        <i class="bi bi-dot"></i> @item.MaLoDangNuoi
                                     </span>
                                 }
                                 else if (item.CoHoSoLo)

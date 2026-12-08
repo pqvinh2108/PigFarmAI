@@ -205,6 +205,8 @@ static class BrowserWorkflowChecks
                 await db.SaveChangesAsync();
                 await owner.GotoAsync("/TroLyAI");
                 var aiPage = owner.Locator("[data-ai-root='page']");
+                var versionedLogo = new System.Text.RegularExpressions.Regex(@"/images/brand/pigfarmai-emblem\.png\?v=.+");
+                await Expect(aiPage).ToHaveAttributeAsync("data-logo-url", versionedLogo);
                 await Expect(owner.Locator("#scopeRole")).ToBeCheckedAsync();
                 await owner.Locator("label[for='scopeChung']").ClickAsync();
                 await Expect(aiPage.GetByText("Câu trả lời chung đã lưu", new() { Exact = true })).ToBeVisibleAsync();
@@ -216,11 +218,15 @@ static class BrowserWorkflowChecks
                     .ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex($@"/PhieuNghiepVu/Details\?id={openingId}$"));
                 await Expect(aiPage.GetByText("Một số ngày trong nguồn chưa chốt", new() { Exact = false })).ToBeVisibleAsync();
                 await owner.GotoAsync("/");
+                await Expect(owner.Locator("#aiChatbotToggle img.ai-brand-logo")).ToHaveAttributeAsync("src", versionedLogo);
                 await owner.Locator("#aiChatbotToggle").ClickAsync();
                 var widget = owner.Locator("#aiChatbotPanel");
                 await Expect(widget.Locator("#wScopeRole")).ToBeCheckedAsync();
                 await widget.Locator("label[for='wScopeChung']").ClickAsync();
                 await Expect(widget.GetByText("Câu trả lời chung đã lưu", new() { Exact = true })).ToBeVisibleAsync();
+                await Expect(widget.Locator(".ai-bubble-avatar img.ai-brand-logo").First).ToHaveAttributeAsync("src", versionedLogo);
+                if (await widget.Locator(".ai-bubble-avatar img.ai-brand-logo").First.EvaluateAsync<int>("image => image.decode().then(() => image.naturalWidth)") != 256)
+                    throw new InvalidOperationException("The chatbot emblem did not load.");
                 owner.Dialog += AcceptDialog;
                 try { await widget.GetByRole(AriaRole.Button, new() { Name = "Xóa lịch sử chat" }).ClickAsync(); }
                 finally { owner.Dialog -= AcceptDialog; }
@@ -322,7 +328,11 @@ static class BrowserWorkflowChecks
                 await staff.GotoAsync("/KiemDem/Create?loId=" + loId);
                 await Fill(staff, "MaPhieu", "BROWSER-COUNT");
                 await Fill(staff, "PhatSinhLuc", Time(at.AddDays(3)));
-                await Fill(staff, "SoThucTe", "99"); await Fill(staff, "PhuongPhap", "Count each pen");
+                await Fill(staff, "SoThucTe", "98");
+                await Expect(staff.Locator("[data-count-message]")).ToContainTextAsync("Còn thiếu 1 con");
+                await Fill(staff, "SoThucTe", "99");
+                await Expect(staff.Locator("[data-count-message]")).ToContainTextAsync("Số đếm khớp tồn sổ");
+                await Fill(staff, "PhuongPhap", "Count each pen");
                 await Submit(staff, "/KiemDem/Create");
                 var countId = await State(db, "BROWSER-COUNT", "CHO_XAC_NHAN");
                 manager = await Session("manager");
@@ -448,9 +458,18 @@ static class BrowserWorkflowChecks
                     await Expect(page.Locator("#dashboardCapacityFallback")).ToBeVisibleAsync();
                     var dashboardOverflow = await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > window.innerWidth + 1");
                     if (dashboardOverflow) throw new Exception("Owner dashboard overflows mobile viewport.");
+                    var copilot = page.GetByRole(AriaRole.Region, new() { Name = "PigFarmAI", Exact = true });
+                    var farmMetricsQuestion = "FCR và ADG toàn trại đang ở mức nào?";
+                    await Expect(copilot.GetByRole(AriaRole.Link)).ToHaveCountAsync(4);
+                    await copilot.ScrollIntoViewIfNeededAsync();
+                    await copilot.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-copilot-mobile.png"), Animations = ScreenshotAnimations.Disabled });
                     await page.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-dashboard-mobile.png"), Animations = ScreenshotAnimations.Disabled });
                     await page.SetViewportSizeAsync(1440, 960);
                     await page.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-dashboard-desktop.png"), Animations = ScreenshotAnimations.Disabled });
+                    await copilot.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-copilot-desktop.png"), Animations = ScreenshotAnimations.Disabled });
+                    await copilot.GetByRole(AriaRole.Link, new() { Name = farmMetricsQuestion }).ClickAsync();
+                    await Expect(page.Locator("[data-initial-prompt]")).ToHaveAttributeAsync("data-initial-prompt", farmMetricsQuestion);
+                    Pass("owner dashboard Copilot opens the selected question on the assistant page");
                     Pass("owner dashboard renders metrics and chart fallback on desktop and mobile");
                 }
                 else if (role == "admin" && layoutOnly)

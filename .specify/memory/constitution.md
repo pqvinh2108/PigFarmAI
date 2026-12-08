@@ -1,50 +1,38 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# PigFarmAI Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Separation of Duties & 4-Role RBAC (NON-NEGOTIABLE)
+- The system enforces four distinct roles: `ADMIN`, `CHUTRAI`, `QUANLY`, and `NHANVIEN`.
+- **`ADMIN` isolation:** `ADMIN` MUST only manage accounts, roles, login/AI activity logs, and AI runtime settings; `ADMIN` MUST NOT access livestock data, livestock notifications, or livestock audit logs (`IsAdminRestrictedAsync`).
+- **4-eyes approval:** `QUANLY` MUST NOT approve or reject tickets they created themselves, nor approve/reject/cancel `CHUTRAI`-only tickets (`MO_LO`, `XUAT_BAN`, `DIEU_CHINH`, mortality care tickets, weekly-feed care tickets).
+- **Hierarchical assignment:** `CHUTRAI` assigns/hands over `QUANLY`; `QUANLY` assigns/hands over `NHANVIEN` only on actively assigned batches.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. Active Assignment Enforcement for Write Operations (NON-NEGOTIABLE)
+- `CHUTRAI` has farm-wide read/write authority.
+- `QUANLY` may retain read-only historical visibility after an assignment ends (`GetPermittedLoIdsAsync`), but ALL write, approval, shift-closing, and assignment-management actions MUST require an active assignment (`CanManageLoAsync` / `GetActiveManagedLoIdsAsync`).
+- `NHANVIEN` read and write access MUST be scoped strictly to active assignments (`TuLuc <= now && (DenLuc == null || DenLuc > now)`).
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Ledger-First Stock Integrity & Immutable Audit Trail (NON-NEGOTIABLE)
+- Live pig stock MUST be derived from `SoPhatSinhs` (opening `MO_LO`, mortality `CHET`, sale `XUAT_BAN`, and reversal entries `DaoButToan`), never mutated directly on batch profiles.
+- Official (`CHINH_THUC`) tickets MUST NOT be edited or deleted directly; corrections MUST use `DIEU_CHINH` reversal tickets inside a database transaction with stock-timeline non-negative validation.
+- Closed daily shifts (`NhatKyNgay.ChotLuc != null`) and locked monthly periods (`KyKhoa`) MUST block ledger-affecting writes until explicitly reopened with an audited reason.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Biosecurity & Barn Capacity Integrity
+- One active barn MUST host at most one active batch at a time (`BR-01`).
+- A batch MUST be opened (`MO_LO`) at most once; opening count MUST be `> 0` and MUST NOT exceed the sum of active barn capacities assigned to the batch.
+- Sum of active barn capacities MUST NOT exceed configured total farm capacity (`CauHinhHeThong.SucChuaTongTrai`, default `2,000`).
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. Read-Only, Role-Scoped AI Assistant
+- The AI Assistant (`TroLyAI`) MUST remain strictly read-only, compute authoritative farm metrics on the server, filter all context and citations by the caller's role and batch scope, and MUST NEVER expose passwords, OTPs, API keys, tokens, or connection strings.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
-
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
-
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
-
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+## Technology Stack & Architecture Constraints
+- **Primary Language & Runtime:** C# on ASP.NET Core 10.0 MVC + Razor Pages, Entity Framework Core, SQL Server, ASP.NET Core Identity.
+- **Security:** Anti-forgery tokens on all state-changing POST endpoints, URL-level authorization on every controller action (never UI-only hiding), and safe local-URL validation on redirects.
+- **Verification:** Changes MUST build cleanly (`0 Warning / 0 Error`) and pass `tests/PigFarmAI.Checks` (`Program.cs`, SQL regression checks, and HTTP workflow checks where applicable).
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
+- This constitution reflects the canonical rules in `docs/DAC_TA_HE_THONG.md` and supersedes ad-hoc assumptions during `/speckit-analyze` and `/speckit-implement`.
+- Any change to role boundaries, 4-eyes rules, or ledger immutability requires explicit user approval and corresponding updates to both `docs/DAC_TA_HE_THONG.md` and `tests/PigFarmAI.Checks`.
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
-
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-08
