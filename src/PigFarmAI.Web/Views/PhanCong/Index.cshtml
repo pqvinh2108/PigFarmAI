@@ -16,13 +16,9 @@
     <!-- Header Page Toolbar -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
-            <div class="location-badge mb-1">
-                <span class="status-dot"></span>
-                QUẢN LÝ NHÂN LỰC TRANG TRẠI
-            </div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-people text-success me-2"></i>Phân Công & Giám Sát Ca Trực
-            </h3>
+            <h1 class="h3 fw-bold mb-1 text-dark">
+                <i class="bi bi-people text-success me-2" aria-hidden="true"></i>Phân Công &amp; Giám Sát Ca Trực
+            </h1>
             <p class="text-muted small mb-0">Theo dõi sơ đồ phụ trách theo chuồng - lô nuôi, kiểm soát tải công việc và lịch sử bàn giao trách nhiệm.</p>
         </div>
         @if (isChuTrai || isQuanLy)
@@ -184,11 +180,12 @@
                                                         </div>
                                                         @if (isQuanLy && !isChuTrai)
                                                         {
-                                                            <button type="button" class="btn btn-xs btn-light border text-primary"
+                                                            <button type="button" class="btn btn-sm btn-light border text-primary py-0 px-2"
                                                                     data-bs-toggle="modal" data-bs-target="#handoverModal"
                                                                     data-id="@staff.PhanCongId" data-user="@staff.TenNguoiDung" data-lo="@batch.MaLo"
-                                                                    title="Bàn giao ca trực">
-                                                                <i class="bi bi-arrow-left-right"></i>
+                                                                    title="Bàn giao ca trực"
+                                                                    aria-label="Bàn giao ca trực của @staff.TenNguoiDung tại lô @batch.MaLo">
+                                                                <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
                                                             </button>
                                                         }
                                                     </div>
@@ -319,8 +316,8 @@
             <!-- Filter Toolbar -->
             <div class="filter-toolbar mb-3">
                 <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
-                    <i class="bi bi-search"></i>
-                    <input type="text" class="form-control" placeholder="Tìm người phụ trách, lô nuôi..." data-table-search="tablePhanCong">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" class="form-control" aria-label="Tìm người phụ trách hoặc lô nuôi" placeholder="Tìm người phụ trách, lô nuôi..." data-table-search="tablePhanCong">
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <span class="badge bg-success-subtle text-success">Đang hiệu lực: <strong>@activeCount</strong></span>
@@ -441,10 +438,11 @@
                                                         {
                                                             <form asp-action="EndAssignment" asp-route-id="@item.PhanCongId" method="post" class="d-inline">
                                                                 @Html.AntiForgeryToken()
-                                                                <button type="submit" class="btn btn-sm btn-light border text-warning"
+                                                                <button type="submit" class="btn btn-sm btn-light border text-warning-emphasis"
                                                                         title="Kết thúc phân công"
+                                                                        aria-label="Kết thúc phân công của @item.TenNguoiDung tại lô @item.MaLo"
                                                                         onclick="return confirm('Bạn có chắc muốn chốt kết thúc phân công này ngay bây giờ?');">
-                                                                    <i class="bi bi-stop-circle"></i>
+                                                                    <i class="bi bi-stop-circle" aria-hidden="true"></i>
                                                                 </button>
                                                             </form>
                                                         }

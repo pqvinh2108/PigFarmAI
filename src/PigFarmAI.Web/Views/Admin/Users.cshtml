@@ -23,7 +23,6 @@
 <div class="page-container admin-page">
     <header class="admin-page-heading">
         <div>
-            <span class="admin-eyebrow"><i class="bi bi-shield-lock"></i> QUẢN TRỊ TRUY CẬP &amp; PHÂN QUYỀN (RBAC)</span>
             <h1>Tài khoản và vai trò</h1>
             <p>Quản lý danh sách nhân sự, gán vai trò vận hành, cấp lại mật khẩu và kiểm soát trạng thái đăng nhập.</p>
         </div>
@@ -318,31 +317,31 @@
                         </span>
                         <span>Thêm Tài Khoản Người Dùng Mới</span>
                     </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body p-4">
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Tên đăng nhập <span class="text-danger">*</span></label>
-                            <input type="text" name="UserName" class="form-control" placeholder="vd: nguyenvanan" required minlength="3" maxlength="50" autocomplete="off" />
+                            <label for="createUserName" class="form-label small fw-semibold">Tên đăng nhập <span class="text-danger">*</span></label>
+                            <input id="createUserName" type="text" name="UserName" class="form-control" placeholder="vd: nguyenvanan" required minlength="3" maxlength="50" autocomplete="off" />
                             <div class="form-text">Không dấu cách.</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Họ và tên nhân sự <span class="text-danger">*</span></label>
-                            <input type="text" name="HoTen" class="form-control" placeholder="vd: Nguyễn Văn An" required maxlength="100" />
+                            <label for="createHoTen" class="form-label small fw-semibold">Họ và tên nhân sự <span class="text-danger">*</span></label>
+                            <input id="createHoTen" type="text" name="HoTen" class="form-control" placeholder="vd: Nguyễn Văn An" required maxlength="100" />
                         </div>
                         <div class="col-12">
-                            <label class="form-label small fw-semibold">Địa chỉ Email <span class="text-danger">*</span></label>
-                            <input type="email" name="Email" class="form-control" placeholder="vd: an.nguyen@pigfarm.vn" required />
+                            <label for="createEmail" class="form-label small fw-semibold">Địa chỉ Email <span class="text-danger">*</span></label>
+                            <input id="createEmail" type="email" name="Email" class="form-control" placeholder="vd: an.nguyen@pigfarm.vn" required />
                         </div>
                         <div class="col-12">
-                            <label class="form-label small fw-semibold">Mật khẩu khởi tạo <span class="text-danger">*</span></label>
-                            <input type="password" name="Password" class="form-control" placeholder="≥ 8 ký tự, hoa, thường, số & ký tự đặc biệt" required minlength="8" autocomplete="new-password" />
+                            <label for="createPassword" class="form-label small fw-semibold">Mật khẩu khởi tạo <span class="text-danger">*</span></label>
+                            <input id="createPassword" type="password" name="Password" class="form-control" placeholder="≥ 8 ký tự, hoa, thường, số & ký tự đặc biệt" required minlength="8" autocomplete="new-password" />
                             <div class="form-text">Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số, ký tự đặc biệt và không chứa tên đăng nhập.</div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label small fw-semibold">Vai trò hệ thống <span class="text-danger">*</span></label>
-                            <select name="Role" class="form-select" required>
+                            <label for="createRole" class="form-label small fw-semibold">Vai trò hệ thống <span class="text-danger">*</span></label>
+                            <select id="createRole" name="Role" class="form-select" required>
                                 <option value="" disabled>-- Chọn vai trò chỉ định --</option>
                                 <option value="NHANVIEN" selected>Nhân viên (Chăm sóc đàn, ghi nhật ký, cân mẫu)</option>
                                 <option value="QUANLY">Quản lý (Giám sát chuồng, duyệt phiếu, chốt ca)</option>
@@ -377,7 +376,7 @@
                         </span>
                         <span>Đặt Lại Mật Khẩu Người Dùng</span>
                     </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body p-4">
                     <div class="alert alert-light border rounded-3 p-3 mb-3">
@@ -385,7 +384,7 @@
                         <div class="fw-bold fs-6 text-dark" id="resetUserDisplay"></div>
                     </div>
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold">Mật khẩu mới <span class="text-danger">*</span></label>
+                        <label for="resetNewPassword" class="form-label small fw-semibold">Mật khẩu mới <span class="text-danger">*</span></label>
                         <div class="input-group">
                             <input type="password" id="resetNewPassword" name="NewPassword" class="form-control" placeholder="≥ 8 ký tự, hoa, thường, số & ký tự đặc biệt" required minlength="8" />
                             <button class="btn btn-outline-secondary" type="button" aria-label="Hiện hoặc ẩn mật khẩu" onclick="togglePasswordVisibility('resetNewPassword')">

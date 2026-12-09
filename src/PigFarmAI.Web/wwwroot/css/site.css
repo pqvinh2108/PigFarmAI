@@ -1561,13 +1561,13 @@ body {
   }
 }
 
-@keyframes aiTypingBounce {
+@keyframes aiTypingPulse {
   0%, 80%, 100% {
     transform: translateY(0);
     opacity: 0.4;
   }
   40% {
-    transform: translateY(-4px);
+    transform: translateY(-3px);
     opacity: 1;
   }
 }
@@ -1884,7 +1884,7 @@ body {
   content: "▍";
   margin-left: 2px;
   color: #16a34a;
-  animation: aiTypingBounce 0.9s infinite ease-in-out;
+  animation: aiTypingPulse 0.9s infinite cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ai-widget-lot-bar {
@@ -2013,10 +2013,9 @@ body {
 }
 
 .ai-sources-box {
-  background: #f8fbf9;
-  border: 1px solid #dce8df;
-  border-left: 3px solid #16a34a;
-  border-radius: 8px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
   padding: 7px 10px;
   color: #334155;
   margin-top: 8px;
@@ -2165,7 +2164,7 @@ body {
   height: 7px;
   border-radius: 50%;
   background: #16a34a;
-  animation: aiTypingBounce 1.15s infinite ease-in-out;
+  animation: aiTypingPulse 1.15s infinite cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ai-typing-dots span:nth-child(2) {
@@ -3649,7 +3648,7 @@ body {
 
 :root {
   --ease-natural: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html {

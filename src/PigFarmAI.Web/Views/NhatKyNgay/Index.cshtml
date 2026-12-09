@@ -352,24 +352,16 @@
     <!-- Header Page Toolbar -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
-            <div class="eyebrow">QUẢN LÝ VẬN HÀNH TRANG TRẠI</div>
-            <h3 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-                <i class="bi bi-calendar-check text-success"></i>
-                <span>Công Việc Hằng Ngày & Sổ Nhật Ký Lô</span>
-            </h3>
+            <h1 class="h3 fw-bold mb-1 text-dark d-flex align-items-center gap-2">
+                <i class="bi bi-calendar-check text-success" aria-hidden="true"></i>
+                <span>Công Việc Hằng Ngày &amp; Sổ Nhật Ký Lô</span>
+            </h1>
             <p class="text-muted small mb-0">
-                Checklist kiểm tra thực tế (Cấp cám, Heo chết, Quan sát lâm sàng, Cân mẫu) & Giám sát tiến độ chốt sổ.
+                Checklist kiểm tra thực tế (Cấp cám, Heo chết, Quan sát lâm sàng, Cân mẫu) &amp; Giám sát tiến độ chốt sổ.
             </p>
         </div>
         @{ await RenderActions(); }
     </div>
-
-    @if (TempData["WarningMessage"] != null)
-    {
-        <div class="alert alert-warning border-0 shadow-sm mb-3">
-            <i class="bi bi-exclamation-triangle me-2"></i>@TempData["WarningMessage"]
-        </div>
-    }
 
     <!-- KPI Summary Row -->
     <div class="metric-grid mb-4">
@@ -402,20 +394,22 @@
             </div>
         </article>
         <article class="metric-card">
-            <div class="metric-label">Quy tắc chống tích khống <i class="bi bi-shield-lock"></i></div>
-            <div class="metric-value text-success" style="font-size: 1.25rem; font-weight: 700;">CHĂM SÓC</div>
-            <div class="metric-caption">Phải có phiếu cám được duyệt mới xác nhận kiểm tra cám</div>
+            <div class="metric-label">Ca hôm qua chưa chốt <i class="bi bi-clock-history" aria-hidden="true"></i></div>
+            <div class="metric-value @(unclosedYesterdayList.Any() ? "text-danger" : "text-success")">@unclosedYesterdayList.Count<span>lô</span></div>
+            <div class="metric-caption">
+                @(unclosedYesterdayList.Any() ? "Cần hoàn tất chốt bù trước khi chốt ca hôm nay" : "Tất cả ca ngày hôm qua đã chốt đầy đủ")
+            </div>
         </article>
     </div>
 
     @if (unclosedYesterdayList.Any())
     {
-        <div class="alert alert-warning border-warning shadow-xs rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div class="alert alert-warning border border-warning-subtle shadow-xs rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4" role="alert">
             <div class="d-flex align-items-center gap-2">
-                <i class="bi bi-exclamation-triangle fs-5 text-warning-emphasis"></i>
+                <i class="bi bi-exclamation-triangle fs-5 text-warning-emphasis" aria-hidden="true"></i>
                 <div>
                     <strong class="text-dark">Nhắc việc: Còn @unclosedYesterdayList.Count lô chưa chốt nhật ký ca ngày hôm qua (@DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy"))</strong>
-                    <div class="small text-muted">Chọn lô bên dưới để mở Sổ theo dõi lịch sử (Tab 2), tích đủ 3 cờ kiểm tra và bấm <strong>Chốt Ngày</strong>.</div>
+                    <div class="small text-dark opacity-75">Chọn lô bên dưới để mở Sổ theo dõi lịch sử (Tab 2), tích đủ 3 cờ kiểm tra và bấm <strong>Chốt Ngày</strong>.</div>
                 </div>
             </div>
             <div class="d-flex flex-wrap gap-2">

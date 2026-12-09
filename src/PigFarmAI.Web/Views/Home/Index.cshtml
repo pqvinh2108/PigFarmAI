@@ -202,12 +202,12 @@
                                                 <strong class="text-dark small">@alert.Title</strong>
                                                 @if (!string.IsNullOrEmpty(alert.Badge))
                                                 {
-                                                    <span class="badge @(alert.Level == "danger" ? "bg-danger" : "bg-warning text-dark") text-white" style="font-size: 0.68rem;">
+                                                    <span class="badge @(alert.Level == "danger" ? "bg-danger text-white" : "bg-warning text-dark")" style="font-size: 0.68rem;">
                                                         @alert.Badge
                                                     </span>
                                                 }
                                             </div>
-                                            <div class="text-muted small mt-1" style="font-size: 0.8rem;">@alert.Description</div>
+                                            <div class="text-dark opacity-75 small mt-1" style="font-size: 0.8rem;">@alert.Description</div>
                                         </div>
                                     </div>
                                     @if (alert.LoId.HasValue)
@@ -361,7 +361,7 @@
                                     <h6 class="fw-bold small mb-0 text-dark">Mức sử dụng sức chứa toàn trại</h6>
                                     <span class="text-muted" style="font-size: 0.72rem;">Định mức tối đa toàn trang trại</span>
                                 </div>
-                                <a asp-controller="Chuong" asp-action="Index" class="btn btn-xs btn-light border text-success fw-semibold rounded-pill px-2 py-1" style="font-size: 0.72rem;">
+                                <a asp-controller="Chuong" asp-action="Index" class="btn btn-sm btn-light border text-success fw-semibold rounded-pill px-2 py-1" style="font-size: 0.72rem;">
                                     <i class="bi bi-sliders me-1"></i>Điều chỉnh
                                 </a>
                             </div>
@@ -454,8 +454,8 @@
                         </div>
                         <div class="d-flex align-items-center gap-2">
                             <div class="search-input-wrapper" style="width: 220px;">
-                                <i class="bi bi-search"></i>
-                                <input type="text" class="form-control form-control-sm" placeholder="Tìm lô, chuồng..." data-table-search="dashboardBatchesTable">
+                                <i class="bi bi-search" aria-hidden="true"></i>
+                                <input type="search" class="form-control form-control-sm" aria-label="Tìm lô nuôi hoặc chuồng" placeholder="Tìm lô, chuồng..." data-table-search="dashboardBatchesTable">
                             </div>
                             <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-sm btn-outline-secondary">
                                 Xem tất cả &rarr;
@@ -792,15 +792,15 @@
                         <div class="mb-2">
                             <span class="small fw-semibold text-secondary d-block mb-1">Chọn nhanh biện pháp xử lý:</span>
                             <div class="d-flex flex-wrap gap-1">
-                                <button type="button" class="btn btn-xs btn-light border text-dark js-vet-preset" style="font-size: 0.74rem;"
+                                <button type="button" class="btn btn-sm btn-light border text-dark js-vet-preset" style="font-size: 0.74rem;"
                                         data-text="Đã kiểm tra lâm sàng, cách ly ô nghi bệnh và báo thú y theo dõi.">
                                     Cách ly &amp; báo thú y
                                 </button>
-                                <button type="button" class="btn btn-xs btn-light border text-dark js-vet-preset" style="font-size: 0.74rem;"
+                                <button type="button" class="btn btn-sm btn-light border text-dark js-vet-preset" style="font-size: 0.74rem;"
                                         data-text="Thú y đã khám trực tiếp, đã cấp phát thuốc và theo dõi cách ly.">
                                     Thú y đã khám &amp; điều trị
                                 </button>
-                                <button type="button" class="btn btn-xs btn-light border text-dark js-vet-preset" style="font-size: 0.74rem;"
+                                <button type="button" class="btn btn-sm btn-light border text-dark js-vet-preset" style="font-size: 0.74rem;"
                                         data-text="Đã xử lý tiêu hủy hợp vệ sinh, sát trùng chuồng và tiếp tục giám sát đàn.">
                                     Tiêu hủy &amp; sát trùng chuồng
                                 </button>

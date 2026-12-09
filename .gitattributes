@@ -15,6 +15,11 @@
 /.agents/** linguist-vendored
 .agents/** linguist-vendored
 .agents/**/* linguist-vendored
+/.agent/** linguist-vendored
+.agent/** linguist-vendored
+.agent/**/* linguist-vendored
+/.codex/** linguist-vendored
+.codex/** linguist-vendored
 src/PigFarmAI.Web/wwwroot/lib/** linguist-vendored
 src/PigFarmAI.Web/wwwroot/lib/**/* linguist-vendored
 *.html linguist-vendored

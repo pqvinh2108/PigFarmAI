@@ -13,9 +13,9 @@
     <!-- Header Page Toolbar -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-house-door text-success me-2"></i>Quản Lý Chuồng Trại
-            </h3>
+            <h1 class="h3 fw-bold mb-1 text-dark">
+                <i class="bi bi-house-door text-success me-2" aria-hidden="true"></i>Quản Lý Chuồng Trại
+            </h1>
             <p class="text-muted small mb-0">Quản lý cơ sở vật chất, sức chứa thiết kế và trạng thái dãy chuồng heo</p>
         </div>
         @if (isChuTrai)
@@ -58,8 +58,8 @@
     <!-- Filter & Search Toolbar -->
     <div class="filter-toolbar">
         <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
-            <i class="bi bi-search"></i>
-            <input type="text" class="form-control" placeholder="Tìm theo mã chuồng, tên chuồng..." data-table-search="tableChuong">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" class="form-control" aria-label="Tìm theo mã chuồng hoặc tên chuồng" placeholder="Tìm theo mã chuồng, tên chuồng..." data-table-search="tableChuong">
         </div>
         <div class="d-flex align-items-center gap-3">
             <span class="text-muted small">Đang nuôi: <strong class="text-success">@totalCurrentPigs.ToString("N0")</strong> con</span>
@@ -173,6 +173,7 @@
                                             @Html.AntiForgeryToken()
                                             <button type="submit" class="btn btn-sm btn-light border @(item.DangHoatDong ? "text-danger" : "text-success")" 
                                                     title="@(item.DangHoatDong ? "Tắt hoạt động" : "Bật hoạt động")"
+                                                    aria-label="@(item.DangHoatDong ? $"Tắt hoạt động chuồng {item.MaChuong}" : $"Bật hoạt động chuồng {item.MaChuong}")"
                                                     onclick="return confirm('Bạn có chắc chắn muốn thay đổi trạng thái chuồng này?');">
                                                 <i class="bi @(item.DangHoatDong ? "bi-toggle-on text-success" : "bi-toggle-off text-muted")"></i>
                                             </button>

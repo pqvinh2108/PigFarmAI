@@ -9,7 +9,7 @@
 <!-- 1. KPI Ca Trực & Kỹ Thuật (Dành riêng cho Quản lý) -->
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-3">
-        <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0 border-start border-primary border-4">
+        <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
                     LÔ PHỤ TRÁCH HÔM NAY
@@ -18,7 +18,7 @@
                     <i class="bi bi-collection fs-6"></i>
                 </span>
             </div>
-            <div class="fs-2 fw-bold text-dark font-monospace mb-1">
+            <div class="fs-2 fw-bold text-dark mb-1" style="font-variant-numeric: tabular-nums;">
                 @Model.SoLoDangNuoi <span class="fs-6 fw-normal text-muted">lô</span>
             </div>
             <div class="small text-muted mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
@@ -29,7 +29,7 @@
     </div>
 
     <div class="col-sm-6 col-xl-3">
-        <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0 border-start border-warning border-4">
+        <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
                     TIẾN ĐỘ CHỐT CA NGÀY
@@ -38,7 +38,7 @@
                     <i class="bi bi-calendar2-check fs-6"></i>
                 </span>
             </div>
-            <div class="fs-2 fw-bold text-dark font-monospace mb-1">
+            <div class="fs-2 fw-bold text-dark mb-1" style="font-variant-numeric: tabular-nums;">
                 @Model.SoLoHoanThanhChecklistHomNay/@Model.TongLoChecklistHomNay
                 <span class="fs-6 fw-normal text-muted">lô chốt</span>
             </div>
@@ -57,7 +57,7 @@
     </div>
 
     <div class="col-sm-6 col-xl-3">
-        <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0 border-start border-danger border-4">
+        <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
                     PHIẾU CA CHỜ DUYỆT
@@ -66,7 +66,7 @@
                     <i class="bi bi-check2-square fs-6"></i>
                 </span>
             </div>
-            <div class="fs-2 fw-bold text-dark font-monospace mb-1">
+            <div class="fs-2 fw-bold text-dark mb-1" style="font-variant-numeric: tabular-nums;">
                 @Model.PhieuChoDuyet <span class="fs-6 fw-normal text-muted">phiếu</span>
             </div>
             <div class="small text-muted mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
@@ -79,7 +79,7 @@
     </div>
 
     <div class="col-sm-6 col-xl-3">
-        <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border-0 border-start border-info border-4">
+        <div class="card card-modern h-100 p-3 rounded-4 shadow-sm border">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
                     GIÁM SÁT KỸ THUẬT
@@ -88,7 +88,7 @@
                     <i class="bi bi-activity fs-6"></i>
                 </span>
             </div>
-            <div class="fs-2 fw-bold text-dark font-monospace mb-1">
+            <div class="fs-2 fw-bold text-dark mb-1" style="font-variant-numeric: tabular-nums;">
                 @(Model.AdgBinhQuan.HasValue ? $"+{Model.AdgBinhQuan.Value:N0}" : "—")
                 <span class="fs-6 fw-normal text-muted">g/ngày</span>
             </div>
@@ -105,35 +105,27 @@
     <div class="col-xl-7">
         <section class="card card-modern border-0 shadow-sm p-4 rounded-4 bg-white" aria-label="Giám sát ca trực theo lô">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-2">
-                <div>
-                    <div class="location-badge mb-1" style="font-size: 0.68rem;">
-                        <span class="status-dot bg-primary"></span> GIÁM SÁT CA TRỰC HÔM NAY
-                    </div>
-                    <h5 class="fw-bold mb-0 text-dark">
-                        <i class="bi bi-clipboard2-pulse-fill text-primary me-1"></i>
-                        Trạng Thái Ca Trực Các Lô Phụ Trách
-                    </h5>
-                </div>
+                <h2 class="h5 fw-bold mb-0 text-dark">
+                    <i class="bi bi-clipboard2-pulse-fill text-primary me-1"></i>
+                    Trạng Thái Ca Trực Các Lô Phụ Trách
+                </h2>
                 <div class="d-flex flex-wrap gap-2 align-items-center">
-                    <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-sm btn-outline-success rounded-pill px-3 d-inline-flex align-items-center gap-1 fw-semibold">
+                    <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1 fw-semibold">
                         <i class="bi bi-lightning-charge"></i> Cấp cám nhanh tuần
                     </a>
-                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="feed" class="btn btn-sm btn-farm-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="feed" class="btn btn-sm btn-farm-primary d-inline-flex align-items-center gap-1">
                         <i class="bi bi-bag-plus"></i> + Cấp cám tuần
                     </a>
-                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="mortality" class="btn btn-sm btn-outline-danger rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-mode="mortality" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1">
                         <i class="bi bi-heart-pulse"></i> + Báo heo chết
                     </a>
-                    <a asp-controller="NhatKyNgay" asp-action="Index" class="btn btn-sm btn-outline-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-calendar2-check"></i> Chốt ca ngày
-                    </a>
-                    <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" class="btn btn-sm btn-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateCanMau" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1">
                         <i class="bi bi-speedometer"></i> + Cân mẫu
                     </a>
                 </div>
             </div>
 
-            <div class="table-responsive">
+            <div class="table-responsive-modern">
                 <table class="table table-farm table-compact table-hover align-middle mb-0">
                     <thead>
                         <tr>

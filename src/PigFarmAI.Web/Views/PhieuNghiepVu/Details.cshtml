@@ -90,14 +90,14 @@
     }
     @if (canApprove && firstClosedJournal != null)
     {
-        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border-start border-warning border-4 shadow-sm">
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border border-warning-subtle shadow-sm" role="alert">
             <div class="d-flex align-items-start gap-3">
-                <i class="bi bi-lock fs-4 text-warning-emphasis mt-1"></i>
+                <i class="bi bi-lock fs-4 text-warning-emphasis mt-1" aria-hidden="true"></i>
                 <div>
-                    <h6 class="fw-bold mb-1 text-dark">
+                    <h2 class="h6 fw-bold mb-1 text-dark">
                         Ngày nghiệp vụ @firstClosedJournal.Ngay.ToString("dd/MM/yyyy") của lô @Model.MaLo đang ở trạng thái Đã chốt
-                    </h6>
-                    <div class="small text-secondary">
+                    </h2>
+                    <div class="small text-dark opacity-75">
                         Cần mở chốt ngày trước khi bấm <strong>Phê Duyệt Chính Thức</strong> phiếu này.
                         @if (closedJournals.Count > 1)
                         {
@@ -114,7 +114,7 @@
             {
                 <button type="button" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm"
                         data-bs-toggle="modal" data-bs-target="#reopenDayModal">
-                    <i class="bi bi-unlock me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy") Ngay
+                    <i class="bi bi-unlock me-1" aria-hidden="true"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy") Ngay
                 </button>
             }
         </div>
@@ -122,29 +122,29 @@
 
     @if (needsOpeningBatch)
     {
-        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border-start border-warning border-4 shadow-sm">
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 border border-warning-subtle shadow-sm" role="alert">
             <div class="d-flex align-items-start gap-3">
-                <i class="bi bi-door-open fs-4 text-warning-emphasis mt-1"></i>
+                <i class="bi bi-door-open fs-4 text-warning-emphasis mt-1" aria-hidden="true"></i>
                 <div>
-                    <h6 class="fw-bold mb-1 text-dark">Lô @Model.MaLo chưa được mở đàn (MO_LO)</h6>
-                    <div class="small text-secondary">
+                    <h2 class="h6 fw-bold mb-1 text-dark">Lô @Model.MaLo chưa được mở đàn (MO_LO)</h2>
+                    <div class="small text-dark opacity-75">
                         Lô này chưa có phiếu Mở lô chính thức. Vui lòng lập và xác nhận phiếu Mở lô trước khi phê duyệt phiếu này.
                     </div>
                 </div>
             </div>
             <a asp-action="CreateMoLo" asp-route-loId="@Model.LoId" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm">
-                <i class="bi bi-door-open me-1"></i> Mở Lô Ngay
+                <i class="bi bi-door-open me-1" aria-hidden="true"></i> Mở Lô Ngay
             </a>
         </div>
     }
 
     @if (Model.TrangThai == "TRA_LAI")
     {
-        <div class="alert alert-danger d-flex align-items-center mb-4 border-start border-danger border-4 shadow-sm">
-            <i class="bi bi-exclamation-octagon fs-3 text-danger me-3"></i>
+        <div class="alert alert-danger d-flex align-items-center mb-4 border border-danger-subtle shadow-sm" role="alert">
+            <i class="bi bi-exclamation-octagon fs-3 text-danger me-3" aria-hidden="true"></i>
             <div>
-                <h6 class="fw-bold mb-1 text-danger">Phiếu này đã bị cấp trên từ chối / trả lại yêu cầu chỉnh sửa</h6>
-                <div><strong>Lý do từ chối:</strong> @(string.IsNullOrEmpty(Model.LyDoTuChoi) ? (string.IsNullOrEmpty(Model.GhiChu) ? "Cần kiểm tra và cập nhật lại thông tin theo yêu cầu." : Model.GhiChu) : Model.LyDoTuChoi)</div>
+                <h2 class="h6 fw-bold mb-1 text-danger">Phiếu này đã bị cấp trên từ chối / trả lại yêu cầu chỉnh sửa</h2>
+                <div class="text-dark"><strong>Lý do từ chối:</strong> @(string.IsNullOrEmpty(Model.LyDoTuChoi) ? (string.IsNullOrEmpty(Model.GhiChu) ? "Cần kiểm tra và cập nhật lại thông tin theo yêu cầu." : Model.GhiChu) : Model.LyDoTuChoi)</div>
             </div>
         </div>
     }
@@ -153,9 +153,9 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
             <div class="d-flex align-items-center gap-2 mb-1">
-                <h3 class="fw-bold mb-0 text-dark">
-                    <i class="bi bi-file-earmark-text text-success me-2"></i>Phiếu: @Model.MaPhieu
-                </h3>
+                <h1 class="h3 fw-bold mb-0 text-dark">
+                    <i class="bi bi-file-earmark-text text-success me-2" aria-hidden="true"></i>Phiếu: @Model.MaPhieu
+                </h1>
                 @switch (Model.TrangThai)
                 {
                     case "CHINH_THUC":
@@ -290,9 +290,6 @@
 
                         <dt class="col-sm-4 text-muted">Thời điểm duyệt:</dt>
                         <dd class="col-sm-8">@(Model.XacNhanLuc.HasValue ? Model.XacNhanLuc.Value.ToString("dd/MM/yyyy HH:mm:ss") : "—")</dd>
-
-                        <dt class="col-sm-4 text-muted">Khóa tương tranh:</dt>
-                        <dd class="col-sm-8"><span class="badge bg-light text-muted border">RowVersion Token Active</span></dd>
                     </dl>
                 </div>
             </div>
@@ -301,7 +298,7 @@
 
     @if (isChuTrai || isQuanLy)
     {
-        <div class="card-modern mb-4 border-start border-4 @(isChuTrai ? "border-success" : "border-primary")">
+        <div class="card-modern mb-4 border @(isChuTrai ? "border-success-subtle" : "border-primary-subtle")">
             <div class="card-header-modern py-2 bg-light d-flex justify-content-between align-items-center">
                 <h6 class="card-title-modern mb-0">
                     <i class="bi @(isChuTrai ? "bi-shield-check text-success" : "bi-clipboard-check text-primary")"></i>
@@ -630,15 +627,15 @@
 <!-- Modal Mở Chốt Ngày Ngay -->
 @if (canApprove && firstClosedJournal != null && canReopenFirstClosed)
 {
-    <div class="modal fade" id="reopenDayModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade" id="reopenDayModal" tabindex="-1" aria-labelledby="reopenDayModalTitle" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content border-0 shadow">
                 <form asp-controller="NhatKyNgay" asp-action="BoChotNgay" asp-route-id="@firstClosedJournal.NhatKyId" method="post">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="returnUrl" value="@detailsReturnUrl" />
                     <div class="modal-header bg-warning text-dark">
-                        <h5 class="modal-title"><i class="bi bi-unlock me-1"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy")</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        <h5 class="modal-title" id="reopenDayModalTitle"><i class="bi bi-unlock me-1" aria-hidden="true"></i> Mở Chốt Ngày @firstClosedJournal.Ngay.ToString("dd/MM/yyyy")</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
                     <div class="modal-body p-4">
                         <p class="small text-muted mb-2">
@@ -650,7 +647,7 @@
                     <div class="modal-footer bg-light border-0">
                         <button type="button" class="btn btn-farm-secondary" data-bs-dismiss="modal">Đóng</button>
                         <button type="submit" class="btn btn-warning text-dark fw-bold">
-                            <i class="bi bi-unlock me-1"></i> Xác Nhận Mở Chốt Ngay
+                            <i class="bi bi-unlock me-1" aria-hidden="true"></i> Xác Nhận Mở Chốt Ngay
                         </button>
                     </div>
                 </form>
@@ -662,18 +659,18 @@
 <!-- Modal Trả Lại -->
 @if (canReject)
 {
-    <div class="modal fade" id="rejectModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade" id="rejectModal" tabindex="-1" aria-labelledby="rejectModalTitle" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content border-0 shadow">
                 <form asp-action="Reject" asp-route-id="@Model.PhieuId" method="post">
                     @Html.AntiForgeryToken()
                     <div class="modal-header bg-warning text-dark">
-                        <h5 class="modal-title"><i class="bi bi-arrow-return-left me-1"></i> Trả Lại Phiếu Nghiệp Vụ</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        <h5 class="modal-title" id="rejectModalTitle"><i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i> Trả Lại Phiếu Nghiệp Vụ</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
                     <div class="modal-body p-4">
-                        <p class="small text-muted mb-2">Nhập lý do yêu cầu người lập chỉnh sửa và gửi lại:</p>
-                        <textarea name="lyDo" rows="3" class="form-control" placeholder="Lý do trả lại..." required></textarea>
+                        <label for="rejectReasonInput" class="form-label small fw-semibold">Lý do yêu cầu người lập chỉnh sửa và gửi lại <span class="text-danger">*</span></label>
+                        <textarea id="rejectReasonInput" name="lyDo" rows="3" class="form-control" placeholder="Nhập lý do trả lại..." required></textarea>
                     </div>
                     <div class="modal-footer bg-light border-0">
                         <button type="button" class="btn btn-farm-secondary" data-bs-dismiss="modal">Đóng</button>
@@ -688,21 +685,21 @@
 <!-- Modal Hủy Phiếu -->
 @if (canCancel)
 {
-    <div class="modal fade" id="cancelModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade" id="cancelModal" tabindex="-1" aria-labelledby="cancelModalTitle" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content border-0 shadow">
                 <form asp-action="Cancel" asp-route-id="@Model.PhieuId" method="post">
                     @Html.AntiForgeryToken()
                     <div class="modal-header bg-danger text-white">
-                        <h5 class="modal-title"><i class="bi bi-x-circle me-1"></i> Hủy Bỏ Phiếu Chưa Chính Thức</h5>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        <h5 class="modal-title" id="cancelModalTitle"><i class="bi bi-x-circle me-1" aria-hidden="true"></i> Hủy Bỏ Phiếu Chưa Chính Thức</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
                     <div class="modal-body p-4">
                         <div class="alert alert-warning small mb-3">
                             Lưu ý: Chỉ được hủy phiếu chưa chính thức. Sau khi hủy, phiếu sẽ không còn hiệu lực.
                         </div>
-                        <p class="small text-muted mb-2">Nhập lý do hủy bỏ phiếu:</p>
-                        <textarea name="lyDo" rows="3" class="form-control" placeholder="Lý do hủy..." required></textarea>
+                        <label for="cancelReasonInput" class="form-label small fw-semibold">Lý do hủy bỏ phiếu <span class="text-danger">*</span></label>
+                        <textarea id="cancelReasonInput" name="lyDo" rows="3" class="form-control" placeholder="Nhập lý do hủy..." required></textarea>
                     </div>
                     <div class="modal-footer bg-light border-0">
                         <button type="button" class="btn btn-farm-secondary" data-bs-dismiss="modal">Đóng</button>
