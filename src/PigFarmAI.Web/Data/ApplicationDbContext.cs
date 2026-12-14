@@ -29,6 +29,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<KyKhoa> KyKhoas => Set<KyKhoa>();
     public DbSet<KeHoachCam> KeHoachCams => Set<KeHoachCam>();
     public DbSet<DeXuatCamTuan> DeXuatCamTuans => Set<DeXuatCamTuan>();
+    public DbSet<HoSoTaiChinhLo> HoSoTaiChinhLos => Set<HoSoTaiChinhLo>();
+    public DbSet<KhoanChiPhiLo> KhoanChiPhiLos => Set<KhoanChiPhiLo>();
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
@@ -327,6 +329,53 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .WithMany(p => p.LichSuXuLys)
                 .HasForeignKey(l => l.PhieuId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<HoSoTaiChinhLo>(entity =>
+        {
+            entity.HasKey(h => h.HoSoId);
+            entity.HasIndex(h => h.LoId).IsUnique();
+            entity.Property(h => h.TienGiong).HasPrecision(18, 0);
+            entity.Property(h => h.DonGiaBanKg).HasPrecision(18, 0);
+            entity.Property(h => h.SoKgBanTuyChon).HasPrecision(12, 2);
+            entity.Property(h => h.TienBanHeo).HasPrecision(18, 0);
+            entity.Property(h => h.GhiChu).HasMaxLength(1000);
+            entity.Property(h => h.NguoiCapNhatId).HasMaxLength(450).IsRequired();
+
+            entity.HasOne(h => h.LoNuoi)
+                .WithMany()
+                .HasForeignKey(h => h.LoId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(h => h.NguoiCapNhat)
+                .WithMany()
+                .HasForeignKey(h => h.NguoiCapNhatId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<KhoanChiPhiLo>(entity =>
+        {
+            entity.HasKey(k => k.ChiPhiId);
+            entity.HasIndex(k => new { k.LoId, k.LoaiChiPhi, k.NgayPhatSinh });
+            entity.Property(k => k.LoaiChiPhi).HasMaxLength(30).IsRequired();
+            entity.Property(k => k.NgayPhatSinh).HasColumnType("date");
+            entity.Property(k => k.NoiDung).HasMaxLength(300).IsRequired();
+            entity.Property(k => k.SoLuongBao).HasPrecision(10, 2);
+            entity.Property(k => k.KgMoiBao).HasPrecision(8, 2);
+            entity.Property(k => k.DonGia).HasPrecision(18, 0);
+            entity.Property(k => k.ThanhTien).HasPrecision(18, 0);
+            entity.Property(k => k.GhiChu).HasMaxLength(500);
+            entity.Property(k => k.NguoiTaoId).HasMaxLength(450).IsRequired();
+
+            entity.HasOne(k => k.LoNuoi)
+                .WithMany()
+                .HasForeignKey(k => k.LoId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(k => k.NguoiTao)
+                .WithMany()
+                .HasForeignKey(k => k.NguoiTaoId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

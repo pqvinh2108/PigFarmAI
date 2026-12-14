@@ -1,0 +1,331 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using PigFarmAI.Web.Data;
+using PigFarmAI.Web.Models;
+using PigFarmAI.Web.Models.Constants;
+using PigFarmAI.Web.Models.Entities;
+using PigFarmAI.Web.Models.ViewModels;
+using PigFarmAI.Web.Services;
+
+namespace PigFarmAI.Web.Controllers;
+
+[Authorize(Roles = AppRoles.ChuTrai + "," + AppRoles.QuanLy)]
+public class TaiChinhLoController : Controller
+{
+    private readonly ApplicationDbContext _context;
+    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ILivestockAuthorizationService _authService;
+
+    public TaiChinhLoController(
+        ApplicationDbContext context,
+        UserManager<ApplicationUser> userManager,
+        ILivestockAuthorizationService authService)
+    {
+        _context = context;
+        _userManager = userManager;
+        _authService = authService;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Index(long? loId)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (loId.HasValue && !await _authService.CanAccessLoAsync(User, loId.Value)) return Forbid();
+
+        var model = await BuildPageViewModelAsync(loId);
+        return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveHoSo([Bind(Prefix = "HoSo")] HoSoTaiChinhInputModel input)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await _authService.CanAccessLoAsync(User, input.LoId)) return Forbid();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var lo = await _context.LoNuois.AsNoTracking().FirstOrDefaultAsync(l => l.LoId == input.LoId);
+        if (lo == null) return NotFound();
+
+        if (!ModelState.IsValid)
+        {
+            var vm = await BuildPageViewModelAsync(input.LoId);
+            vm.HoSo = input;
+            return View("Index", vm);
+        }
+
+        decimal tongKgXuat = await GetOfficialSoldKgAsync(input.LoId);
+        decimal kgApDung = input.SoKgBanTuyChon ?? tongKgXuat;
+        decimal tienBanHeo = input.TienBanHeo;
+        if (tienBanHeo <= 0 && input.DonGiaBanKg is > 0 && kgApDung > 0)
+        {
+            tienBanHeo = Math.Round(input.DonGiaBanKg.Value * kgApDung, 0);
+        }
+
+        var existing = await _context.HoSoTaiChinhLos.FirstOrDefaultAsync(h => h.LoId == input.LoId);
+        if (existing == null)
+        {
+            existing = new HoSoTaiChinhLo
+            {
+                LoId = input.LoId,
+                TienGiong = Math.Round(input.TienGiong, 0),
+                DonGiaBanKg = input.DonGiaBanKg.HasValue ? Math.Round(input.DonGiaBanKg.Value, 0) : null,
+                SoKgBanTuyChon = input.SoKgBanTuyChon.HasValue ? Math.Round(input.SoKgBanTuyChon.Value, 2) : null,
+                TienBanHeo = Math.Round(tienBanHeo, 0),
+                GhiChu = input.GhiChu?.Trim(),
+                NguoiCapNhatId = user.Id,
+                CapNhatLuc = DateTime.Now
+            };
+            _context.HoSoTaiChinhLos.Add(existing);
+        }
+        else
+        {
+            existing.TienGiong = Math.Round(input.TienGiong, 0);
+            existing.DonGiaBanKg = input.DonGiaBanKg.HasValue ? Math.Round(input.DonGiaBanKg.Value, 0) : null;
+            existing.SoKgBanTuyChon = input.SoKgBanTuyChon.HasValue ? Math.Round(input.SoKgBanTuyChon.Value, 2) : null;
+            existing.TienBanHeo = Math.Round(tienBanHeo, 0);
+            existing.GhiChu = input.GhiChu?.Trim();
+            existing.NguoiCapNhatId = user.Id;
+            existing.CapNhatLuc = DateTime.Now;
+        }
+
+        _context.LichSuXuLys.Add(new LichSuXuLy
+        {
+            NguoiDungId = user.Id,
+            ThoiDiem = DateTime.Now,
+            HanhDong = "CAP_NHAT_TAI_CHINH_LO",
+            NoiDung = $"Cập nhật thông tin thu/giống cho lô {lo.MaLo}: Tiền bán {existing.TienBanHeo:N0} đ, Tiền giống {existing.TienGiong:N0} đ."
+        });
+
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = $"Đã lưu thông tin doanh thu & tiền giống cho lô {lo.MaLo}.";
+        return RedirectToAction(nameof(Index), new { loId = input.LoId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddExpense([Bind(Prefix = "NewExpense")] KhoanChiPhiCreateViewModel input)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (!await _authService.CanAccessLoAsync(User, input.LoId)) return Forbid();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var lo = await _context.LoNuois.AsNoTracking().FirstOrDefaultAsync(l => l.LoId == input.LoId);
+        if (lo == null) return NotFound();
+
+        if (!LoaiChiPhiConstants.All.Contains(input.LoaiChiPhi))
+        {
+            ModelState.AddModelError("NewExpense.LoaiChiPhi", "Loại chi phí không hợp lệ.");
+        }
+
+        decimal thanhTien = 0m;
+        decimal? soBao = null;
+        decimal? kgMoiBao = null;
+        decimal? donGia = null;
+
+        if (input.LoaiChiPhi == LoaiChiPhiConstants.Cam)
+        {
+            if (input.SoLuongBao is null or <= 0)
+                ModelState.AddModelError("NewExpense.SoLuongBao", "Vui lòng nhập số lượng bao cám ăn được (> 0).");
+            if (input.DonGia is null or < 0)
+                ModelState.AddModelError("NewExpense.DonGia", "Vui lòng nhập đơn giá mỗi bao cám cho lần kêu này.");
+
+            if (input.SoLuongBao is > 0 && input.DonGia is >= 0)
+            {
+                soBao = Math.Round(input.SoLuongBao.Value, 2);
+                kgMoiBao = Math.Round(input.KgMoiBao ?? 25m, 2);
+                donGia = Math.Round(input.DonGia.Value, 0);
+                thanhTien = Math.Round(soBao.Value * donGia.Value, 0);
+            }
+        }
+        else
+        {
+            if (input.ThanhTien is null or <= 0)
+                ModelState.AddModelError("NewExpense.ThanhTien", "Vui lòng nhập số tiền chi (> 0).");
+            else
+                thanhTien = Math.Round(input.ThanhTien.Value, 0);
+        }
+
+        if (!ModelState.IsValid)
+        {
+            var vm = await BuildPageViewModelAsync(input.LoId);
+            vm.NewExpense = input;
+            return View("Index", vm);
+        }
+
+        var entity = new KhoanChiPhiLo
+        {
+            LoId = input.LoId,
+            LoaiChiPhi = input.LoaiChiPhi,
+            NgayPhatSinh = input.NgayPhatSinh.Date,
+            NoiDung = input.NoiDung.Trim(),
+            SoLuongBao = soBao,
+            KgMoiBao = kgMoiBao,
+            DonGia = donGia,
+            ThanhTien = thanhTien,
+            GhiChu = input.GhiChu?.Trim(),
+            NguoiTaoId = user.Id,
+            TaoLuc = DateTime.Now
+        };
+
+        _context.KhoanChiPhiLos.Add(entity);
+        _context.LichSuXuLys.Add(new LichSuXuLy
+        {
+            NguoiDungId = user.Id,
+            ThoiDiem = DateTime.Now,
+            HanhDong = "THEM_CHI_PHI_LO",
+            NoiDung = $"Thêm khoản chi [{LoaiChiPhiConstants.GetLabel(entity.LoaiChiPhi)}] cho lô {lo.MaLo}: {entity.NoiDung} ({entity.ThanhTien:N0} đ)."
+        });
+
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = $"Đã thêm khoản chi \"{entity.NoiDung}\" ({entity.ThanhTien:N0} đ) vào lô {lo.MaLo}.";
+        return RedirectToAction(nameof(Index), new { loId = input.LoId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteExpense(long id)
+    {
+        if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Challenge();
+
+        var item = await _context.KhoanChiPhiLos
+            .Include(k => k.LoNuoi)
+            .FirstOrDefaultAsync(k => k.ChiPhiId == id);
+        if (item == null) return NotFound();
+
+        if (!await _authService.CanAccessLoAsync(User, item.LoId)) return Forbid();
+
+        var loId = item.LoId;
+        var maLo = item.LoNuoi?.MaLo ?? $"#{loId}";
+
+        _context.KhoanChiPhiLos.Remove(item);
+        _context.LichSuXuLys.Add(new LichSuXuLy
+        {
+            NguoiDungId = user.Id,
+            ThoiDiem = DateTime.Now,
+            HanhDong = "XOA_CHI_PHI_LO",
+            NoiDung = $"Xóa khoản chi [{LoaiChiPhiConstants.GetLabel(item.LoaiChiPhi)}] của lô {maLo}: {item.NoiDung} ({item.ThanhTien:N0} đ)."
+        });
+
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = $"Đã xóa khoản chi \"{item.NoiDung}\".";
+        return RedirectToAction(nameof(Index), new { loId });
+    }
+
+    private async Task<decimal> GetOfficialSoldKgAsync(long loId)
+    {
+        var ledger = await FcrPeriod.LoadLedgerAsync(_context, loId, HttpContext.RequestAborted);
+        var movements = FcrPeriod.GetEffectiveLedgerDetails(ledger);
+        return movements
+            .Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan)
+            .Sum(c => c.SoKg ?? 0m);
+    }
+
+    private async Task<TaiChinhLoPageViewModel> BuildPageViewModelAsync(long? loId)
+    {
+        IQueryable<LoNuoi> loQuery = _context.LoNuois.AsNoTracking().Include(l => l.Chuongs);
+        if (!User.IsInRole(AppRoles.ChuTrai))
+        {
+            var permittedIds = await _authService.GetPermittedLoIdsAsync(User);
+            loQuery = loQuery.Where(l => permittedIds.Contains(l.LoId));
+        }
+
+        var batches = await loQuery
+            .OrderByDescending(l => l.DangHoatDong)
+            .ThenByDescending(l => l.NgayTao)
+            .ToListAsync(HttpContext.RequestAborted);
+
+        var options = batches
+            .Select(b => new TaiChinhLoOption(b.LoId, b.MaLo, b.TenCacChuong, b.DangHoatDong))
+            .ToList();
+
+        var selected = loId.HasValue
+            ? batches.FirstOrDefault(b => b.LoId == loId.Value)
+            : batches.FirstOrDefault();
+
+        var vm = new TaiChinhLoPageViewModel
+        {
+            LoOptions = options,
+            SelectedLoId = selected?.LoId
+        };
+
+        if (selected == null)
+        {
+            return vm;
+        }
+
+        vm.MaLo = selected.MaLo;
+        vm.TenChuong = selected.TenCacChuong;
+        vm.DangHoatDong = selected.DangHoatDong;
+
+        var ledger = await FcrPeriod.LoadLedgerAsync(_context, selected.LoId, HttpContext.RequestAborted);
+        var movements = FcrPeriod.GetEffectiveLedgerDetails(ledger);
+        vm.TongMoDan = movements.Where(m => m.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Sum(m => m.SoCon ?? 0);
+        vm.TongChet = movements.Where(m => m.LoaiGhiNhan == LoaiGhiNhanConstants.Chet).Sum(m => m.SoCon ?? 0);
+        vm.TongXuatBanCon = movements.Where(m => m.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(m => m.SoCon ?? 0);
+        vm.TongKgXuatThucTe = movements.Where(m => m.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(m => m.SoKg ?? 0m);
+        vm.SoDanHienTai = vm.TongMoDan - vm.TongChet - vm.TongXuatBanCon;
+
+        vm.TongCamKgTrenSo = await _context.ChiTietGhiNhans.AsNoTracking()
+            .Where(c => c.PhieuNghiepVu != null
+                     && c.PhieuNghiepVu.LoId == selected.LoId
+                     && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc
+                     && c.LoaiGhiNhan == LoaiGhiNhanConstants.Cam)
+            .SumAsync(c => c.SoKg ?? 0m, HttpContext.RequestAborted);
+
+        var hoSo = await _context.HoSoTaiChinhLos.AsNoTracking()
+            .FirstOrDefaultAsync(h => h.LoId == selected.LoId, HttpContext.RequestAborted);
+
+        vm.HoSo = new HoSoTaiChinhInputModel
+        {
+            LoId = selected.LoId,
+            TienGiong = hoSo?.TienGiong ?? 0m,
+            DonGiaBanKg = hoSo?.DonGiaBanKg,
+            SoKgBanTuyChon = hoSo?.SoKgBanTuyChon,
+            TienBanHeo = hoSo?.TienBanHeo ?? 0m,
+            GhiChu = hoSo?.GhiChu
+        };
+
+        vm.NewExpense = new KhoanChiPhiCreateViewModel
+        {
+            LoId = selected.LoId,
+            LoaiChiPhi = LoaiChiPhiConstants.Cam,
+            NgayPhatSinh = DateTime.Today,
+            KgMoiBao = 25m
+        };
+
+        vm.ChiPhiItems = await _context.KhoanChiPhiLos.AsNoTracking()
+            .Where(k => k.LoId == selected.LoId)
+            .OrderByDescending(k => k.NgayPhatSinh)
+            .ThenByDescending(k => k.ChiPhiId)
+            .Select(k => new KhoanChiPhiItemViewModel
+            {
+                ChiPhiId = k.ChiPhiId,
+                LoaiChiPhi = k.LoaiChiPhi,
+                NgayPhatSinh = k.NgayPhatSinh,
+                NoiDung = k.NoiDung,
+                SoLuongBao = k.SoLuongBao,
+                KgMoiBao = k.KgMoiBao,
+                DonGia = k.DonGia,
+                ThanhTien = k.ThanhTien,
+                GhiChu = k.GhiChu,
+                NguoiTaoTen = k.NguoiTao != null
+                    ? (!string.IsNullOrEmpty(k.NguoiTao.HoTen) ? k.NguoiTao.HoTen : (k.NguoiTao.UserName ?? "Người dùng"))
+                    : "Người dùng",
+                TaoLuc = k.TaoLuc
+            })
+            .ToListAsync(HttpContext.RequestAborted);
+
+        return vm;
+    }
+}
+

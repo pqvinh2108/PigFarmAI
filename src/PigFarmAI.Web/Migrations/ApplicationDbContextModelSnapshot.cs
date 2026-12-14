@@ -463,6 +463,55 @@ namespace PigFarmAI.Web.Migrations
                     b.ToTable("DeXuatCamTuans");
                 });
 
+            modelBuilder.Entity("PigFarmAI.Web.Models.Entities.HoSoTaiChinhLo", b =>
+                {
+                    b.Property<long>("HoSoId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("HoSoId"));
+
+                    b.Property<DateTime>("CapNhatLuc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("DonGiaBanKg")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<string>("GhiChu")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<long>("LoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NguoiCapNhatId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal?>("SoKgBanTuyChon")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal>("TienBanHeo")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<decimal>("TienGiong")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.HasKey("HoSoId");
+
+                    b.HasIndex("LoId")
+                        .IsUnique();
+
+                    b.HasIndex("NguoiCapNhatId");
+
+                    b.ToTable("HoSoTaiChinhLos");
+                });
+
             modelBuilder.Entity("PigFarmAI.Web.Models.Entities.KeHoachCam", b =>
                 {
                     b.Property<long>("KeHoachId")
@@ -549,6 +598,67 @@ namespace PigFarmAI.Web.Migrations
 
                             t.HasCheckConstraint("CK_KeHoachCamTuan_TuanSo", "[TuanSo] BETWEEN 1 AND 4");
                         });
+                });
+
+            modelBuilder.Entity("PigFarmAI.Web.Models.Entities.KhoanChiPhiLo", b =>
+                {
+                    b.Property<long>("ChiPhiId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ChiPhiId"));
+
+                    b.Property<decimal?>("DonGia")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<string>("GhiChu")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal?>("KgMoiBao")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<long>("LoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LoaiChiPhi")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("NgayPhatSinh")
+                        .HasColumnType("date");
+
+                    b.Property<string>("NguoiTaoId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("NoiDung")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<decimal?>("SoLuongBao")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime>("TaoLuc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("ThanhTien")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.HasKey("ChiPhiId");
+
+                    b.HasIndex("NguoiTaoId");
+
+                    b.HasIndex("LoId", "LoaiChiPhi", "NgayPhatSinh");
+
+                    b.ToTable("KhoanChiPhiLos");
                 });
 
             modelBuilder.Entity("PigFarmAI.Web.Models.Entities.KyKhoa", b =>
@@ -1198,6 +1308,25 @@ namespace PigFarmAI.Web.Migrations
                     b.Navigation("Lo");
                 });
 
+            modelBuilder.Entity("PigFarmAI.Web.Models.Entities.HoSoTaiChinhLo", b =>
+                {
+                    b.HasOne("PigFarmAI.Web.Models.Entities.LoNuoi", "LoNuoi")
+                        .WithMany()
+                        .HasForeignKey("LoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PigFarmAI.Web.Models.ApplicationUser", "NguoiCapNhat")
+                        .WithMany()
+                        .HasForeignKey("NguoiCapNhatId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("LoNuoi");
+
+                    b.Navigation("NguoiCapNhat");
+                });
+
             modelBuilder.Entity("PigFarmAI.Web.Models.Entities.KeHoachCam", b =>
                 {
                     b.HasOne("PigFarmAI.Web.Models.Entities.LoNuoi", "LoNuoi")
@@ -1228,6 +1357,25 @@ namespace PigFarmAI.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("KeHoach");
+                });
+
+            modelBuilder.Entity("PigFarmAI.Web.Models.Entities.KhoanChiPhiLo", b =>
+                {
+                    b.HasOne("PigFarmAI.Web.Models.Entities.LoNuoi", "LoNuoi")
+                        .WithMany()
+                        .HasForeignKey("LoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PigFarmAI.Web.Models.ApplicationUser", "NguoiTao")
+                        .WithMany()
+                        .HasForeignKey("NguoiTaoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("LoNuoi");
+
+                    b.Navigation("NguoiTao");
                 });
 
             modelBuilder.Entity("PigFarmAI.Web.Models.Entities.KyKhoa", b =>

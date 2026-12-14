@@ -664,7 +664,7 @@ static class HttpWorkflowChecks
                 "empty owner care post is not persisted");
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateChamSoc?loId=" + batch.LoId,
                 "/PhieuNghiepVu/CreateChamSoc", new { LoId = batch.LoId, MaPhieu = "HTTP-OWNER-CONFIRM-CARE",
-                    PhatSinhLuc = openingAt.AddDays(2), HanMucCamThangKg = 150m,
+                    PhatSinhLuc = openingAt.AddDays(2), HanMucCamThangKg = 1200m,
                     RequestKey = Guid.NewGuid(), XacNhanNgay = true, submitAction = "confirm" }))
                 Check(IsRedirect(result), "owner directly confirms care ticket with monthly feed quota");
             await TicketState(db, "HTTP-OWNER-CONFIRM-CARE", TrangThaiPhieuConstants.ChinhThuc);
@@ -891,6 +891,66 @@ static class HttpWorkflowChecks
                 Check(IsRedirect(response), "posting an old acknowledgement returns safely");
             Check(WebUtility.HtmlDecode(await owner.GetStringAsync("/")).Contains(mortalityTitle),
                 "newly posted mortality reopens the alert even when backdated");
+
+
+            // Profit/Loss financial tracking (/TaiChinhLo)
+            using (var deniedStaff = await staff.GetAsync("/TaiChinhLo"))
+                Check(Denied(deniedStaff), "staff cannot access batch profit/loss page");
+            using (var deniedAdmin = await admin.GetAsync("/TaiChinhLo"))
+                Check(Denied(deniedAdmin), "admin cannot access batch profit/loss page");
+            using (var deniedManager = await manager.GetAsync($"/TaiChinhLo?loId={other.LoId}"))
+                Check(Denied(deniedManager), "manager cannot view profit/loss for an unassigned batch");
+            using (var page = await owner.GetAsync($"/TaiChinhLo?loId={batch.LoId}"))
+                Check(page.IsSuccessStatusCode && (await page.Content.ReadAsStringAsync()).Contains("headerProfitBtn"),
+                    "owner sees the money icon and profit/loss page");
+            using (var saveHoSo = await Post(owner, $"/TaiChinhLo?loId={batch.LoId}", "/TaiChinhLo/SaveHoSo",
+                new { }, extra: new Dictionary<string, string>
+                {
+                    ["HoSo.LoId"] = batch.LoId.ToString(CultureInfo.InvariantCulture),
+                    ["HoSo.TienGiong"] = "15000000",
+                    ["HoSo.SoKgBanTuyChon"] = "1000",
+                    ["HoSo.DonGiaBanKg"] = "65000",
+                    ["HoSo.TienBanHeo"] = "65000000"
+                }))
+                Check(IsRedirect(saveHoSo), "owner saves revenue and seed cost");
+            foreach (var (loai, noiDung, bao, kgBao, gia, tien) in new (string, string, string?, string?, string?, string?)[]
+            {
+                ("CAM", "Cam dot 1", "10", "25", "320000", null),
+                ("CAM", "Cam dot 2 gia moi", "15", "25", "350000", null),
+                ("CHUA_BENH", "Thuoc tri tieu chay", null, null, null, "1200000"),
+                ("NHAN_CONG", "Cong nhan vien cham soc", null, null, null, "2500000"),
+                ("KHAC", "Dien nuoc sat trung", null, null, null, "550000")
+            })
+            {
+                var fields = new Dictionary<string, string>
+                {
+                    ["NewExpense.LoId"] = batch.LoId.ToString(CultureInfo.InvariantCulture),
+                    ["NewExpense.LoaiChiPhi"] = loai,
+                    ["NewExpense.NgayPhatSinh"] = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    ["NewExpense.NoiDung"] = noiDung
+                };
+                if (bao != null) fields["NewExpense.SoLuongBao"] = bao;
+                if (kgBao != null) fields["NewExpense.KgMoiBao"] = kgBao;
+                if (gia != null) fields["NewExpense.DonGia"] = gia;
+                if (tien != null) fields["NewExpense.ThanhTien"] = tien;
+                using var addResp = await Post(owner, $"/TaiChinhLo?loId={batch.LoId}", "/TaiChinhLo/AddExpense", new { }, extra: fields);
+                Check(IsRedirect(addResp), $"owner adds {loai} expense ({noiDung})");
+            }
+            var expenses = await db.KhoanChiPhiLos.AsNoTracking().Where(k => k.LoId == batch.LoId).ToListAsync();
+            Check(expenses.Count == 5 && expenses.Sum(e => e.ThanhTien) == 12700000m,
+                "variable-price feed bags and all other expenses persist with exact totals");
+            using (var summary = await owner.GetAsync($"/TaiChinhLo?loId={batch.LoId}"))
+            {
+                var html = WebUtility.HtmlDecode(await summary.Content.ReadAsStringAsync());
+                // Revenue 65,000,000 - (Seed 15,000,000 + Expenses 12,700,000) = +37,300,000
+                Check(summary.IsSuccessStatusCode && (html.Contains("37,300,000") || html.Contains("37.300.000")),
+                    "profit/loss summary calculates exact net profit");
+            }
+            var toDelete = expenses.First(e => e.LoaiChiPhi == "KHAC");
+            using (var delResp = await Post(owner, $"/TaiChinhLo?loId={batch.LoId}", "/TaiChinhLo/DeleteExpense", new { id = toDelete.ChiPhiId }))
+                Check(IsRedirect(delResp), "owner deletes an expense item");
+            Check(!await db.KhoanChiPhiLos.AnyAsync(k => k.ChiPhiId == toDelete.ChiPhiId), "deleted expense is removed");
+
 
             if (withBrowser)
             {

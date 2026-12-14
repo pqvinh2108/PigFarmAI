@@ -1,0 +1,539 @@
+@model PigFarmAI.Web.Models.ViewModels.TaiChinhLoPageViewModel
+@using PigFarmAI.Web.Models.Constants
+@using System.Globalization
+
+@{
+    ViewData["Title"] = "Tính Lời / Lỗ Lô Heo";
+    bool isProfit = Model.LoiNhuan >= 0;
+    string initialExpenseType = string.IsNullOrWhiteSpace(Model.NewExpense.LoaiChiPhi)
+        ? LoaiChiPhiConstants.Cam
+        : Model.NewExpense.LoaiChiPhi;
+}
+
+<div class="page-container py-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div>
+            <div class="eyebrow">TÀI CHÍNH CHĂN NUÔI & QUYẾT TOÁN BÁN HEO</div>
+            <h3 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
+                <i class="bi bi-cash-coin text-success"></i>
+                <span>Tính Lời / Lỗ Lô Heo Khi Bán</span>
+            </h3>
+            <p class="text-muted small mb-0">
+                Theo dõi doanh thu bán heo, tiền giống, từng đợt kêu cám theo giá thay đổi, tiền chữa bệnh, công thuê nhân viên và chi phí phát sinh.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if (Model.SelectedLoId.HasValue)
+            {
+                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@Model.SelectedLoId" class="btn btn-farm-outline">
+                    <i class="bi bi-collection me-1"></i>Hồ sơ lô @Model.MaLo
+                </a>
+                <a asp-controller="LoNuoi" asp-action="Settlement" asp-route-id="@Model.SelectedLoId" class="btn btn-farm-outline">
+                    <i class="bi bi-file-earmark-check text-success me-1"></i>Biên bản nghiệm thu
+                </a>
+            }
+        </div>
+    </div>
+
+    @if (TempData["SuccessMessage"] is string okMsg)
+    {
+        <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i>@okMsg
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
+
+    @if (!Model.LoOptions.Any() || !Model.SelectedLoId.HasValue)
+    {
+        <div class="card-modern">
+            <div class="card-body-modern text-center py-5">
+                <i class="bi bi-cash-coin fs-1 text-muted d-block mb-2"></i>
+                <h5 class="fw-semibold">Chưa có lô nuôi nào trong phạm vi quản lý</h5>
+                <p class="text-muted small mb-3">Hãy tạo hoặc được phân công lô nuôi trước khi nhập số liệu tính lời/lỗ.</p>
+                <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-farm-primary">Về danh mục lô nuôi</a>
+            </div>
+        </div>
+        return;
+    }
+
+    <!-- Thanh chọn lô & đối chiếu nhanh -->
+    <div class="card-modern mb-4">
+        <div class="card-body-modern">
+            <form method="get" asp-action="Index" class="row g-3 align-items-end">
+                <div class="col-md-5">
+                    <label for="selectLoId" class="form-label fw-semibold">Chọn lô heo cần tính lời / lỗ</label>
+                    <select id="selectLoId" name="loId" class="form-select" onchange="this.form.submit()">
+                        @foreach (var opt in Model.LoOptions)
+                        {
+                            <option value="@opt.LoId" selected="@(opt.LoId == Model.SelectedLoId)">
+                                @opt.MaLo — @opt.TenChuong (@(opt.DangHoatDong ? "Đang nuôi" : "Đã kết thúc"))
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-7">
+                    <div class="d-flex flex-wrap gap-2 justify-content-md-end small">
+                        <span class="badge bg-light text-dark border px-3 py-2">
+                            <i class="bi bi-box-arrow-in-right text-success me-1"></i>Mở đàn: <strong>@Model.TongMoDan con</strong>
+                        </span>
+                        <span class="badge bg-light text-dark border px-3 py-2">
+                            <i class="bi bi-truck text-primary me-1"></i>Đã xuất bán: <strong>@Model.TongXuatBanCon con (@Model.TongKgXuatThucTe.ToString("N1") kg)</strong>
+                        </span>
+                        <span class="badge bg-light text-dark border px-3 py-2">
+                            <i class="bi bi-bag text-warning-emphasis me-1"></i>Cám trên sổ: <strong>@Model.TongCamKgTrenSo.ToString("N1") kg</strong>
+                        </span>
+                        <span class="badge bg-light text-dark border px-3 py-2">
+                            <i class="bi bi-activity text-secondary me-1"></i>Tồn hiện tại: <strong>@Model.SoDanHienTai con</strong>
+                        </span>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 4 thẻ tổng kết Lời / Lỗ -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card-modern h-100">
+                <div class="card-body-modern">
+                    <div class="text-muted small mb-1"><i class="bi bi-currency-dollar text-primary me-1"></i>Tổng tiền bán heo</div>
+                    <div class="fs-4 fw-bold text-primary">@Model.DoanhThuBanHeo.ToString("N0") đ</div>
+                    <div class="small text-muted mt-1">
+                        @(Model.SoKgBanHienHanh > 0 ? $"Theo sản lượng {Model.SoKgBanHienHanh:N1} kg" : "Chưa nhập sản lượng bán")
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card-modern h-100">
+                <div class="card-body-modern">
+                    <div class="text-muted small mb-1"><i class="bi bi-receipt-cutoff text-warning-emphasis me-1"></i>Tổng chi phí lô</div>
+                    <div class="fs-4 fw-bold text-dark">@Model.TongChiPhi.ToString("N0") đ</div>
+                    <div class="small text-muted mt-1">
+                        Cám: @Model.TongTienCam.ToString("N0") đ · Khác: @((Model.TongChiPhi - Model.TongTienCam).ToString("N0")) đ
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card-modern h-100 @(isProfit ? "border-success" : "border-danger")">
+                <div class="card-body-modern">
+                    <div class="text-muted small mb-1">
+                        <i class="bi @(isProfit ? "bi-graph-up-arrow text-success" : "bi-graph-down-arrow text-danger") me-1"></i>
+                        @(isProfit ? "Tiền LỜI dự kiến / thực tế" : "Tiền LỖ tạm tính")
+                    </div>
+                    <div class="fs-4 fw-bold @(isProfit ? "text-success" : "text-danger")">
+                        @(isProfit ? "+" : "")@Model.LoiNhuan.ToString("N0") đ
+                    </div>
+                    <div class="small @(isProfit ? "text-success" : "text-danger") mt-1">
+                        @(Model.TySuatLoiNhuan.HasValue ? $"Tỷ suất lợi nhuận: {Model.TySuatLoiNhuan.Value:0.0}%" : "Chưa có chi phí để tính %")
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card-modern h-100">
+                <div class="card-body-modern">
+                    <div class="text-muted small mb-1"><i class="bi bi-calculator text-secondary me-1"></i>Giá thành / kg heo hơi</div>
+                    <div class="fs-4 fw-bold text-dark">@(Model.GiaThanhMoiKg.HasValue ? $"{Model.GiaThanhMoiKg.Value:N0} đ/kg" : "—")</div>
+                    <div class="small text-muted mt-1">
+                        @(Model.GiaThanhMoiKg.HasValue ? "Mức giá bán hòa vốn mỗi kg" : "Cần có kg xuất bán để tính")
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <!-- Cột trái: Doanh thu bán heo & Tiền giống -->
+        <div class="col-lg-5">
+            <div class="card-modern h-100">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-cash-stack text-success"></i>
+                        <span>1. Tiền bán heo & Tiền giống</span>
+                    </h5>
+                </div>
+                <div class="card-body-modern">
+                    <form asp-action="SaveHoSo" method="post" id="hoSoTaiChinhForm">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="HoSo.LoId" />
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3"></div>
+
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label asp-for="HoSo.SoKgBanTuyChon" class="form-label mb-0 fw-semibold"></label>
+                                @if (Model.TongKgXuatThucTe > 0)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-success py-0 px-2"
+                                            id="btnFillSoldKg"
+                                            data-kg="@Model.TongKgXuatThucTe.ToString("0.##", CultureInfo.InvariantCulture)">
+                                        Lấy từ sổ (@Model.TongKgXuatThucTe.ToString("N1") kg)
+                                    </button>
+                                }
+                            </div>
+                            <input asp-for="HoSo.SoKgBanTuyChon" id="inputKgBan" type="number" step="0.1" min="0" class="form-control"
+                                   placeholder="@(Model.TongKgXuatThucTe > 0 ? $"Mặc định theo sổ: {Model.TongKgXuatThucTe:N1} kg" : "Nhập số kg heo bán")" />
+                            <span asp-validation-for="HoSo.SoKgBanTuyChon" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="HoSo.DonGiaBanKg" class="form-label fw-semibold"></label>
+                            <div class="input-group">
+                                <input asp-for="HoSo.DonGiaBanKg" id="inputDonGiaBanKg" type="number" step="100" min="0" class="form-control" placeholder="VD: 65000" />
+                                <span class="input-group-text">đ/kg</span>
+                            </div>
+                            <span asp-validation-for="HoSo.DonGiaBanKg" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="HoSo.TienBanHeo" class="form-label fw-semibold"></label>
+                            <div class="input-group">
+                                <input asp-for="HoSo.TienBanHeo" id="inputTienBanHeo" type="number" step="1000" min="0" class="form-control fw-bold text-primary" />
+                                <span class="input-group-text">VNĐ</span>
+                            </div>
+                            <div class="form-text">Tự tính khi nhập kg × đơn giá, hoặc nhập trực tiếp tổng tiền thu từ thương lái.</div>
+                            <span asp-validation-for="HoSo.TienBanHeo" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="HoSo.TienGiong" class="form-label fw-semibold"></label>
+                            <div class="input-group">
+                                <input asp-for="HoSo.TienGiong" type="number" step="1000" min="0" class="form-control" placeholder="0 nếu không tính tiền giống" />
+                                <span class="input-group-text">VNĐ</span>
+                            </div>
+                            <span asp-validation-for="HoSo.TienGiong" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="HoSo.GhiChu" class="form-label"></label>
+                            <textarea asp-for="HoSo.GhiChu" rows="2" class="form-control" placeholder="VD: Bán 2 đợt cho thương lái A, đã chốt sổ công nợ..."></textarea>
+                            <span asp-validation-for="HoSo.GhiChu" class="text-danger small"></span>
+                        </div>
+
+                        <button type="submit" class="btn btn-farm-primary w-100">
+                            <i class="bi bi-save me-1"></i>Lưu doanh thu & tiền giống
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cột phải: Form thêm từng khoản chi phí -->
+        <div class="col-lg-7">
+            <div class="card-modern h-100">
+                <div class="card-header-modern">
+                    <h5 class="card-title-modern">
+                        <i class="bi bi-plus-circle-fill text-success"></i>
+                        <span>2. Nhập khoản chi phí phát sinh</span>
+                    </h5>
+                </div>
+                <div class="card-body-modern">
+                    <form asp-action="AddExpense" method="post" id="addExpenseForm">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="NewExpense.LoId" />
+                        <input type="hidden" asp-for="NewExpense.LoaiChiPhi" id="inputLoaiChiPhi" value="@initialExpenseType" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Chọn nhóm chi phí</label>
+                            <div class="row g-2" id="expenseTypeButtons">
+                                <div class="col-6 col-sm-3">
+                                    <button type="button" class="btn w-100 btn-outline-success expense-type-btn" data-type="@LoaiChiPhiConstants.Cam">
+                                        <i class="bi bi-bag-fill d-block fs-5 mb-1"></i>
+                                        <span class="small fw-semibold">Tiền cám</span>
+                                    </button>
+                                </div>
+                                <div class="col-6 col-sm-3">
+                                    <button type="button" class="btn w-100 btn-outline-danger expense-type-btn" data-type="@LoaiChiPhiConstants.ChuaBenh">
+                                        <i class="bi bi-capsule d-block fs-5 mb-1"></i>
+                                        <span class="small fw-semibold">Chữa bệnh</span>
+                                    </button>
+                                </div>
+                                <div class="col-6 col-sm-3">
+                                    <button type="button" class="btn w-100 btn-outline-primary expense-type-btn" data-type="@LoaiChiPhiConstants.NhanCong">
+                                        <i class="bi bi-people-fill d-block fs-5 mb-1"></i>
+                                        <span class="small fw-semibold">Công nhân viên</span>
+                                    </button>
+                                </div>
+                                <div class="col-6 col-sm-3">
+                                    <button type="button" class="btn w-100 btn-outline-secondary expense-type-btn" data-type="@LoaiChiPhiConstants.Khac">
+                                        <i class="bi bi-receipt d-block fs-5 mb-1"></i>
+                                        <span class="small fw-semibold">Chi phí khác</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <span asp-validation-for="NewExpense.LoaiChiPhi" class="text-danger small"></span>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label asp-for="NewExpense.NgayPhatSinh" class="form-label fw-semibold"></label>
+                                <input asp-for="NewExpense.NgayPhatSinh" type="date" class="form-control" />
+                                <span asp-validation-for="NewExpense.NgayPhatSinh" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-8">
+                                <label asp-for="NewExpense.NoiDung" class="form-label fw-semibold"></label>
+                                <input asp-for="NewExpense.NoiDung" id="inputNoiDungChiPhi" class="form-control"
+                                       placeholder="VD: Cám heo thịt đợt 2 / Thuốc trị tiêu chảy / Công chăm sóc tháng 12..." />
+                                <span asp-validation-for="NewExpense.NoiDung" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <!-- Khối nhập riêng cho Tiền Cám (giá thay đổi theo lần kêu + số lượng bao) -->
+                        <div id="feedFieldsBox" class="p-3 rounded-3 bg-success-subtle bg-opacity-25 border border-success-subtle mb-3">
+                            <div class="row g-3">
+                                <div class="col-sm-4">
+                                    <label asp-for="NewExpense.SoLuongBao" class="form-label fw-semibold"></label>
+                                    <input asp-for="NewExpense.SoLuongBao" id="inputSoLuongBao" type="number" step="0.5" min="0.01" class="form-control" placeholder="VD: 20" />
+                                    <span asp-validation-for="NewExpense.SoLuongBao" class="text-danger small"></span>
+                                </div>
+                                <div class="col-sm-4">
+                                    <label asp-for="NewExpense.KgMoiBao" class="form-label fw-semibold"></label>
+                                    <input asp-for="NewExpense.KgMoiBao" id="inputKgMoiBao" type="number" step="0.5" min="1" class="form-control" />
+                                    <span asp-validation-for="NewExpense.KgMoiBao" class="text-danger small"></span>
+                                </div>
+                                <div class="col-sm-4">
+                                    <label asp-for="NewExpense.DonGia" class="form-label fw-semibold"></label>
+                                    <div class="input-group">
+                                        <input asp-for="NewExpense.DonGia" id="inputGiaBaoCam" type="number" step="1000" min="0" class="form-control" placeholder="VD: 345000" />
+                                        <span class="input-group-text">đ/bao</span>
+                                    </div>
+                                    <span asp-validation-for="NewExpense.DonGia" class="text-danger small"></span>
+                                </div>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top border-success-subtle small">
+                                <span class="text-muted">Quy đổi khối lượng: <strong id="previewFeedKg">0 kg</strong></span>
+                                <span class="text-success-emphasis fw-bold">Thành tiền đợt cám này: <span id="previewFeedMoney">0 đ</span></span>
+                            </div>
+                        </div>
+
+                        <!-- Khối nhập số tiền trực tiếp cho Chữa bệnh / Công nhân viên / Chi phí khác -->
+                        <div id="directMoneyBox" class="mb-3" hidden>
+                            <label asp-for="NewExpense.ThanhTien" class="form-label fw-semibold"></label>
+                            <div class="input-group">
+                                <input asp-for="NewExpense.ThanhTien" id="inputThanhTienTrucTiep" type="number" step="1000" min="0" class="form-control" placeholder="Nhập số tiền chi (VNĐ)" />
+                                <span class="input-group-text">VNĐ</span>
+                            </div>
+                            <span asp-validation-for="NewExpense.ThanhTien" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="NewExpense.GhiChu" class="form-label"></label>
+                            <input asp-for="NewExpense.GhiChu" class="form-control" placeholder="Thông tin đại lý cám, tên thuốc, ca làm hoặc hóa đơn..." />
+                            <span asp-validation-for="NewExpense.GhiChu" class="text-danger small"></span>
+                        </div>
+
+                        <button type="submit" class="btn btn-success fw-semibold px-4">
+                            <i class="bi bi-plus-lg me-1"></i>Thêm khoản chi vào lô @Model.MaLo
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bảng tổng hợp cơ cấu chi phí + danh sách chi tiết -->
+    <div class="card-modern">
+        <div class="card-header-modern flex-wrap gap-2">
+            <h5 class="card-title-modern">
+                <i class="bi bi-table text-success"></i>
+                <span>3. Bảng chi tiết chi phí & Quyết toán lời/lỗ Lô @Model.MaLo</span>
+            </h5>
+            <div class="d-flex flex-wrap gap-2 small">
+                <span class="badge bg-success-subtle text-success-emphasis border px-2 py-1">
+                    Cám: @Model.TongSoBaoCam.ToString("0.##") bao (@Model.TongKgCamTheoBao.ToString("N1") kg) = @Model.TongTienCam.ToString("N0") đ
+                </span>
+                <span class="badge bg-danger-subtle text-danger-emphasis border px-2 py-1">
+                    Chữa bệnh: @Model.TongTienChuaBenh.ToString("N0") đ
+                </span>
+                <span class="badge bg-primary-subtle text-primary-emphasis border px-2 py-1">
+                    Công NV: @Model.TongTienNhanCong.ToString("N0") đ
+                </span>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis border px-2 py-1">
+                    Khác: @Model.TongChiPhiKhac.ToString("N0") đ
+                </span>
+            </div>
+        </div>
+        <div class="card-body-modern p-0">
+            @if (!Model.ChiPhiItems.Any())
+            {
+                <div class="text-center text-muted py-5 px-3">
+                    <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+                    Chưa có khoản chi phí nào được nhập cho lô <strong>@Model.MaLo</strong>. Hãy thêm tiền cám, chữa bệnh, công nhân viên hoặc chi phí khác ở khung phía trên.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Ngày</th>
+                                <th>Nhóm chi phí</th>
+                                <th>Nội dung / Chi tiết</th>
+                                <th class="text-end">SL bao cám</th>
+                                <th class="text-end">Giá / bao</th>
+                                <th class="text-end">Thành tiền (VNĐ)</th>
+                                <th>Người nhập</th>
+                                <th class="text-end">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.ChiPhiItems)
+                            {
+                                var badgeClass = item.LoaiChiPhi switch
+                                {
+                                    LoaiChiPhiConstants.Cam => "bg-success-subtle text-success-emphasis border-success-subtle",
+                                    LoaiChiPhiConstants.ChuaBenh => "bg-danger-subtle text-danger-emphasis border-danger-subtle",
+                                    LoaiChiPhiConstants.NhanCong => "bg-primary-subtle text-primary-emphasis border-primary-subtle",
+                                    _ => "bg-secondary-subtle text-secondary-emphasis border-secondary-subtle"
+                                };
+                                <tr>
+                                    <td class="text-nowrap">@item.NgayPhatSinh.ToString("dd/MM/yyyy")</td>
+                                    <td><span class="badge border @badgeClass">@item.LoaiChiPhiLabel</span></td>
+                                    <td>
+                                        <div class="fw-semibold text-dark">@item.NoiDung</div>
+                                        @if (!string.IsNullOrWhiteSpace(item.GhiChu))
+                                        {
+                                            <div class="small text-muted">@item.GhiChu</div>
+                                        }
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        @if (item.SoLuongBao.HasValue)
+                                        {
+                                            var kgTong = item.SoLuongBao.Value * (item.KgMoiBao ?? 25m);
+                                            <span>@item.SoLuongBao.Value.ToString("0.##") bao</span>
+                                            <div class="small text-muted">(@kgTong.ToString("N1") kg)</div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        @(item.DonGia.HasValue ? $"{item.DonGia.Value:N0} đ" : "—")
+                                    </td>
+                                    <td class="text-end fw-bold text-dark text-nowrap">@item.ThanhTien.ToString("N0") đ</td>
+                                    <td class="small text-muted">@item.NguoiTaoTen</td>
+                                    <td class="text-end">
+                                        <form asp-action="DeleteExpense" asp-route-id="@item.ChiPhiId" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-outline-danger"
+                                                    onclick="return confirm('Xóa khoản chi này?');">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot class="table-light fw-bold">
+                            <tr>
+                                <td colspan="5" class="text-end">Tiền mua heo giống:</td>
+                                <td class="text-end">@Model.HoSo.TienGiong.ToString("N0") đ</td>
+                                <td colspan="2"></td>
+                            </tr>
+                            <tr>
+                                <td colspan="5" class="text-end">Tổng chi phí (Giống + Cám + Chữa bệnh + Công NV + Khác):</td>
+                                <td class="text-end text-dark">@Model.TongChiPhi.ToString("N0") đ</td>
+                                <td colspan="2"></td>
+                            </tr>
+                            <tr>
+                                <td colspan="5" class="text-end">Tổng tiền bán heo:</td>
+                                <td class="text-end text-primary">@Model.DoanhThuBanHeo.ToString("N0") đ</td>
+                                <td colspan="2"></td>
+                            </tr>
+                            <tr>
+                                <td colspan="5" class="text-end">@(isProfit ? "TIỀN LỜI:" : "TIỀN LỖ:")</td>
+                                <td class="text-end fs-6 @(isProfit ? "text-success" : "text-danger")">
+                                    @(isProfit ? "+" : "")@Model.LoiNhuan.ToString("N0") đ
+                                </td>
+                                <td colspan="2"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const typeInput = document.getElementById('inputLoaiChiPhi');
+            const buttons = document.querySelectorAll('.expense-type-btn');
+            const feedBox = document.getElementById('feedFieldsBox');
+            const directBox = document.getElementById('directMoneyBox');
+            const baoInput = document.getElementById('inputSoLuongBao');
+            const kgBaoInput = document.getElementById('inputKgMoiBao');
+            const giaBaoInput = document.getElementById('inputGiaBaoCam');
+            const previewKg = document.getElementById('previewFeedKg');
+            const previewMoney = document.getElementById('previewFeedMoney');
+            const noiDungInput = document.getElementById('inputNoiDungChiPhi');
+
+            const placeholders = {
+                'CAM': 'VD: Cám heo tăng trọng đợt 2 (giá mới)...',
+                'CHUA_BENH': 'VD: Thuốc kháng sinh trị tiêu chảy / tiêm bổ...',
+                'NHAN_CONG': 'VD: Công thuê nhân viên chăm sóc tháng 12...',
+                'KHAC': 'VD: Tiền điện, nước, trấu lót chuồng, sát trùng...'
+            };
+
+            function updateFeedPreview() {
+                const bao = parseFloat(baoInput?.value || '0') || 0;
+                const kgBao = parseFloat(kgBaoInput?.value || '25') || 25;
+                const gia = parseFloat(giaBaoInput?.value || '0') || 0;
+                if (previewKg) previewKg.textContent = (bao * kgBao).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' kg';
+                if (previewMoney) previewMoney.textContent = Math.round(bao * gia).toLocaleString('vi-VN') + ' đ';
+            }
+
+            function setType(type) {
+                if (!typeInput) return;
+                typeInput.value = type;
+                buttons.forEach(btn => {
+                    const active = btn.dataset.type === type;
+                    btn.classList.toggle('active', active);
+                    btn.classList.toggle('shadow-sm', active);
+                });
+                const isFeed = type === 'CAM';
+                if (feedBox) feedBox.hidden = !isFeed;
+                if (directBox) directBox.hidden = isFeed;
+                if (noiDungInput && placeholders[type]) {
+                    noiDungInput.placeholder = placeholders[type];
+                }
+            }
+
+            buttons.forEach(btn => btn.addEventListener('click', () => setType(btn.dataset.type)));
+            [baoInput, kgBaoInput, giaBaoInput].forEach(el => el?.addEventListener('input', updateFeedPreview));
+            setType(typeInput?.value || 'CAM');
+            updateFeedPreview();
+
+            const kgBanInput = document.getElementById('inputKgBan');
+            const giaBanInput = document.getElementById('inputDonGiaBanKg');
+            const tienBanInput = document.getElementById('inputTienBanHeo');
+            const btnFillSoldKg = document.getElementById('btnFillSoldKg');
+            const defaultSoldKg = parseFloat('@Model.TongKgXuatThucTe.ToString("0.##", CultureInfo.InvariantCulture)') || 0;
+
+            function recalcSaleMoney() {
+                const kg = parseFloat(kgBanInput?.value || '0') || defaultSoldKg;
+                const gia = parseFloat(giaBanInput?.value || '0') || 0;
+                if (kg > 0 && gia > 0 && tienBanInput) {
+                    tienBanInput.value = Math.round(kg * gia);
+                }
+            }
+
+            btnFillSoldKg?.addEventListener('click', () => {
+                if (kgBanInput && btnFillSoldKg.dataset.kg) {
+                    kgBanInput.value = btnFillSoldKg.dataset.kg;
+                    recalcSaleMoney();
+                }
+            });
+            kgBanInput?.addEventListener('input', recalcSaleMoney);
+            giaBanInput?.addEventListener('input', recalcSaleMoney);
+        })();
+    </script>
+}
+
