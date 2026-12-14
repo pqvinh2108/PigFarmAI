@@ -9,7 +9,7 @@
     <!-- Success Banner -->
     <div class="card border-0 shadow-sm p-4 mb-4 rounded-4 text-center bg-white">
         <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center mx-auto mb-3" style="width: 72px; height: 72px;">
-            <i class="bi bi-check-circle-fill fs-1"></i>
+            <i class="bi bi-check-circle fs-1"></i>
         </div>
         <h3 class="fw-bold text-dark mb-1">Nhập Dữ Liệu Từ Excel Thành Công!</h3>
         <p class="text-muted small mb-3">
@@ -44,13 +44,13 @@
         <!-- Action Links -->
         <div class="d-flex flex-wrap justify-content-center gap-3">
             <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-farm-primary px-4 py-2 shadow-sm fw-semibold">
-                <i class="bi bi-collection-fill me-1"></i> Xem Danh Sách Lô Heo
+                <i class="bi bi-collection me-1"></i> Xem Danh Sách Lô Heo
             </a>
             <a asp-controller="Home" asp-action="Index" class="btn btn-outline-success px-4 py-2 shadow-xs fw-semibold">
-                <i class="bi bi-grid-1x2-fill me-1"></i> Xem Dashboard Tổng Quan
+                <i class="bi bi-grid-1x2 me-1"></i> Xem Dashboard Tổng Quan
             </a>
             <a asp-controller="PhanCong" asp-action="Index" class="btn btn-light border px-4 py-2 shadow-xs fw-semibold">
-                <i class="bi bi-people-fill me-1"></i> Phân Công Nhân Sự Cho Lô Mới
+                <i class="bi bi-people me-1"></i> Phân Công Nhân Sự Cho Lô Mới
             </a>
             <a asp-action="NhapExcel" class="btn btn-light border px-3 py-2 text-muted">
                 <i class="bi bi-file-earmark-plus me-1"></i> Nhập thêm tệp khác
@@ -145,13 +145,13 @@
                                     else if (item.Status == LoNuoiImportStatus.DaTonTai)
                                     {
                                         <span class="badge bg-warning text-dark px-2 py-1 rounded-pill small">
-                                            <i class="bi bi-skip-forward-circle-fill"></i> Đã có (Bỏ qua)
+                                            <i class="bi bi-skip-forward-circle"></i> Đã có (Bỏ qua)
                                         </span>
                                     }
                                     else
                                     {
                                         <span class="badge bg-danger text-white px-2 py-1 rounded-pill small">
-                                            <i class="bi bi-x-circle-fill"></i> Lỗi
+                                            <i class="bi bi-x-circle"></i> Lỗi
                                         </span>
                                     }
                                 </td>

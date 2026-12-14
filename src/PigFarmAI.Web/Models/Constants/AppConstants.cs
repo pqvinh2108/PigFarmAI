@@ -109,6 +109,7 @@ public static class LichSuHanhDongConstants
     public const string BoChotNgay = "BO_CHOT_NGAY";
     public const string NhapExcel = "NHAP_EXCEL";
     public const string XuLyCanhBaoThuY = "XU_LY_CANH_BAO_THU_Y";
+    public const string XuLyCanhBaoHaoHut = "XU_LY_CANH_BAO_HAO_HUT";
 }
 
 public static class FarmCapacityConstants

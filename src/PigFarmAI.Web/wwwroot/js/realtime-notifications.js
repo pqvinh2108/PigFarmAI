@@ -73,15 +73,14 @@
 
             if (icon) {
                 icon.className = count > 0
-                    ? 'bi bi-bell-fill text-warning-emphasis fs-6'
+                    ? 'bi bi-bell notification-bell-active fs-6'
                     : 'bi bi-bell text-secondary fs-6';
             }
             if (count > 0) {
                 if (!badge) {
                     badge = document.createElement('span');
                     badge.id = 'notifBellBadge';
-                    badge.className = 'position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger';
-                    badge.style.fontSize = '0.68rem';
+                    badge.className = 'notification-count';
                     bellBtn.appendChild(badge);
                 }
                 badge.textContent = String(count);
@@ -92,9 +91,9 @@
             const menu = document.getElementById('notifDropdownMenu');
             if (menu) {
                 const headerHtml = `
-                    <li class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center">
+                    <li class="notification-panel-heading d-flex justify-content-between align-items-center gap-2">
                         <span class="fw-bold text-dark small">
-                            <i class="bi bi-bell-fill text-warning-emphasis me-1"></i>
+                            <i class="bi bi-bell notification-bell-active me-1"></i>
                             ${escapeHtml(data.headerText || 'Thông báo')}
                         </span>
                         <a href="${escapeHtml(data.allUrl || '/PhieuNghiepVu')}" class="small text-decoration-none fw-semibold">

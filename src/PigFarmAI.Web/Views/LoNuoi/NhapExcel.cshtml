@@ -39,7 +39,7 @@
     {
         <div class="alert alert-danger shadow-sm rounded-4 border-0 p-3 mb-4">
             <div class="d-flex align-items-start gap-3">
-                <i class="bi bi-x-circle-fill text-danger fs-4 mt-1"></i>
+                <i class="bi bi-x-circle text-danger fs-4 mt-1"></i>
                 <div class="flex-grow-1">
                     <h6 class="fw-bold mb-1 text-danger">Tệp Excel chưa hợp lệ:</h6>
                     <ul class="mb-0 ps-3 small">
@@ -60,7 +60,7 @@
             <div class="card card-modern h-100 p-4 rounded-4 shadow-sm border-0">
                 <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
                     <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
-                        <i class="bi bi-cloud-arrow-up-fill text-success"></i>
+                        <i class="bi bi-cloud-arrow-up text-success"></i>
                         <span>Tải tệp dữ liệu lên</span>
                     </h5>
                     <span class="text-muted small">Định dạng .xlsx (Tối đa 10MB)</span>
@@ -86,7 +86,7 @@
 
                     <div class="d-flex justify-content-between align-items-center">
                         <small class="text-muted">
-                            <i class="bi bi-shield-lock-fill text-success me-1"></i> Dữ liệu được xác thực tự động (không ghi đè nếu chưa xác nhận)
+                            <i class="bi bi-shield-lock text-success me-1"></i> Dữ liệu được xác thực tự động (không ghi đè nếu chưa xác nhận)
                         </small>
                         <button type="submit" class="btn btn-farm-primary px-4 fw-bold shadow-sm" id="btnPreview" disabled>
                             <i class="bi bi-search me-1"></i> Kiểm tra & Xem trước
@@ -100,7 +100,7 @@
         <div class="col-lg-5">
             <div class="card card-modern h-100 p-4 rounded-4 shadow-sm border-0 bg-light-subtle">
                 <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
-                    <i class="bi bi-info-circle-fill text-primary"></i>
+                    <i class="bi bi-info-circle text-primary"></i>
                     <span>Quy tắc nhập & Chống xung đột (Lần 2)</span>
                 </h6>
                 <ul class="list-unstyled mb-0 small text-muted d-flex flex-column gap-2">
@@ -143,18 +143,18 @@
                 <!-- Thống kê trạng thái -->
                 <div class="d-flex flex-wrap gap-2">
                     <span class="badge bg-success text-white px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-check-circle-fill"></i> @Model.SoHopLe lô hợp lệ (@Model.TongHeoHopLe con)
+                        <i class="bi bi-check-circle"></i> @Model.SoHopLe lô hợp lệ (@Model.TongHeoHopLe con)
                     </span>
                     @if (Model.SoDaTonTai > 0)
                     {
                         <span class="badge bg-warning text-dark px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
-                            <i class="bi bi-skip-forward-circle-fill"></i> @Model.SoDaTonTai lô đã có (Sẽ bỏ qua)
+                            <i class="bi bi-skip-forward-circle"></i> @Model.SoDaTonTai lô đã có (Sẽ bỏ qua)
                         </span>
                     }
                     @if (Model.SoLoi > 0)
                     {
                         <span class="badge bg-danger text-white px-3 py-2 rounded-pill d-inline-flex align-items-center gap-1">
-                            <i class="bi bi-exclamation-octagon-fill"></i> @Model.SoLoi dòng lỗi
+                            <i class="bi bi-exclamation-octagon"></i> @Model.SoLoi dòng lỗi
                         </span>
                     }
                 </div>
@@ -247,7 +247,7 @@
                                     }
                                     @foreach (var w in row.Warnings)
                                     {
-                                        <div class="text-warning-emphasis small mt-1"><i class="bi bi-exclamation-triangle-fill"></i> @w</div>
+                                        <div class="text-warning-emphasis small mt-1"><i class="bi bi-exclamation-triangle"></i> @w</div>
                                     }
                                 </td>
                             </tr>

@@ -261,6 +261,7 @@ public class LoNuoiController : Controller
             ViewBag.CanProposeLifecycle = isChuTrai || !loNuoi.DangHoatDong ||
                 await _authService.CanManageLoAsync(User, loNuoi.LoId);
         }
+        ViewBag.CanManageLo = await _authService.CanManageLoAsync(User, loNuoi.LoId);
         return View(loNuoi);
     }
 
@@ -334,6 +335,7 @@ public class LoNuoiController : Controller
         ViewBag.TyLeSong = tyLeSong;
         ViewBag.TyLeChet = tyLeChet;
 
+        ViewBag.CanManageLo = await _authService.CanManageLoAsync(User, loNuoi.LoId);
         return View(loNuoi);
     }
 

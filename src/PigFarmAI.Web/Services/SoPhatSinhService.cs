@@ -10,6 +10,7 @@ public interface ISoPhatSinhService
 {
     Task<int> GetCurrentStockAsync(long loId);
     Task<Dictionary<long, int>> GetCurrentStocksAsync(IEnumerable<long> loIds);
+    Task<Dictionary<long, BatchStockState>> GetCurrentStockStatesAsync(IEnumerable<long> loIds);
     Task<int> GetStockAtTimeAsync(long loId, DateTime atTime);
     Task<List<SoPhatSinhHistoryItemViewModel>> GetLedgerHistoryAsync(long loId);
     Task<(bool Success, string? ErrorMessage)> PostApprovedPhieuAsync(long phieuId, string userId);
@@ -17,6 +18,8 @@ public interface ISoPhatSinhService
     Task<(bool IsValid, string? ErrorMessage)> ValidateStockTimelineAsync(long loId, DateTime atTime, int deltaSoCon);
     Task AddAuditLogAsync(string userId, long? phieuId, string hanhDong, string? noiDung, string? truocJson = null, string? sauJson = null);
 }
+
+public readonly record struct BatchStockState(int Count, long Revision);
 
 public class SoPhatSinhService : ISoPhatSinhService
 {
@@ -34,10 +37,15 @@ public class SoPhatSinhService : ISoPhatSinhService
 
     public async Task<Dictionary<long, int>> GetCurrentStocksAsync(IEnumerable<long> loIds)
     {
-        if (loIds == null) return new Dictionary<long, int>();
+        var states = await GetCurrentStockStatesAsync(loIds);
+        return states.ToDictionary(entry => entry.Key, entry => entry.Value.Count);
+    }
 
+    public async Task<Dictionary<long, BatchStockState>> GetCurrentStockStatesAsync(IEnumerable<long> loIds)
+    {
+        if (loIds == null) return [];
         var idList = loIds.Distinct().ToList();
-        if (idList.Count == 0) return new Dictionary<long, int>();
+        if (idList.Count == 0) return [];
 
         var entries = await _context.SoPhatSinhs
             .AsNoTracking()
@@ -45,6 +53,7 @@ public class SoPhatSinhService : ISoPhatSinhService
             .Select(s => new
             {
                 LoId = s.PhieuCanCu!.LoId,
+                s.ButToanId,
                 NguonLoai = (s as ButToanGoc)!.ChiTiet!.LoaiGhiNhan,
                 NguonSoCon = (s as ButToanGoc)!.ChiTiet!.SoCon ?? 0,
                 DaoLoai = (s as ButToanDao)!.ButToanGoc!.ChiTiet!.LoaiGhiNhan,
@@ -52,38 +61,20 @@ public class SoPhatSinhService : ISoPhatSinhService
             })
             .ToListAsync();
 
-        var result = idList.ToDictionary(id => id, _ => 0);
+        var result = idList.ToDictionary(id => id, _ => default(BatchStockState));
 
         foreach (var s in entries)
         {
-            if (!result.ContainsKey(s.LoId)) continue;
-
-            if (s.NguonLoai != null)
+            var count = s.NguonLoai != null ? s.NguonSoCon : -s.DaoSoCon;
+            var delta = (s.NguonLoai ?? s.DaoLoai) switch
             {
-                switch (s.NguonLoai)
-                {
-                    case LoaiGhiNhanConstants.MoDan:
-                        result[s.LoId] += s.NguonSoCon;
-                        break;
-                    case LoaiGhiNhanConstants.Chet:
-                    case LoaiGhiNhanConstants.XuatDan:
-                        result[s.LoId] -= s.NguonSoCon;
-                        break;
-                }
-            }
-            else if (s.DaoLoai != null)
-            {
-                switch (s.DaoLoai)
-                {
-                    case LoaiGhiNhanConstants.MoDan:
-                        result[s.LoId] -= s.DaoSoCon;
-                        break;
-                    case LoaiGhiNhanConstants.Chet:
-                    case LoaiGhiNhanConstants.XuatDan:
-                        result[s.LoId] += s.DaoSoCon;
-                        break;
-                }
-            }
+                LoaiGhiNhanConstants.MoDan => count,
+                LoaiGhiNhanConstants.Chet or LoaiGhiNhanConstants.XuatDan => -count,
+                _ => 0
+            };
+            if (delta == 0) continue;
+            var current = result[s.LoId];
+            result[s.LoId] = new(current.Count + delta, Math.Max(current.Revision, s.ButToanId));
         }
 
         return result;

@@ -24,6 +24,12 @@ namespace PigFarmAI.Web.Migrations
 
             modelBuilder.Entity("LoNuoiChuongs", b =>
                 {
+                    b.Property<long?>("ButToanTonId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("SoCon")
+                        .HasColumnType("int");
+
                     b.Property<long>("LoId")
                         .HasColumnType("bigint");
 

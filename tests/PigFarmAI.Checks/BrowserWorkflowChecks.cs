@@ -136,6 +136,8 @@ static class BrowserWorkflowChecks
                 await Expect(owner.GetByText("Tồn đàn hiện tại: 100 con (8 ngày tuổi)", new() { Exact = true })).ToBeVisibleAsync();
                 var carePath = "/PhieuNghiepVu/CreateChamSoc?loId=" + loId;
                 var feedPath = "/KeHoachCam?loId=" + loId;
+                await owner.GotoAsync(feedPath);
+                await Expect(owner.GetByRole(AriaRole.Heading, new() { Name = "Phân bổ cám tuần" })).ToHaveCountAsync(0);
                 await owner.GotoAsync(carePath);
                 await Expect(owner.Locator("[data-ai-ocr-ticket], [name='BieuHienQuanSat'], #inputSoKgCam, #inputSoKgCamTuan")).ToHaveCountAsync(0);
                 await Expect(owner.GetByRole(AriaRole.Link, new() { Name = "Xem kế hoạch và đề xuất cám" })).ToHaveCountAsync(0);
@@ -203,6 +205,8 @@ static class BrowserWorkflowChecks
                 await db.SaveChangesAsync();
                 await owner.GotoAsync("/TroLyAI");
                 var aiPage = owner.Locator("[data-ai-root='page']");
+                var versionedLogo = new System.Text.RegularExpressions.Regex(@"/images/brand/pigfarmai-emblem\.png\?v=.+");
+                await Expect(aiPage).ToHaveAttributeAsync("data-logo-url", versionedLogo);
                 await Expect(owner.Locator("#scopeRole")).ToBeCheckedAsync();
                 await owner.Locator("label[for='scopeChung']").ClickAsync();
                 await Expect(aiPage.GetByText("Câu trả lời chung đã lưu", new() { Exact = true })).ToBeVisibleAsync();
@@ -214,11 +218,15 @@ static class BrowserWorkflowChecks
                     .ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex($@"/PhieuNghiepVu/Details\?id={openingId}$"));
                 await Expect(aiPage.GetByText("Một số ngày trong nguồn chưa chốt", new() { Exact = false })).ToBeVisibleAsync();
                 await owner.GotoAsync("/");
+                await Expect(owner.Locator("#aiChatbotToggle img.ai-brand-logo")).ToHaveAttributeAsync("src", versionedLogo);
                 await owner.Locator("#aiChatbotToggle").ClickAsync();
                 var widget = owner.Locator("#aiChatbotPanel");
                 await Expect(widget.Locator("#wScopeRole")).ToBeCheckedAsync();
                 await widget.Locator("label[for='wScopeChung']").ClickAsync();
                 await Expect(widget.GetByText("Câu trả lời chung đã lưu", new() { Exact = true })).ToBeVisibleAsync();
+                await Expect(widget.Locator(".ai-bubble-avatar img.ai-brand-logo").First).ToHaveAttributeAsync("src", versionedLogo);
+                if (await widget.Locator(".ai-bubble-avatar img.ai-brand-logo").First.EvaluateAsync<int>("image => image.decode().then(() => image.naturalWidth)") != 256)
+                    throw new InvalidOperationException("The chatbot emblem did not load.");
                 owner.Dialog += AcceptDialog;
                 try { await widget.GetByRole(AriaRole.Button, new() { Name = "Xóa lịch sử chat" }).ClickAsync(); }
                 finally { owner.Dialog -= AcceptDialog; }
@@ -236,7 +244,18 @@ static class BrowserWorkflowChecks
                 await staff.GotoAsync("/");
                 await Expect(staff.Locator("#mainContent")).ToBeVisibleAsync();
                 Pass("staff dashboard renders with assigned stock");
-                await staff.GotoAsync("/PhieuNghiepVu/CreateChamSoc?loId=" + loId);
+                await staff.GotoAsync("/PhieuNghiepVu/CreateChamSoc?loId=" + loId + "&mode=feed");
+                var feedInput = staff.Locator("#inputSoKgCam");
+                var fillFeed = staff.Locator("#btnSmartFillChamSoc");
+                await fillFeed.ClickAsync();
+                var initialFeed = decimal.Parse(await feedInput.InputValueAsync(), CultureInfo.InvariantCulture);
+                await Fill(staff, "SoConChet", "3");
+                await Expect(staff.Locator("#smartFeedHint")).ToContainTextAsync("97 con (tạm trừ 3 con vừa nhập)");
+                await Expect(feedInput).ToHaveValueAsync(initialFeed.ToString(CultureInfo.InvariantCulture));
+                await fillFeed.ClickAsync();
+                if (decimal.Parse(await feedInput.InputValueAsync(), CultureInfo.InvariantCulture) >= initialFeed)
+                    throw new InvalidOperationException("New mortality did not reduce the daily feed suggestion.");
+                await feedInput.FillAsync("");
                 await Fill(staff, "MaPhieu", "BROWSER-INVALID");
                 await Fill(staff, "PhatSinhLuc", Time(at.AddDays(1)));
                 await Fill(staff, "SoConChet", "101");
@@ -309,7 +328,11 @@ static class BrowserWorkflowChecks
                 await staff.GotoAsync("/KiemDem/Create?loId=" + loId);
                 await Fill(staff, "MaPhieu", "BROWSER-COUNT");
                 await Fill(staff, "PhatSinhLuc", Time(at.AddDays(3)));
-                await Fill(staff, "SoThucTe", "99"); await Fill(staff, "PhuongPhap", "Count each pen");
+                await Fill(staff, "SoThucTe", "98");
+                await Expect(staff.Locator("[data-count-message]")).ToContainTextAsync("Còn thiếu 1 con");
+                await Fill(staff, "SoThucTe", "99");
+                await Expect(staff.Locator("[data-count-message]")).ToContainTextAsync("Số đếm khớp tồn sổ");
+                await Fill(staff, "PhuongPhap", "Count each pen");
                 await Submit(staff, "/KiemDem/Create");
                 var countId = await State(db, "BROWSER-COUNT", "CHO_XAC_NHAN");
                 manager = await Session("manager");
@@ -398,6 +421,35 @@ static class BrowserWorkflowChecks
                 var overflow = await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > window.innerWidth + 1");
                 if (overflow) throw new Exception(role + " page overflows mobile viewport; see screenshots.");
                 Pass(role + " desktop/mobile page fits viewport");
+                if (layoutOnly && role != "admin")
+                {
+                    var bell = page.Locator("#notifBellBtn");
+                    var panel = page.Locator("#notifDropdownMenu");
+                    await bell.ClickAsync();
+                    await Expect(panel).ToBeVisibleAsync();
+                    await Expect(panel).ToHaveCSSAsync("backdrop-filter", "blur(18px) saturate(1.25)");
+                    var bounds = await panel.BoundingBoxAsync();
+                    if (bounds == null || bounds.X < -1 || bounds.X + bounds.Width > 391)
+                        throw new InvalidOperationException($"{role} notification panel overflows the mobile viewport.");
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(output, role + "-notifications-mobile.png"), Animations = ScreenshotAnimations.Disabled });
+                    await page.Keyboard.PressAsync("Escape");
+                    await Expect(panel).ToBeHiddenAsync();
+                }
+                if (layoutOnly)
+                {
+                    var menuPaths = await page.Locator("#appSidebar .sidebar-nav a[href]")
+                        .EvaluateAllAsync<string[]>("links => [...new Set(links.map(link => link.getAttribute('href')))].filter(path => path.startsWith('/') && !path.startsWith('//'))");
+                    foreach (var path in menuPaths)
+                    {
+                        var response = await activeContext!.APIRequest.GetAsync(path);
+                        if (!response.Ok || !(await response.TextAsync()).Contains("/css/farm-visual.css", StringComparison.Ordinal))
+                            throw new InvalidOperationException($"{role} menu page {path} did not load the shared visual stylesheet ({response.Status}).");
+                    }
+                    Pass($"{role} menu loads the shared visual stylesheet on {menuPaths.Length} routes");
+                    var theme = await activeContext!.APIRequest.GetAsync("/css/farm-visual.css");
+                    if (!theme.Ok || !(await theme.TextAsync()).Contains("--field-forest", StringComparison.Ordinal))
+                        throw new InvalidOperationException("Shared visual stylesheet was not served.");
+                }
                 if (role == "owner" && layoutOnly)
                 {
                     await page.GotoAsync("/");
@@ -406,9 +458,18 @@ static class BrowserWorkflowChecks
                     await Expect(page.Locator("#dashboardCapacityFallback")).ToBeVisibleAsync();
                     var dashboardOverflow = await page.EvaluateAsync<bool>("document.documentElement.scrollWidth > window.innerWidth + 1");
                     if (dashboardOverflow) throw new Exception("Owner dashboard overflows mobile viewport.");
+                    var copilot = page.GetByRole(AriaRole.Region, new() { Name = "PigFarmAI", Exact = true });
+                    var farmMetricsQuestion = "FCR và ADG toàn trại đang ở mức nào?";
+                    await Expect(copilot.GetByRole(AriaRole.Link)).ToHaveCountAsync(4);
+                    await copilot.ScrollIntoViewIfNeededAsync();
+                    await copilot.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-copilot-mobile.png"), Animations = ScreenshotAnimations.Disabled });
                     await page.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-dashboard-mobile.png"), Animations = ScreenshotAnimations.Disabled });
                     await page.SetViewportSizeAsync(1440, 960);
                     await page.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-dashboard-desktop.png"), Animations = ScreenshotAnimations.Disabled });
+                    await copilot.ScreenshotAsync(new() { Path = Path.Combine(output, "owner-copilot-desktop.png"), Animations = ScreenshotAnimations.Disabled });
+                    await copilot.GetByRole(AriaRole.Link, new() { Name = farmMetricsQuestion }).ClickAsync();
+                    await Expect(page.Locator("[data-initial-prompt]")).ToHaveAttributeAsync("data-initial-prompt", farmMetricsQuestion);
+                    Pass("owner dashboard Copilot opens the selected question on the assistant page");
                     Pass("owner dashboard renders metrics and chart fallback on desktop and mobile");
                 }
                 else if (role == "admin" && layoutOnly)

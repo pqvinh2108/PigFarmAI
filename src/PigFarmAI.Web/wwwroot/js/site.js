@@ -46,32 +46,8 @@ document.addEventListener('DOMContentLoaded', () => {
     mobileSidebar.addEventListener('change', closeSidebar);
     syncSidebar();
 
-    document.querySelectorAll('.password-toggle-btn').forEach(button => button.addEventListener('click', () => {
-        const input = document.getElementById(button.dataset.targetInput);
-        if (!input) return;
-        const show = input.type === 'password';
-        input.type = show ? 'text' : 'password';
-        button.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
-        button.setAttribute('aria-pressed', String(show));
-        const icon = button.querySelector('i');
-        if (icon) icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
-    }));
-
-    // Animate progress/stock bars from 0% -> target width on load
+    // Subtle KPI count-up for clean numeric cards
     if (!prefersReducedMotion) {
-        const tracks = document.querySelectorAll('.stock-track span');
-        tracks.forEach(bar => {
-            const targetWidth = bar.style.width;
-            if (!targetWidth) return;
-            bar.style.width = '0%';
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                    bar.style.width = targetWidth;
-                });
-            });
-        });
-
-        // Subtle KPI count-up for clean numeric cards
         document.querySelectorAll('.metric-value, .stat-value').forEach(el => {
             const firstNode = el.firstChild;
             if (!firstNode || firstNode.nodeType !== Node.TEXT_NODE) return;
@@ -346,4 +322,320 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     initTables(document.querySelector('main') ?? document);
+
+    // Natural motion layer + Site-wide AJAX (PJAX) navigation engine
+    const navBar = document.createElement('div');
+    navBar.className = 'farm-nav-progress';
+    navBar.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(navBar);
+
+    const startNavProgress = () => {
+        if (prefersReducedMotion) return;
+        navBar.classList.remove('is-done');
+        void navBar.offsetWidth;
+        navBar.classList.add('is-loading');
+    };
+
+    const finishNavProgress = () => {
+        navBar.classList.remove('is-loading');
+        navBar.classList.add('is-done');
+    };
+
+    const initDynamicContent = root => {
+        if (!root) return;
+
+        root.querySelectorAll('.password-toggle-btn').forEach(button => {
+            if (button.dataset.pwBound === '1') return;
+            button.dataset.pwBound = '1';
+            button.addEventListener('click', () => {
+                const input = document.getElementById(button.dataset.targetInput);
+                if (!input) return;
+                const show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                button.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+                button.setAttribute('aria-pressed', String(show));
+                const icon = button.querySelector('i');
+                if (icon) icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+            });
+        });
+
+        if (prefersReducedMotion) return;
+
+        root.querySelectorAll('.stock-track span').forEach(bar => {
+            const targetWidth = bar.style.width;
+            if (!targetWidth) return;
+            bar.style.width = '0%';
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => { bar.style.width = targetWidth; });
+            });
+        });
+
+        // Smoothly animate SVG capacity gauge rings from 0 -> target offset
+        root.querySelectorAll('.capacity-gauge-progress[stroke-dashoffset]').forEach(circle => {
+            const targetOffset = circle.getAttribute('stroke-dashoffset');
+            const total = circle.getAttribute('stroke-dasharray');
+            if (!targetOffset || !total) return;
+            circle.setAttribute('stroke-dashoffset', total);
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => { circle.setAttribute('stroke-dashoffset', targetOffset); });
+            });
+        });
+
+        // Subtle below-the-fold scroll reveal
+        if ('IntersectionObserver' in window) {
+            const revealTargets = root.querySelectorAll('.card-modern, .admin-panel, .chart-surface-card');
+            const vh = window.innerHeight || 800;
+            const observer = new IntersectionObserver((entries, obs) => {
+                entries.forEach(entry => {
+                    if (!entry.isIntersecting) return;
+                    entry.target.classList.add('farm-reveal-visible');
+                    entry.target.classList.remove('farm-reveal-pending');
+                    obs.unobserve(entry.target);
+                });
+            }, { threshold: 0.06, rootMargin: '0px 0px -24px 0px' });
+
+            revealTargets.forEach(el => {
+                const rect = el.getBoundingClientRect();
+                if (rect.top > vh * 0.96) {
+                    el.classList.add('farm-reveal-pending');
+                    observer.observe(el);
+                }
+            });
+        }
+    };
+
+    initDynamicContent(document.getElementById('mainContent') ?? document);
+    window.addEventListener('pageshow', finishNavProgress);
+
+    // Site-wide AJAX (PJAX) navigation: swaps #mainContent without reloading Sidebar, Topbar, SSE, or Chatbot
+    const mainEl = document.getElementById('mainContent');
+    if (mainEl && window.history && typeof window.history.pushState === 'function') {
+        let activeAbort = null;
+        const excludedPathRe = /^\/(Identity|Account|TroLyAI|Avatar)(\/|$)/i;
+        const downloadHintRe = /(Export|Download|Template|Print|File|ExcelTemplate)/i;
+
+        const isAjaxEligibleUrl = urlObj => {
+            if (urlObj.origin !== window.location.origin) return false;
+            if (excludedPathRe.test(urlObj.pathname) || excludedPathRe.test(window.location.pathname)) return false;
+            if (downloadHintRe.test(urlObj.pathname)) return false;
+            return true;
+        };
+
+        const ensureExternalScript = src => new Promise(resolve => {
+            const normalized = new URL(src, window.location.origin).href;
+            if (Array.from(document.scripts).some(s => s.src === normalized)) {
+                resolve();
+                return;
+            }
+            const s = document.createElement('script');
+            s.src = normalized;
+            s.onload = () => resolve();
+            s.onerror = () => resolve();
+            document.head.appendChild(s);
+        });
+
+        const executePageScripts = async scriptHost => {
+            if (!scriptHost) return;
+            const scripts = Array.from(scriptHost.querySelectorAll('script'));
+            for (const oldScript of scripts) {
+                if (oldScript.src) {
+                    await ensureExternalScript(oldScript.src);
+                } else if (oldScript.textContent?.trim()) {
+                    const pendingCallbacks = [];
+                    const origAdd = document.addEventListener.bind(document);
+                    document.addEventListener = function (type, listener, options) {
+                        if (type === 'DOMContentLoaded' && typeof listener === 'function') {
+                            pendingCallbacks.push(listener);
+                            return;
+                        }
+                        return origAdd(type, listener, options);
+                    };
+                    try {
+                        const runner = document.createElement('script');
+                        runner.textContent = `(function(){\n${oldScript.textContent}\n})();`;
+                        document.body.appendChild(runner);
+                        runner.remove();
+                    } catch (err) {
+                        console.error('AJAX page script error:', err);
+                    } finally {
+                        document.addEventListener = origAdd;
+                    }
+                    pendingCallbacks.forEach(cb => {
+                        try { cb(); } catch (err) { console.error('AJAX DOMContentLoaded callback error:', err); }
+                    });
+                }
+            }
+        };
+
+        const syncStylesheets = fetchedDoc => {
+            fetchedDoc.querySelectorAll('head link[rel="stylesheet"][href]').forEach(link => {
+                const href = new URL(link.getAttribute('href'), window.location.origin).href;
+                const alreadyLoaded = Array.from(document.querySelectorAll('head link[rel="stylesheet"][href]'))
+                    .some(existing => new URL(existing.getAttribute('href'), window.location.origin).href === href);
+                if (!alreadyLoaded) {
+                    const clone = document.createElement('link');
+                    clone.rel = 'stylesheet';
+                    clone.href = href;
+                    document.head.appendChild(clone);
+                }
+            });
+        };
+
+        const syncSidebarActive = fetchedDoc => {
+            const currentLinks = document.querySelectorAll('#appSidebar .sidebar-nav .nav-link');
+            const fetchedActiveHrefs = new Set(
+                Array.from(fetchedDoc.querySelectorAll('#appSidebar .sidebar-nav .nav-link.active'))
+                    .map(a => a.getAttribute('href'))
+            );
+            currentLinks.forEach(link => {
+                const isActive = fetchedActiveHrefs.has(link.getAttribute('href'));
+                link.classList.toggle('active', isActive);
+                if (isActive) link.setAttribute('aria-current', 'page');
+                else link.removeAttribute('aria-current');
+            });
+        };
+
+        const cleanupOpenOverlays = () => {
+            document.querySelectorAll('.modal.show').forEach(m => {
+                try { bootstrap.Modal.getInstance(m)?.hide(); } catch { /* ignore */ }
+            });
+            document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+            document.body.classList.remove('modal-open');
+            document.body.style.removeProperty('overflow');
+            document.body.style.removeProperty('padding-right');
+            closeSidebar();
+        };
+
+        const navigateAjax = async (targetUrl, pushHistory = true) => {
+            const urlObj = new URL(targetUrl, window.location.origin);
+            if (!isAjaxEligibleUrl(urlObj)) {
+                startNavProgress();
+                window.location.href = urlObj.href;
+                return;
+            }
+
+            if (activeAbort) activeAbort.abort();
+            activeAbort = new AbortController();
+            startNavProgress();
+            mainEl.classList.add('is-ajax-leaving');
+
+            try {
+                const response = await fetch(urlObj.href, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    signal: activeAbort.signal,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'text/html'
+                    }
+                });
+
+                const contentType = response.headers.get('content-type') || '';
+                const finalUrl = response.url || urlObj.href;
+                const finalUrlObj = new URL(finalUrl, window.location.origin);
+
+                if (!response.ok || !contentType.includes('text/html') || !isAjaxEligibleUrl(finalUrlObj)) {
+                    window.location.href = finalUrl;
+                    return;
+                }
+
+                const html = await response.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const newMain = doc.getElementById('mainContent');
+                if (!newMain) {
+                    window.location.href = finalUrl;
+                    return;
+                }
+
+                // Destroy active Chart.js instances before replacing DOM
+                if (typeof window.Chart !== 'undefined') {
+                    mainEl.querySelectorAll('canvas').forEach(c => {
+                        try { window.Chart.getChart(c)?.destroy(); } catch { /* ignore */ }
+                    });
+                }
+
+                cleanupOpenOverlays();
+                syncStylesheets(doc);
+
+                document.title = doc.title || document.title;
+                document.body.dataset.listPage = doc.body?.dataset?.listPage || 'false';
+
+                const newHeaderTitle = doc.querySelector('.header-title');
+                const curHeaderTitle = document.querySelector('.header-title');
+                if (newHeaderTitle && curHeaderTitle) {
+                    curHeaderTitle.textContent = newHeaderTitle.textContent;
+                }
+
+                syncSidebarActive(doc);
+
+                mainEl.innerHTML = newMain.innerHTML;
+                mainEl.classList.remove('is-ajax-leaving');
+                mainEl.classList.remove('is-ajax-entering');
+                void mainEl.offsetWidth;
+                if (!prefersReducedMotion) mainEl.classList.add('is-ajax-entering');
+
+                if (pushHistory && finalUrl !== window.location.href) {
+                    window.history.pushState({ pjax: true, url: finalUrl }, '', finalUrl);
+                }
+
+                initTables(mainEl);
+                initDynamicContent(mainEl);
+                await executePageScripts(doc.getElementById('pjaxPageScripts'));
+
+                if (finalUrlObj.hash) {
+                    const anchor = document.getElementById(finalUrlObj.hash.slice(1));
+                    if (anchor) anchor.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+                } else {
+                    window.scrollTo({ top: 0, behavior: 'instant' });
+                }
+            } catch (err) {
+                if (err?.name === 'AbortError') return;
+                window.location.href = urlObj.href;
+            } finally {
+                mainEl.classList.remove('is-ajax-leaving');
+                finishNavProgress();
+            }
+        };
+
+        // Intercept internal link clicks
+        document.addEventListener('click', event => {
+            const link = event.target.closest('a[href]');
+            if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            const rawHref = link.getAttribute('href') || '';
+            if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) return;
+            if (link.hasAttribute('download') || link.target === '_blank' || link.dataset.noAjax === 'true' || link.hasAttribute('data-bs-toggle') || link.hasAttribute('data-ai-widget-ask')) return;
+            if (link.closest('[data-no-ajax="true"]')) return;
+
+            const urlObj = new URL(link.href, window.location.origin);
+            if (!isAjaxEligibleUrl(urlObj)) {
+                if (urlObj.origin === window.location.origin && urlObj.href !== window.location.href) startNavProgress();
+                return;
+            }
+            if (urlObj.pathname === window.location.pathname && urlObj.search === window.location.search && urlObj.hash) return;
+
+            event.preventDefault();
+            navigateAjax(urlObj.href, true);
+        });
+
+        // Intercept GET filter forms inside #mainContent
+        document.addEventListener('submit', event => {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+            if ((form.method || 'get').toLowerCase() !== 'get') return;
+            if (!mainEl.contains(form) || form.dataset.noAjax === 'true' || form.target === '_blank') return;
+
+            const actionUrl = new URL(form.getAttribute('action') || window.location.href, window.location.origin);
+            if (!isAjaxEligibleUrl(actionUrl)) return;
+
+            const params = new URLSearchParams(new FormData(form));
+            actionUrl.search = params.toString();
+            event.preventDefault();
+            navigateAjax(actionUrl.href, true);
+        });
+
+        // Handle browser Back / Forward via AJAX
+        window.addEventListener('popstate', () => {
+            navigateAjax(window.location.href, false);
+        });
+    }
 });

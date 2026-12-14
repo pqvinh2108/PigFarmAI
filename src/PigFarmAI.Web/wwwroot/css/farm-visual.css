@@ -1,0 +1,367 @@
+/* Shared visual language for the farm workspace and Identity screens. */
+:root {
+  --field-forest: #087957;
+  --field-forest-deep: #075a43;
+  --field-ink: #192e2a;
+  --field-muted: #4d625d;
+  --field-canvas: #f4f9f7;
+  --field-stone: #eaf4f0;
+  --field-line: #d5e5de;
+  --field-link: #24659b;
+  --field-clay: #a33e47;
+  --field-ochre: #81550a;
+  --field-violet: #68469b;
+  --field-mint-wash: #e0f6ea;
+  --field-blue-wash: #e7f2fd;
+  --field-amber-wash: #fff1d4;
+  --field-rose-wash: #fde9ec;
+  --field-violet-wash: #f1eafb;
+  --field-radius: 8px;
+  --field-focus: rgba(8, 121, 87, .22);
+}
+
+.farm-workspace, .farm-identity {
+  --bs-body-color: var(--field-ink);
+  --bs-body-bg: var(--field-canvas);
+  --bs-primary-rgb: 8, 121, 87;
+  --bs-success-rgb: 8, 121, 87;
+  --bs-info-rgb: 36, 101, 155;
+  --bs-warning-rgb: 242, 193, 94;
+  --bs-danger-rgb: 163, 62, 71;
+  --bs-secondary-rgb: 77, 98, 93;
+  --bs-light-rgb: 234, 244, 240;
+  --bs-link-color: var(--field-link);
+  --bs-link-rgb: 36, 101, 155;
+  --bs-border-color: var(--field-line);
+  color: var(--field-ink);
+  background: var(--field-canvas);
+}
+
+.farm-workspace {
+  --farm-primary: var(--field-forest);
+  --farm-primary-dark: var(--field-forest-deep);
+  --farm-accent: var(--field-forest);
+  --farm-bg: var(--field-canvas);
+  --farm-border: var(--field-line);
+  --farm-text: var(--field-ink);
+  --farm-text-muted: var(--field-muted);
+}
+
+.farm-workspace .app-sidebar,
+.farm-workspace .app-header {
+  background: #fcfffd;
+  border-color: var(--field-line);
+}
+
+.farm-workspace .app-header {
+  box-shadow: none;
+}
+
+.farm-workspace .sidebar-brand-icon,
+.farm-identity .auth-brand-icon,
+.farm-identity .auth-editorial-logo {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--field-radius);
+}
+
+.farm-workspace .sidebar-nav .nav-link,
+.farm-workspace .sidebar-group-title {
+  color: var(--field-muted);
+}
+
+.farm-workspace .sidebar-nav .nav-link {
+  border-radius: 6px;
+}
+
+.farm-workspace .sidebar-nav .nav-link:is(:hover, :focus-visible, .active) {
+  color: var(--field-forest-deep);
+  background: var(--field-mint-wash);
+}
+
+.farm-workspace .sidebar-nav .nav-link.active::before {
+  background: var(--field-forest);
+}
+
+.farm-workspace :is(.card, .card-modern, .metric-card, .stat-card, .admin-panel, .modal-content),
+.farm-identity .auth-slider {
+  border-radius: var(--field-radius);
+  border-color: var(--field-line);
+  box-shadow: 0 2px 6px rgba(32, 44, 34, .06);
+}
+
+.farm-workspace .card,
+.farm-workspace .card-modern {
+  border-color: var(--field-line) !important;
+  border-radius: var(--field-radius);
+}
+
+.farm-workspace :is(.card-header, .card-header-modern, .filter-toolbar, .form-section-box) {
+  border-color: var(--field-line);
+}
+
+.farm-workspace .form-section-box {
+  background: #f8fcfa;
+  border-radius: var(--field-radius);
+}
+
+.farm-workspace :is(.table, .table-farm) thead th {
+  color: var(--field-muted);
+  background: var(--field-stone);
+  border-color: var(--field-line);
+  letter-spacing: .025em;
+}
+
+.farm-workspace :is(.table, .table-farm) tbody td {
+  border-color: #e3eee9;
+}
+
+.farm-workspace :is(.table, .table-farm) tbody tr:hover {
+  background: #f2faf6;
+}
+
+.farm-workspace :is(.form-control, .form-select),
+.farm-identity :is(.form-control, .form-select) {
+  border-radius: 6px;
+  border-color: #bcc6bc;
+  color: var(--field-ink);
+}
+
+.farm-workspace :is(.form-control, .form-select):focus,
+.farm-identity :is(.form-control, .form-select):focus {
+  border-color: var(--field-forest);
+  box-shadow: 0 0 0 3px var(--field-focus);
+}
+
+.farm-workspace :is(.btn, .badge),
+.farm-identity :is(.btn, .auth-ghost-btn) {
+  border-radius: 6px;
+}
+
+.farm-workspace :is(.btn, .badge).rounded-pill {
+  border-radius: 6px !important;
+}
+
+.farm-workspace :is(.btn-primary, .btn-success, .btn-farm-primary),
+.farm-identity :is(.btn-primary, .btn-farm-primary) {
+  --bs-btn-bg: var(--field-forest);
+  --bs-btn-border-color: var(--field-forest);
+  --bs-btn-hover-bg: var(--field-forest-deep);
+  --bs-btn-hover-border-color: var(--field-forest-deep);
+  --bs-btn-active-bg: var(--field-forest-deep);
+  --bs-btn-active-border-color: var(--field-forest-deep);
+  background-color: var(--field-forest);
+  border-color: var(--field-forest);
+  color: white;
+}
+
+.farm-workspace :is(.btn-primary, .btn-success, .btn-farm-primary):is(:hover, :active),
+.farm-identity :is(.btn-primary, .btn-farm-primary):is(:hover, :active) {
+  background-color: var(--field-forest-deep);
+  border-color: var(--field-forest-deep);
+}
+
+.farm-workspace :is(.btn, a):focus-visible,
+.farm-identity :is(.btn, a):focus-visible {
+  outline: 2px solid var(--field-forest);
+  outline-offset: 3px;
+}
+
+.farm-workspace .role-hero-banner,
+.farm-workspace .owner-overview-hero {
+  border-radius: var(--field-radius);
+}
+
+.farm-workspace .role-hero-banner .btn-warning {
+  background: #ffe2a0;
+  border-color: #ffe2a0;
+  color: #352a1a !important;
+}
+
+.farm-workspace .role-hero-banner .text-info {
+  color: #b8dfed !important;
+}
+
+.farm-workspace .role-hero-banner .text-warning {
+  color: #f5d99a !important;
+}
+
+.farm-workspace .role-hero-banner :is(.btn, a):focus-visible,
+.farm-identity .auth-overlay :is(.btn, a):focus-visible {
+  outline-color: #fff;
+}
+
+.farm-workspace .admin-page {
+  --admin-ink: var(--field-ink);
+  --admin-muted: var(--field-muted);
+  --admin-line: var(--field-line);
+  --admin-wash: var(--field-canvas);
+  --admin-accent: var(--field-forest);
+  --admin-accent-soft: var(--field-mint-wash);
+}
+
+.farm-workspace :is(.stat-icon-wrapper, .admin-metric .admin-icon) {
+  background: var(--field-mint-wash);
+  color: var(--field-forest);
+  border-radius: 6px;
+}
+
+.farm-identity .auth-editorial-card {
+  border-radius: var(--field-radius);
+  box-shadow: none;
+}
+
+.farm-workspace :is(.alert-info, .bg-info-subtle) {
+  --bs-info-bg-subtle: var(--field-blue-wash);
+  --bs-info-text-emphasis: var(--field-link);
+}
+
+.farm-workspace :is(.alert-warning, .bg-warning-subtle) {
+  --bs-warning-bg-subtle: var(--field-amber-wash);
+  --bs-warning-text-emphasis: var(--field-ochre);
+}
+
+.farm-workspace :is(.alert-danger, .bg-danger-subtle) {
+  --bs-danger-bg-subtle: var(--field-rose-wash);
+  --bs-danger-text-emphasis: var(--field-clay);
+}
+
+.farm-workspace :is(.alert-success, .bg-success-subtle) {
+  --bs-success-bg-subtle: var(--field-mint-wash);
+  --bs-success-text-emphasis: var(--field-forest-deep);
+}
+
+.farm-workspace .text-warning {
+  color: var(--field-ochre) !important;
+}
+
+.farm-workspace .role-hero-banner .text-warning {
+  color: #ffe2a0 !important;
+}
+
+.farm-workspace .owner-metric-heading i {
+  padding: .45rem;
+  border-radius: 6px;
+  color: var(--field-forest);
+  background: var(--field-mint-wash);
+}
+
+.farm-workspace .owner-metric-heading .bi-house-door {
+  color: var(--field-link);
+  background: var(--field-blue-wash);
+}
+
+.farm-workspace .owner-metric-heading .bi-heart-pulse {
+  color: var(--field-clay);
+  background: var(--field-rose-wash);
+}
+
+.farm-workspace .owner-metric-heading .bi-graph-up-arrow {
+  color: var(--field-violet);
+  background: var(--field-violet-wash);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .farm-identity .auth-slider *,
+  .farm-workspace .role-hero-banner * {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+.farm-workspace .notification-trigger {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--field-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .78);
+}
+
+.farm-workspace .notification-trigger:is(:hover, .show) {
+  background: #fff1f3;
+  border-color: #f0bec7;
+}
+
+.notification-bell-active {
+  color: #c91e39;
+}
+
+.notification-count {
+  position: absolute;
+  inset: -5px -6px auto auto;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  background: #e60026;
+  color: white;
+  border: 2px solid white;
+  border-radius: 999px;
+  font-size: .65rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.farm-workspace .notification-panel {
+  width: min(27rem, calc(100vw - 1.5rem));
+  max-height: min(28rem, 70dvh);
+  padding: 0 0 .5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #dce9e5;
+  border-radius: 14px;
+  background: #f5faf8;
+  box-shadow: 0 18px 45px rgba(20, 46, 39, .22), 0 4px 12px rgba(20, 46, 39, .08);
+  --bs-dropdown-divider-bg: #e4ede9;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .farm-workspace .notification-panel {
+    background: rgba(245, 250, 248, .96);
+    backdrop-filter: blur(18px) saturate(125%);
+  }
+}
+
+.notification-panel-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 3.5rem;
+  padding: .85rem 1rem;
+  background: #fff;
+  border-bottom: 1px solid var(--bs-dropdown-divider-bg);
+}
+
+.notification-panel-heading > a {
+  flex-shrink: 0;
+}
+
+.notification-panel > li:not(:first-child) {
+  margin: .5rem .5rem 0;
+  border: 1px solid #e4ede9 !important;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.notification-panel .dropdown-item {
+  border-radius: inherit;
+}
+
+.notification-panel > li:not(:first-child):hover,
+.notification-panel .dropdown-item:is(:hover, :focus) {
+  background: #f3faf7;
+}
+
+.notification-panel .min-w-0 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.farm-workspace .notification-panel .btn-sm {
+  min-height: 28px;
+  line-height: 1.6;
+}

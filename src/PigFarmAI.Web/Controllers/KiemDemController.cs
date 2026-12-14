@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -28,14 +29,47 @@ public sealed class KiemDemController(ApplicationDbContext db, ILivestockAuthori
             items.Add(new(p.PhieuId, p.MaPhieu, p.LoId, p.LoNuoi!.MaLo, p.TrangThai, d.PhatSinhLuc,
                 d.SoCon ?? 0, await ledger.GetStockAtTimeAsync(p.LoId, d.PhatSinhLuc), d.SoSachTaiKiemDem, d.DoiChieuLuc));
         }
+        ViewBag.ActiveManagedLoIds = User.IsInRole(AppRoles.ChuTrai)
+            ? null
+            : (await auth.GetActiveManagedLoIdsAsync(User)).ToHashSet();
         return View(items);
     }
 
     private async Task LoadBatches(CancellationToken ct)
     {
-        var ids = await auth.GetPermittedLoIdsAsync(User);
+        var ids = await auth.GetActiveManagedLoIdsAsync(User);
         ViewBag.Batches = await db.LoNuois.AsNoTracking().Where(l => ids.Contains(l.LoId) && l.DangHoatDong)
             .OrderBy(l => l.MaLo).Select(l => new PeriodLockBatch(l.LoId, l.MaLo)).ToListAsync(ct);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Preview(long loId, DateTime? phatSinhLuc, CancellationToken ct)
+    {
+        if (!await auth.CanManageLoAsync(User, loId)) return Forbid();
+        if (!phatSinhLuc.HasValue || !IsCountTimeValid(phatSinhLuc.Value)) return BadRequest();
+        var openedAt = await TicketSemantics.OpeningAtAsync(db, loId);
+        if (!openedAt.HasValue || phatSinhLuc.Value < openedAt.Value) return BadRequest();
+        Response.Headers.CacheControl = "no-store";
+        return Json(await GetComparisonAsync(loId, phatSinhLuc.Value, ct));
+    }
+
+    private static bool IsCountTimeValid(DateTime time) => time >= new DateTime(2000, 1, 1) &&
+        time <= DateTime.Now.AddMinutes(5);
+
+    private async Task<KiemDemDoiChieu> GetComparisonAsync(long loId, DateTime at, CancellationToken ct)
+    {
+        var stock = await ledger.GetStockAtTimeAsync(loId, at);
+        var pending = await db.PhieuNghiepVus.AsNoTracking()
+            .Where(p => p.LoId == loId && p.LoaiPhieu == LoaiPhieuConstants.ChamSoc &&
+                p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan)
+            .Select(p => new { p.PhieuId, p.MaPhieu, SoCon = p.ChiTietGhiNhans
+                .Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.Chet && d.PhatSinhLuc <= at && d.SoCon > 0)
+                .Sum(d => d.SoCon) ?? 0 })
+            .Where(p => p.SoCon > 0)
+            .OrderBy(p => p.PhieuId)
+            .Select(p => new KiemDemPhieuHaoHut(p.PhieuId, p.MaPhieu, p.SoCon))
+            .ToListAsync(ct);
+        return new(stock, pending);
     }
 
     [HttpGet]
@@ -44,7 +78,12 @@ public sealed class KiemDemController(ApplicationDbContext db, ILivestockAuthori
         if (await auth.IsAdminRestrictedAsync(User)) return Forbid();
         if (loId.HasValue && !await auth.CanManageLoAsync(User, loId.Value)) return Forbid();
         await LoadBatches(ct);
-        return View(new KiemDemCreateViewModel { LoId = loId ?? 0, MaPhieu = $"KD-{DateTime.Now:yyyyMMddHHmmss}" });
+        return View(new KiemDemCreateViewModel
+        {
+            LoId = loId ?? 0,
+            MaPhieu = $"KD-{DateTime.Now:yyyyMMddHHmmss}",
+            PhuongPhap = "Kiểm đếm trực tiếp"
+        });
     }
 
     [HttpGet]
@@ -65,7 +104,7 @@ public sealed class KiemDemController(ApplicationDbContext db, ILivestockAuthori
     public async Task<IActionResult> Create(KiemDemCreateViewModel model, CancellationToken ct)
     {
         if (await auth.IsAdminRestrictedAsync(User) || !await auth.CanManageLoAsync(User, model.LoId)) return Forbid();
-        if (model.PhatSinhLuc > DateTime.Now.AddMinutes(5) || model.PhatSinhLuc < new DateTime(2000, 1, 1)) ModelState.AddModelError("PhatSinhLuc", "Thời điểm kiểm đếm không hợp lệ.");
+        if (!IsCountTimeValid(model.PhatSinhLuc)) ModelState.AddModelError("PhatSinhLuc", "Thời điểm kiểm đếm không hợp lệ.");
         if (model.RequestKey == Guid.Empty) ModelState.AddModelError("", "Mã yêu cầu không hợp lệ.");
         if (ModelState.IsValid)
         {
@@ -103,7 +142,12 @@ public sealed class KiemDemController(ApplicationDbContext db, ILivestockAuthori
                 if (row == null) { row = new() { STT = 1, LoaiGhiNhan = LoaiGhiNhanConstants.KiemDem }; p.ChiTietGhiNhans.Add(row); }
                 row.PhatSinhLuc = model.PhatSinhLuc; row.SoCon = model.SoThucTe; row.NoiDung = p.PhuongPhap;
                 await db.SaveChangesAsync(ct);
-                await ledger.AddAuditLogAsync(userId, p.PhieuId, LichSuHanhDongConstants.GuiXacNhan, "Gửi phiếu kiểm đếm để duyệt; chưa thay đổi tồn đàn.");
+                var comparison = await GetComparisonAsync(model.LoId, model.PhatSinhLuc, ct);
+                var snapshot = new KiemDemLucGui(comparison, model.SoThucTe!.Value);
+                await ledger.AddAuditLogAsync(userId, p.PhieuId, LichSuHanhDongConstants.GuiXacNhan,
+                    "Gửi phiếu kiểm đếm để duyệt.");
+                await ledger.AddAuditLogAsync(userId, p.PhieuId, KiemDemLucGui.HanhDong,
+                    "Lưu số đối chiếu khi gửi phiếu kiểm đếm.", sauJson: JsonSerializer.Serialize(snapshot));
                 await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
                 return RedirectToAction("Details", "PhieuNghiepVu", new { id = p.PhieuId });
             }

@@ -195,7 +195,7 @@ public partial class PhieuNghiepVuController
                         "Phiếu cấp cám ngày chờ duyệt",
                         $"{qfActor} vừa gửi phiếu cấp cám hôm nay ({kgText} kg) cho lô {live.MaLo}.",
                         Url.Action(nameof(PendingApproval)),
-                        notifyOwners: true, notifyAssignedManagers: true);
+                        notifyOwners: false, notifyAssignedManagers: true);
                 }
             }
             catch
@@ -237,7 +237,7 @@ public partial class PhieuNghiepVuController
 
         if (!isChuTrai)
         {
-            var permittedLoIds = await _authService.GetPermittedLoIdsAsync(User);
+            var permittedLoIds = await _authService.GetActiveManagedLoIdsAsync(User);
             loQuery = loQuery.Where(l => permittedLoIds.Contains(l.LoId));
         }
 

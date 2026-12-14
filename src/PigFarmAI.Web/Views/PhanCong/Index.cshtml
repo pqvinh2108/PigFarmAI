@@ -16,13 +16,9 @@
     <!-- Header Page Toolbar -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
-            <div class="location-badge mb-1">
-                <span class="status-dot"></span>
-                QUẢN LÝ NHÂN LỰC TRANG TRẠI
-            </div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-people-fill text-success me-2"></i>Phân Công & Giám Sát Ca Trực
-            </h3>
+            <h1 class="h3 fw-bold mb-1 text-dark">
+                <i class="bi bi-people text-success me-2" aria-hidden="true"></i>Phân Công &amp; Giám Sát Ca Trực
+            </h1>
             <p class="text-muted small mb-0">Theo dõi sơ đồ phụ trách theo chuồng - lô nuôi, kiểm soát tải công việc và lịch sử bàn giao trách nhiệm.</p>
         </div>
         @if (isChuTrai || isQuanLy)
@@ -39,7 +35,7 @@
     <ul class="nav nav-pills mb-4 gap-2 border-bottom pb-3" id="phanCongTab" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link active fw-semibold d-flex align-items-center gap-2" id="diagram-tab" data-bs-toggle="pill" data-bs-target="#tabDiagram" type="button" role="tab" aria-controls="tabDiagram" aria-selected="true">
-                <i class="bi bi-diagram-3-fill text-success"></i> Sơ đồ phân công trực quan
+                <i class="bi bi-diagram-3 text-success"></i> Sơ đồ phân công trực quan
                 <span class="badge bg-success-subtle text-success">@Model.SoDoPhanCong.Count lô</span>
             </button>
         </li>
@@ -47,7 +43,7 @@
         {
             <li class="nav-item" role="presentation">
                 <button class="nav-link fw-semibold d-flex align-items-center gap-2" id="workload-tab" data-bs-toggle="pill" data-bs-target="#tabWorkload" type="button" role="tab" aria-controls="tabWorkload" aria-selected="false">
-                    <i class="bi bi-person-lines-fill text-primary"></i> Danh sách & Tải công việc
+                    <i class="bi bi-person-vcard text-primary"></i> Danh sách & Tải công việc
                     <span class="badge bg-light text-muted border">@Model.TaiCongViecNhanSu.Count người</span>
                 </button>
             </li>
@@ -96,7 +92,7 @@
                                     @if (isChuTrai || isQuanLy)
                                     {
                                         <a asp-action="Create" asp-route-loId="@batch.LoId" class="btn btn-sm btn-light border text-success" title="Thêm phân công vào lô này">
-                                            <i class="bi bi-person-plus-fill"></i>
+                                            <i class="bi bi-person-plus"></i>
                                         </a>
                                     }
                                 </div>
@@ -182,13 +178,14 @@
                                                                 <small class="text-muted" style="font-size: 0.68rem;">Từ: @staff.TuLuc.ToString("dd/MM") @(staff.DenLuc.HasValue ? $"➔ {staff.DenLuc.Value.ToString("dd/MM")}" : "➔ Nay")</small>
                                                             </div>
                                                         </div>
-                                                        @if (isChuTrai || isQuanLy)
+                                                        @if (isQuanLy && !isChuTrai)
                                                         {
-                                                            <button type="button" class="btn btn-xs btn-light border text-primary"
+                                                            <button type="button" class="btn btn-sm btn-light border text-primary py-0 px-2"
                                                                     data-bs-toggle="modal" data-bs-target="#handoverModal"
                                                                     data-id="@staff.PhanCongId" data-user="@staff.TenNguoiDung" data-lo="@batch.MaLo"
-                                                                    title="Bàn giao ca trực">
-                                                                <i class="bi bi-arrow-left-right"></i>
+                                                                    title="Bàn giao ca trực"
+                                                                    aria-label="Bàn giao ca trực của @staff.TenNguoiDung tại lô @batch.MaLo">
+                                                                <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
                                                             </button>
                                                         }
                                                     </div>
@@ -213,7 +210,7 @@
                         <div>
                             <span class="eyebrow">CÂN BẰNG TẢI TRANG TRẠI</span>
                             <h5 class="card-title-modern text-dark">
-                                <i class="bi bi-person-check-fill text-success"></i>
+                                <i class="bi bi-person-check text-success"></i>
                                 <span>Thống Kê Tải Công Việc Nhân Sự</span>
                             </h5>
                         </div>
@@ -293,11 +290,11 @@
                                             }
                                             else if (staff.SoLoDangPhuTrach <= 3)
                                             {
-                                                <span class="badge-status active"><i class="bi bi-check-circle-fill"></i> Tải tiêu chuẩn</span>
+                                                <span class="badge-status active"><i class="bi bi-check-circle"></i> Tải tiêu chuẩn</span>
                                             }
                                             else
                                             {
-                                                <span class="badge-status pending"><i class="bi bi-exclamation-triangle-fill"></i> Tải cao (>3 lô)</span>
+                                                <span class="badge-status pending"><i class="bi bi-exclamation-triangle"></i> Tải cao (>3 lô)</span>
                                             }
                                         </td>
                                         <td class="text-end">
@@ -319,8 +316,8 @@
             <!-- Filter Toolbar -->
             <div class="filter-toolbar mb-3">
                 <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
-                    <i class="bi bi-search"></i>
-                    <input type="text" class="form-control" placeholder="Tìm người phụ trách, lô nuôi..." data-table-search="tablePhanCong">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" class="form-control" aria-label="Tìm người phụ trách hoặc lô nuôi" placeholder="Tìm người phụ trách, lô nuôi..." data-table-search="tablePhanCong">
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <span class="badge bg-success-subtle text-success">Đang hiệu lực: <strong>@activeCount</strong></span>
@@ -403,7 +400,7 @@
                                         @if (item.DangHieuLuc)
                                         {
                                             <span class="badge-status active">
-                                                <i class="bi bi-check-circle-fill"></i> Đang hiệu lực
+                                                <i class="bi bi-check-circle"></i> Đang hiệu lực
                                             </span>
                                         }
                                         else
@@ -421,22 +418,36 @@
                                         <td class="text-end">
                                             @if (item.DangHieuLuc)
                                             {
-                                                <div class="btn-group">
-                                                    <button type="button" class="btn btn-sm btn-light border text-primary"
-                                                            data-bs-toggle="modal" data-bs-target="#handoverModal"
-                                                            data-id="@item.PhanCongId" data-user="@item.TenNguoiDung" data-lo="@item.MaLo"
-                                                            title="Bàn giao trách nhiệm">
-                                                        <i class="bi bi-arrow-left-right me-1"></i> Bàn giao
-                                                    </button>
-                                                    <form asp-action="EndAssignment" asp-route-id="@item.PhanCongId" method="post" class="d-inline">
-                                                        @Html.AntiForgeryToken()
-                                                        <button type="submit" class="btn btn-sm btn-light border text-warning" 
-                                                                title="Kết thúc phân công"
-                                                                onclick="return confirm('Bạn có chắc muốn chốt kết thúc phân công này ngay bây giờ?');">
-                                                            <i class="bi bi-stop-circle"></i>
-                                                        </button>
-                                                    </form>
-                                                </div>
+                                                var isRowManager = item.VaiTroNguoiDung?.Contains("QUANLY", StringComparison.OrdinalIgnoreCase) == true
+                                                    || item.VaiTroNguoiDung?.Contains("Quản lý", StringComparison.OrdinalIgnoreCase) == true;
+                                                var canHandoverRow = (isChuTrai && isRowManager) || (isQuanLy && !isChuTrai && !isRowManager);
+                                                var canEndRow = isChuTrai || (isQuanLy && !isRowManager);
+                                                @if (canHandoverRow || canEndRow)
+                                                {
+                                                    <div class="btn-group">
+                                                        @if (canHandoverRow)
+                                                        {
+                                                            <button type="button" class="btn btn-sm btn-light border text-primary"
+                                                                    data-bs-toggle="modal" data-bs-target="#handoverModal"
+                                                                    data-id="@item.PhanCongId" data-user="@item.TenNguoiDung" data-lo="@item.MaLo"
+                                                                    title="Bàn giao trách nhiệm">
+                                                                <i class="bi bi-arrow-left-right me-1"></i> Bàn giao
+                                                            </button>
+                                                        }
+                                                        @if (canEndRow)
+                                                        {
+                                                            <form asp-action="EndAssignment" asp-route-id="@item.PhanCongId" method="post" class="d-inline">
+                                                                @Html.AntiForgeryToken()
+                                                                <button type="submit" class="btn btn-sm btn-light border text-warning-emphasis"
+                                                                        title="Kết thúc phân công"
+                                                                        aria-label="Kết thúc phân công của @item.TenNguoiDung tại lô @item.MaLo"
+                                                                        onclick="return confirm('Bạn có chắc muốn chốt kết thúc phân công này ngay bây giờ?');">
+                                                                    <i class="bi bi-stop-circle" aria-hidden="true"></i>
+                                                                </button>
+                                                            </form>
+                                                        }
+                                                    </div>
+                                                }
                                             }
                                             else if (isChuTrai && item.TuLuc > DateTime.Now)
                                             {

@@ -253,10 +253,12 @@ public class PhieuNghiepVuListViewModel
     public string? LyDoTuChoi { get; set; }
     public int SoLuongChiTiet { get; set; }
     public bool CoHaoHutChamSoc { get; set; }
+    public bool CamNhanVienChoQuanLy { get; set; }
 }
 
 public class PhieuNghiepVuDetailViewModel
 {
+    public KiemDemLucGui? DoiChieuKiemDemLucGui { get; set; }
     public long PhieuId { get; set; }
     public string MaPhieu { get; set; } = string.Empty;
     public long LoId { get; set; }
@@ -342,6 +344,7 @@ public class DotCanMauHistoryItem
 
 public class CongViecHangNgayItemViewModel
 {
+    public bool DaMoDan { get; set; }
     public long LoId { get; set; }
     public string MaLo { get; set; } = string.Empty;
     public string TenChuong { get; set; } = string.Empty;

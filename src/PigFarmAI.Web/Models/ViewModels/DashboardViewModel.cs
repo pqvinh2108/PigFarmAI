@@ -57,6 +57,7 @@ public class DashboardAlertViewModel
     public long? LoId { get; set; }
     public string? Badge { get; set; }
     public bool CanAcknowledgeVet { get; set; }
+    public long? MortalityRevision { get; set; }
 }
 
 public class ActiveBatchItemViewModel

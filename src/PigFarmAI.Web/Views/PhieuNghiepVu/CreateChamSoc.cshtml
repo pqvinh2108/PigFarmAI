@@ -252,7 +252,7 @@
                                 @if (isChuTrai)
                                 {
                                     <button type="submit" name="submitAction" value="confirm" class="btn btn-farm-primary px-4" onclick="document.getElementById('inputLuuNhapChamSoc').value='false';document.getElementById('inputXacNhanNgayChamSoc').value='true';">
-                                        <i class="bi bi-check-circle-fill me-1"></i>Xác nhận chính thức
+                                        <i class="bi bi-check-circle me-1"></i>Xác nhận chính thức
                                     </button>
                                 }
                                 else if (isQuanLy)
@@ -285,6 +285,7 @@
             const inputCam = document.getElementById('inputSoKgCam');
             const hint = document.getElementById('smartFeedHint');
             const btnSmart = document.getElementById('btnSmartFillChamSoc');
+            const mortalityInput = document.getElementById('inputSoConChet');
             const chkNoObs = document.getElementById('DaKiemTraKhongQuanSat');
             const txtObs = document.getElementById('txtBieuHienQuanSat');
 
@@ -404,16 +405,33 @@
                 selectWeeklyBatch();
             }
 
+            function feedSuggestion(info) {
+                const deaths = mortalityInput?.valueAsNumber;
+                if (!info || info.stock <= 0) return null;
+                if (!mortalityInput || mortalityInput.value === '' || deaths === 0)
+                    return { kg: info.suggestedKg, stock: info.stock, deaths: 0 };
+                if (!Number.isInteger(deaths) || deaths < 0 || deaths > info.stock) return null;
+
+                const stock = info.stock - deaths;
+                const adjustedDaily = info.dailyCmdKg * stock / info.stock * (info.hasHealthReduction ? 0.75 : 1);
+                const kg = Math.max(0, Math.round((adjustedDaily - info.alreadyFedTodayKg) * 10) / 10);
+                return { kg, stock, deaths };
+            }
+
             function updateHint() {
                 if (!loSelect || !hint) return;
                 const info = feedMap[loSelect.value];
-                if (info && info.stock > 0) {
+                const suggestion = feedSuggestion(info);
+                if (btnSmart) btnSmart.disabled = !suggestion;
+                if (suggestion) {
                     const sourceLabel = info.isFromWeeklyPlan
                         ? `Định mức Tuần ${info.weekNum} (Quỹ tuần: ${info.weekBudgetKg} kg)`
                         : `Định mức giai đoạn (${info.ratePerPig} kg/con/ngày)`;
                     const fedNote = info.alreadyFedTodayKg > 0 ? ` | Đã cấp trước đó hôm nay: ${info.alreadyFedTodayKg} kg` : '';
                     const healthNote = info.hasHealthReduction ? ` | <span class="text-danger fw-semibold">Giảm 25% do đàn có dấu hiệu bệnh</span>` : '';
-                    hint.innerHTML = `<i class="bi bi-check-circle me-1"></i>Đề xuất còn lại hôm nay: <strong>${info.suggestedKg} kg</strong> (~<strong>${info.bags25Kg} bao 25kg</strong>) · ${info.stock} con · ${sourceLabel}${fedNote}${healthNote}`;
+                    const mortalityNote = suggestion.deaths > 0 ? ` (tạm trừ ${suggestion.deaths} con vừa nhập)` : '';
+                    const bags = Math.round(suggestion.kg / 25 * 10) / 10;
+                    hint.innerHTML = `<i class="bi bi-check-circle me-1"></i>Đề xuất còn lại hôm nay: <strong>${suggestion.kg} kg</strong> (~<strong>${bags} bao 25kg</strong>) · ${suggestion.stock} con${mortalityNote} · ${sourceLabel}${fedNote}${healthNote}`;
                     hint.classList.remove('d-none');
                 } else {
                     hint.classList.add('d-none');
@@ -443,7 +461,7 @@
                     });
 
                     const showFeed = mode === 'feed' || mode === 'full';
-                    const showMortality = mode === 'mortality' || mode === 'full';
+                    const showMortality = !isManagerView || mode === 'mortality' || mode === 'full';
 
                     if (feedSection) feedSection.classList.toggle('d-none', !showFeed);
                     if (mortalitySection) mortalitySection.classList.toggle('d-none', !showMortality);
@@ -453,13 +471,13 @@
                         if (weeklyInput) weeklyInput.value = '';
                     }
                     if (!showMortality) {
-                        const deadInput = document.getElementById('inputSoConChet');
-                        if (deadInput) deadInput.value = '';
+                        if (mortalityInput) mortalityInput.value = '';
                     }
+                    updateHint();
 
                     if (autoBanner) {
                         if (autoNote) {
-                            autoBanner.innerHTML = `<i class="bi bi-info-circle-fill me-1"></i>${autoNote}`;
+                            autoBanner.innerHTML = `<i class="bi bi-info-circle me-1"></i>${autoNote}`;
                             autoBanner.classList.remove('d-none');
                         } else {
                             autoBanner.classList.add('d-none');
@@ -508,11 +526,13 @@
                 loSelect.addEventListener('change', updateHint);
                 updateHint();
             }
+            mortalityInput?.addEventListener('input', updateHint);
             if (btnSmart) {
                 btnSmart.addEventListener('click', function () {
                     const info = loSelect ? feedMap[loSelect.value] : null;
-                    if (info && info.suggestedKg > 0 && inputCam) {
-                        inputCam.value = info.suggestedKg;
+                    const suggestion = feedSuggestion(info);
+                    if (suggestion && inputCam) {
+                        inputCam.value = suggestion.kg;
                     }
                 });
             }

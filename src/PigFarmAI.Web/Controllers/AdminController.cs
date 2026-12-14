@@ -99,10 +99,22 @@ public partial class AdminController : Controller
             }
         }
 
-        // Lấy 8 nhật ký hoạt động quản trị gần nhất
+        // Lấy 8 nhật ký hoạt động quản trị gần nhất (loại trừ nhật ký vận hành chăn nuôi có PhieuId == null)
+        string[] adminAuditActions =
+        [
+            "TAO_TAI_KHOAN",
+            "DAT_LAI_MAT_KHAU",
+            "DOI_VAI_TRO",
+            "KHOA_TAI_KHOAN",
+            "MO_KHOA_TAI_KHOAN",
+            "SUA_TAI_KHOAN",
+            "XOA_TAI_KHOAN",
+            "CAP_NHAT_CAU_HINH",
+            "KHOI_TAO_ADMIN"
+        ];
         var auditLogs = await _context.LichSuXuLys.AsNoTracking()
             .Include(l => l.NguoiDung)
-            .Where(l => l.PhieuId == null)
+            .Where(l => l.PhieuId == null && adminAuditActions.Contains(l.HanhDong))
             .OrderByDescending(l => l.ThoiDiem)
             .Take(8)
             .ToListAsync();

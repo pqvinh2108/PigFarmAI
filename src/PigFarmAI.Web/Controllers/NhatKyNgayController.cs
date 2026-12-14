@@ -93,7 +93,7 @@ public class NhatKyNgayController : Controller
         IQueryable<LoNuoi> loQuery = _context.LoNuois.Include(l => l.Chuongs).Where(l => l.DangHoatDong);
         if (!isChuTrai)
         {
-            var permittedLoIds = await _authService.GetPermittedLoIdsAsync(User);
+            var permittedLoIds = await _authService.GetActiveManagedLoIdsAsync(User);
             loQuery = loQuery.Where(l => permittedLoIds.Contains(l.LoId));
         }
 
@@ -253,6 +253,7 @@ public class NhatKyNgayController : Controller
                 MaLo = l.MaLo,
                 TenChuong = l.TenCacChuong,
                 SoDanHienTai = currentStock,
+                DaMoDan = openingAt.HasValue,
                 QuanLyPhuTrach = qlName,
                 NhanVienPhuTrach = nvNames,
                 DinhMucCamNgayKg = dinhMucNgay,

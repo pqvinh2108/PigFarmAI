@@ -125,10 +125,18 @@
                             </td>
                         </tr>
                     }
+                    @{
+                        var activeManagedLoIds = ViewBag.ActiveManagedLoIds as HashSet<long>;
+                    }
                     @foreach (var item in Model)
                     {
-                        bool routineTicket = !item.CoHaoHutChamSoc && (item.LoaiPhieu is "CHAM_SOC" or "CAN_MAU" or "KIEM_DEM");
-                        bool canRowApprove = item.TrangThai == "CHO_XAC_NHAN" && (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && routineTicket));
+                        bool canManageRow = activeManagedLoIds == null || activeManagedLoIds.Contains(item.LoId);
+                        bool hasWeeklyFeedNote = item.LoaiPhieu == "CHAM_SOC"
+                            && !string.IsNullOrEmpty(item.GhiChu)
+                            && item.GhiChu.Contains("Cám theo tuần", StringComparison.OrdinalIgnoreCase);
+                        bool routineTicket = !item.CoHaoHutChamSoc && !hasWeeklyFeedNote && (item.LoaiPhieu is "CHAM_SOC" or "CAN_MAU" or "KIEM_DEM");
+                        bool canRowApprove = canManageRow && item.TrangThai == "CHO_XAC_NHAN" && !item.CamNhanVienChoQuanLy &&
+                            (isChuTrai || (isQuanLy && item.NguoiLapId != currentUserId && routineTicket));
                         <tr>
                             @if (isChuTrai || isQuanLy)
                             {
@@ -183,7 +191,7 @@
                                 {
                                     case "CHINH_THUC":
                                         <span class="badge-status chinh-thuc">
-                                            <i class="bi bi-check-circle-fill"></i> Chính thức
+                                            <i class="bi bi-check-circle"></i> Chính thức
                                         </span>
                                         break;
                                     case "CHO_XAC_NHAN":
@@ -237,7 +245,7 @@
                                             </button>
                                         </form>
                                     }
-                                    @if ((item.TrangThai == "TRA_LAI" || item.TrangThai == "NHAP") && !string.IsNullOrEmpty(currentUserId) && item.NguoiLapId == currentUserId)
+                                    @if (canManageRow && (item.TrangThai == "TRA_LAI" || item.TrangThai == "NHAP") && !string.IsNullOrEmpty(currentUserId) && item.NguoiLapId == currentUserId)
                                     {
                                         <a asp-action="Edit" asp-route-id="@item.PhieuId" class="btn btn-sm btn-outline-primary" title="Chỉnh sửa phiếu">
                                             <i class="bi bi-pencil-square"></i> Sửa
@@ -290,7 +298,7 @@
                     <i class="bi bi-door-open text-success"></i> Mở Đàn Mới
                 </a>
                 <a asp-action="CreateXuatBan" asp-route-loId="@currentLoId" class="btn btn-warning text-dark fw-bold shadow-sm">
-                    <i class="bi bi-truck-front-fill"></i> Xuất Bán Heo
+                    <i class="bi bi-truck-front"></i> Xuất Bán Heo
                 </a>
             }
             <a asp-action="CreateCanMau" asp-route-loId="@currentLoId" class="btn btn-farm-outline shadow-sm">

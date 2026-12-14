@@ -14,6 +14,7 @@ public interface ILivestockAuthorizationService
     Task<bool> CanAccessLoAsync(ClaimsPrincipal user, long loId);
     Task<bool> CanManageLoAsync(ClaimsPrincipal user, long loId);
     Task<List<long>> GetPermittedLoIdsAsync(ClaimsPrincipal user);
+    Task<List<long>> GetActiveManagedLoIdsAsync(ClaimsPrincipal user);
     Task<(bool Allowed, string? ErrorMessage)> CanAssignUserToLoAsync(ClaimsPrincipal currentUser, long loId, string targetUserId);
     Task<bool> CanEndOrHandoverAssignmentAsync(ClaimsPrincipal currentUser, long phanCongId);
 }
@@ -143,6 +144,30 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
             .ToListAsync();
     }
 
+    public async Task<List<long>> GetActiveManagedLoIdsAsync(ClaimsPrincipal user)
+    {
+        var appUser = await _userManager.GetUserAsync(user);
+        if (appUser == null || !appUser.DangHoatDong) return new List<long>();
+
+        if (await _userManager.IsInRoleAsync(appUser, AppRoles.Admin))
+            return new List<long>();
+
+        if (!await _userManager.IsInRoleAsync(appUser, AppRoles.QuanLy)
+            && !await _userManager.IsInRoleAsync(appUser, AppRoles.NhanVien)
+            && !await _userManager.IsInRoleAsync(appUser, AppRoles.ChuTrai))
+            return new List<long>();
+
+        if (await _userManager.IsInRoleAsync(appUser, AppRoles.ChuTrai))
+            return await _context.LoNuois.Select(l => l.LoId).ToListAsync();
+
+        var now = DateTime.Now;
+        return await _context.PhanCongs
+            .Where(p => p.NguoiDungId == appUser.Id && p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
+            .Select(p => p.LoId)
+            .Distinct()
+            .ToListAsync();
+    }
+
     public async Task<(bool Allowed, string? ErrorMessage)> CanAssignUserToLoAsync(ClaimsPrincipal currentUser, long loId, string targetUserId)
     {
         var appUser = await _userManager.GetUserAsync(currentUser);
@@ -212,7 +237,16 @@ public class LivestockAuthorizationService : ILivestockAuthorizationService
 
         if (await _userManager.IsInRoleAsync(appUser, AppRoles.QuanLy))
         {
-            // Quản lý chỉ được kết thúc/bàn giao phân công của lô mình phụ trách
+            // Quản lý chỉ được kết thúc/bàn giao phân công của NHANVIEN (không được đụng phân công của Quản lý hoặc chính mình)
+            if (phanCong.NguoiDungId == appUser.Id) return false;
+            var targetUser = await _userManager.FindByIdAsync(phanCong.NguoiDungId);
+            if (targetUser == null || !await _userManager.IsInRoleAsync(targetUser, AppRoles.NhanVien)
+                || await _userManager.IsInRoleAsync(targetUser, AppRoles.QuanLy)
+                || await _userManager.IsInRoleAsync(targetUser, AppRoles.ChuTrai))
+            {
+                return false;
+            }
+
             return await _context.PhanCongs.AnyAsync(p => 
                 p.LoId == phanCong.LoId && 
                 p.NguoiDungId == appUser.Id && 

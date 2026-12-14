@@ -54,6 +54,9 @@ public class BaoCaoController(
             });
         }
         var model = await BuildReportAsync(trangThai, loId, tuNgay, denNgay);
+        ViewBag.ActiveManagedLoIds = User.IsInRole(AppRoles.ChuTrai)
+            ? null
+            : (await authorization.GetActiveManagedLoIdsAsync(User)).ToHashSet();
         return View(model);
     }
 

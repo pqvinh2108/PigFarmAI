@@ -11,7 +11,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
         <div>
             <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-collection-fill text-success me-2"></i>Quản Lý Lô Heo Nuôi
+                <i class="bi bi-collection text-success me-2"></i>Quản Lý Lô Heo Nuôi
             </h3>
             <p class="text-muted small mb-0">Theo dõi các đợt nuôi thịt theo chuồng, nhân sự phụ trách và vòng đời lô nuôi</p>
         </div>
@@ -19,10 +19,10 @@
         {
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-outline-success bg-white shadow-sm fw-semibold">
-                    <i class="bi bi-lightning-charge-fill text-success"></i> Phân Cám Nhanh
+                    <i class="bi bi-lightning-charge text-success"></i> Phân Cám Nhanh
                 </a>
                 <a asp-action="NhapExcel" class="btn btn-outline-success bg-white shadow-sm fw-semibold">
-                    <i class="bi bi-file-earmark-excel-fill text-success"></i> Nhập Lô Từ Excel
+                    <i class="bi bi-file-earmark-excel text-success"></i> Nhập Lô Từ Excel
                 </a>
                 <a asp-action="Create" class="btn btn-farm-primary shadow-sm">
                     <i class="bi bi-plus-lg"></i> Khởi Tạo Hồ Sơ Lô Mới
@@ -88,7 +88,7 @@
                                 @if (item.DangHoatDong)
                                 {
                                     <span class="badge-status active">
-                                        <i class="bi bi-check-circle-fill"></i> Đang nuôi
+                                        <i class="bi bi-check-circle"></i> Đang nuôi
                                     </span>
                                 }
                                 else
