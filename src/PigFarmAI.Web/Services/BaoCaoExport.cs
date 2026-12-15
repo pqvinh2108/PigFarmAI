@@ -34,10 +34,26 @@ internal static class BaoCaoExport
         item.TongCamKg, item.TongKgXuatBan, item.TyLeSong, item.AdgGramNgay, item.Fcr
     ];
 
+    private static readonly string[] ExcelHeaders =
+    [
+        "Mã lô", "Chuồng", "Trạng thái", "Tồn đầu", "Mở đàn", "Chết", "Xuất", "Tồn cuối",
+        "Cám (kg)", "Xuất (kg)", "Tỷ lệ sống (%)", "ADG (g/con/ngày)", "FCR (kg/kg)",
+        "Doanh thu (VNĐ)", "Tổng chi phí (VNĐ)", "Lời / Lỗ (VNĐ)"
+    ];
+
+    private static IReadOnlyList<object?> ExcelCells(BaoCaoLoItemViewModel item) =>
+    [
+        item.MaLo, string.Join(" - ", new[] { item.MaChuong, item.TenChuong }.Where(s => !string.IsNullOrWhiteSpace(s))),
+        item.DangHoatDong ? "Đang nuôi" : "Đã kết thúc",
+        item.TonDauKy, item.SoMoDan, item.SoChet, item.SoXuatBan, item.TonHienTai,
+        item.TongCamKg, item.TongKgXuatBan, item.TyLeSong, item.AdgGramNgay, item.Fcr,
+        item.DoanhThu, item.TongChiPhi, item.LoiNhuan
+    ];
+
     public static byte[] Excel(BaoCaoTongHopViewModel report)
     {
-        List<IReadOnlyList<object?>> rows = [Headers];
-        rows.AddRange(report.Items.Select(Cells));
+        List<IReadOnlyList<object?>> rows = [ExcelHeaders];
+        rows.AddRange(report.Items.Select(ExcelCells));
         return SimpleXlsxWriter.Build([
             new("Tổng hợp", [
                 ["Chỉ tiêu", "Giá trị"],
@@ -48,9 +64,12 @@ internal static class BaoCaoExport
                 ["Mở đàn", report.TongMoDan], ["Chết", report.TongChet], ["Xuất (con)", report.TongXuatBan],
                 ["Tồn cuối kỳ", report.TongTonHienTai], ["Cám (kg)", report.TongCamKg],
                 ["Xuất (kg)", report.TongKgXuatBan], ["Tỷ lệ sống (%)", report.TyLeSongChung],
-                ["ADG (g/con/ngày)", report.AdgBinhQuanToanTrai], ["FCR (kg/kg)", report.FcrBinhQuanToanTrai]
-            ], [25, 50]),
-            new("Theo lô", rows, [18, 35, 17, 13, 13, 12, 12, 13, 13, 14, 18, 19, 14])
+                ["ADG (g/con/ngày)", report.AdgBinhQuanToanTrai], ["FCR (kg/kg)", report.FcrBinhQuanToanTrai],
+                ["Tổng doanh thu (VNĐ)", report.TongDoanhThu],
+                ["Tổng chi phí (VNĐ)", report.TongChiPhi],
+                ["Tổng lời / lỗ (VNĐ)", report.TongLoiNhuan]
+            ], [28, 50]),
+            new("Theo lô", rows, [18, 32, 16, 12, 12, 11, 11, 12, 13, 13, 16, 18, 13, 18, 18, 18])
         ]);
     }
 
@@ -75,8 +94,9 @@ internal static class BaoCaoExport
             page.AddText($"{PeriodLabel(report)}  |  {StatusLabel(report)}  |  {report.TongSoLo} lô",
                 10, new PdfPoint(20, 530), font);
             page.AddText($"Tồn đầu {report.Items.Sum(i => i.TonDauKy):N0}   ·   Mở đàn {report.TongMoDan:N0}   ·   " +
-                $"Chết {report.TongChet:N0}   ·   Xuất {report.TongXuatBan:N0}   ·   Tồn cuối {report.TongTonHienTai:N0}   ·   Cám {report.TongCamKg:N1} kg",
-                10, new PdfPoint(20, 511), font);
+                $"Chết {report.TongChet:N0}   ·   Xuất {report.TongXuatBan:N0}   ·   Tồn cuối {report.TongTonHienTai:N0}   ·   Cám {report.TongCamKg:N1} kg" +
+                (report.HasFinancialData ? $"   ·   Lời/Lỗ {(report.TongLoiNhuan >= 0 ? "+" : "")}{report.TongLoiNhuan:N0} đ" : ""),
+                9.5, new PdfPoint(20, 511), font);
 
             page.SetTextAndFillColor(6, 75, 59);
             page.SetStrokeColor(6, 75, 59);

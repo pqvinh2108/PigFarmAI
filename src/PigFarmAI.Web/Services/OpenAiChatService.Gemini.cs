@@ -68,11 +68,21 @@ public sealed partial class OpenAiChatService
 
         logger.LogWarning("Gemini request ({Model}) failed with HTTP {Status}. {Reason}",
             requestedModel, (int)response.StatusCode, reason ?? "No details");
+
+        if (response.StatusCode == HttpStatusCode.BadRequest && !string.IsNullOrWhiteSpace(reason) &&
+            (reason.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)
+             || reason.Contains("API key not valid", StringComparison.OrdinalIgnoreCase)
+             || reason.Contains("API key expired", StringComparison.OrdinalIgnoreCase)))
+        {
+            return new(null, "Khóa Gemini API không hợp lệ hoặc đã hết hạn. Quản trị viên cần kiểm tra và cấp lại Gemini:ApiKey.", 503);
+        }
+
         return response.StatusCode switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new(null, "Google Gemini từ chối thông tin xác thực. Quản trị viên cần kiểm tra khóa Gemini API.", 503),
-            HttpStatusCode.TooManyRequests => new(null, "Google Gemini đang giới hạn yêu cầu hoặc hết hạn mức. Vui lòng thử lại sau; quản trị viên kiểm tra hạn mức API.", 429),
-            HttpStatusCode.NotFound or HttpStatusCode.BadRequest => new(null, $"Cấu hình model Gemini '{requestedModel}' hoặc yêu cầu chưa hợp lệ. Vui lòng báo quản trị viên kiểm tra.", 503),
+            HttpStatusCode.TooManyRequests => new(null, "Google Gemini đang giới hạn số lượt yêu cầu hoặc hết hạn mức. Vui lòng đợi vài giây rồi thử lại.", 429),
+            HttpStatusCode.NotFound => new(null, $"Mô hình Gemini '{requestedModel}' không tồn tại hoặc đã ngừng hỗ trợ. Quản trị viên hãy cập nhật mô hình trong Cài đặt AI.", 503),
+            HttpStatusCode.BadRequest => new(null, $"Yêu cầu gửi tới Gemini '{requestedModel}' chưa hợp lệ. Vui lòng thử lại hoặc báo quản trị viên kiểm tra.", 503),
             _ => new(null, "Dịch vụ Gemini AI đang gặp lỗi. Vui lòng thử lại sau.", 502)
         };
     }

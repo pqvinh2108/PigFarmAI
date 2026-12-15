@@ -82,17 +82,79 @@ public class KhoanChiPhiItemViewModel
     public decimal? DonGia { get; set; }
     public decimal ThanhTien { get; set; }
     public string? GhiChu { get; set; }
+    public string NguoiTaoId { get; set; } = string.Empty;
     public string NguoiTaoTen { get; set; } = string.Empty;
     public DateTime TaoLuc { get; set; }
+    public bool CanDelete { get; set; }
+}
+
+public class TaiChinhAuditItemViewModel
+{
+    public long LichSuId { get; set; }
+    public DateTime ThoiDiem { get; set; }
+    public string HanhDong { get; set; } = string.Empty;
+    public string MaLo { get; set; } = string.Empty;
+    public long? LoId { get; set; }
+    public string NguoiThucHien { get; set; } = string.Empty;
+    public string NoiDung { get; set; } = string.Empty;
+
+    public string HanhDongLabel => GetActionLabel(HanhDong);
+    public string BadgeClass => GetBadgeClass(HanhDong);
+
+    public static string GetActionLabel(string hanhDong) => hanhDong switch
+    {
+        LichSuHanhDongConstants.CapNhatTaiChinhLo => "Cập nhật thu & giống",
+        LichSuHanhDongConstants.ThemChiPhiLo => "Thêm khoản chi",
+        LichSuHanhDongConstants.XoaChiPhiLo => "Xóa khoản chi",
+        LichSuHanhDongConstants.NhapExcel => "Nhập Excel",
+        _ => hanhDong
+    };
+
+    public static string GetBadgeClass(string hanhDong) => hanhDong switch
+    {
+        LichSuHanhDongConstants.CapNhatTaiChinhLo => "bg-primary-subtle text-primary-emphasis border border-primary-subtle",
+        LichSuHanhDongConstants.ThemChiPhiLo => "bg-success-subtle text-success-emphasis border border-success-subtle",
+        LichSuHanhDongConstants.XoaChiPhiLo => "bg-danger-subtle text-danger-emphasis border border-danger-subtle",
+        LichSuHanhDongConstants.NhapExcel => "bg-info-subtle text-info-emphasis border border-info-subtle",
+        _ => "bg-light text-secondary border"
+    };
+}
+
+public class TaiChinhBatchSummaryRowViewModel
+{
+    public long LoId { get; set; }
+    public string MaLo { get; set; } = string.Empty;
+    public string TenChuong { get; set; } = string.Empty;
+    public bool DangHoatDong { get; set; }
+    public DateTime NgayTao { get; set; }
+    public decimal DoanhThu { get; set; }
+    public decimal TienGiong { get; set; }
+    public decimal TienCam { get; set; }
+    public decimal TienChuaBenh { get; set; }
+    public decimal TienNhanCong { get; set; }
+    public decimal ChiPhiKhac { get; set; }
+    public int SoKhoanChi { get; set; }
+
+    public decimal TongChiPhi => TienGiong + TienCam + TienChuaBenh + TienNhanCong + ChiPhiKhac;
+    public decimal LoiNhuan => DoanhThu - TongChiPhi;
+    public bool HasData => DoanhThu > 0 || TongChiPhi > 0;
+    public decimal? TySuatLoiNhuan => TongChiPhi > 0 ? Math.Round(LoiNhuan / TongChiPhi * 100m, 1) : null;
 }
 
 public class TaiChinhLoPageViewModel
 {
+    public string ActiveTab { get; set; } = "detail"; // "detail" | "overview"
+    public bool IsChuTrai { get; set; }
     public List<TaiChinhLoOption> LoOptions { get; set; } = new();
     public long? SelectedLoId { get; set; }
     public string? MaLo { get; set; }
     public string? TenChuong { get; set; }
     public bool DangHoatDong { get; set; }
+    public DateTime? NgayTaoLo { get; set; }
+    public bool CanEditHoSo { get; set; }
+    public bool CanAddExpense { get; set; }
+    public bool CanImportExcel { get; set; }
+    public List<DateTime> LockedMonths { get; set; } = new();
 
     // Đối chiếu số liệu từ sổ nghiệp vụ của lô
     public int TongMoDan { get; set; }
@@ -108,6 +170,27 @@ public class TaiChinhLoPageViewModel
 
     // Danh sách chi tiết các khoản chi
     public List<KhoanChiPhiItemViewModel> ChiPhiItems { get; set; } = new();
+
+    // Lịch sử thay đổi tài chính của lô (từ LichSuXuLys)
+    public List<TaiChinhAuditItemViewModel> LichSuThayDoi { get; set; } = new();
+
+    // Tổng hợp tài chính tất cả các lô trong phạm vi quyền xem & lịch sử toàn trại
+    public List<TaiChinhBatchSummaryRowViewModel> AllBatchSummaries { get; set; } = new();
+    public List<TaiChinhAuditItemViewModel> AllBatchAudits { get; set; } = new();
+
+    public decimal FarmTongDoanhThu => AllBatchSummaries.Sum(x => x.DoanhThu);
+    public decimal FarmTongTienGiong => AllBatchSummaries.Sum(x => x.TienGiong);
+    public decimal FarmTongTienCam => AllBatchSummaries.Sum(x => x.TienCam);
+    public decimal FarmTongTienChuaBenh => AllBatchSummaries.Sum(x => x.TienChuaBenh);
+    public decimal FarmTongTienNhanCong => AllBatchSummaries.Sum(x => x.TienNhanCong);
+    public decimal FarmTongChiPhiKhac => AllBatchSummaries.Sum(x => x.ChiPhiKhac);
+    public decimal FarmTongChiPhi => AllBatchSummaries.Sum(x => x.TongChiPhi);
+    public decimal FarmLoiNhuan => FarmTongDoanhThu - FarmTongChiPhi;
+    public bool FarmHasData => FarmTongDoanhThu > 0 || FarmTongChiPhi > 0;
+    public decimal? FarmTySuatLoiNhuan => FarmTongChiPhi > 0 ? Math.Round(FarmLoiNhuan / FarmTongChiPhi * 100m, 1) : null;
+    public int FarmSoLoCoDuLieu => AllBatchSummaries.Count(x => x.HasData);
+    public int FarmSoLoLoi => AllBatchSummaries.Count(x => x.HasData && x.LoiNhuan >= 0);
+    public int FarmSoLoLo => AllBatchSummaries.Count(x => x.HasData && x.LoiNhuan < 0);
 
     // Tổng hợp chi phí
     public decimal TongSoBaoCam => ChiPhiItems
@@ -137,6 +220,8 @@ public class TaiChinhLoPageViewModel
     public decimal TongChiPhi => HoSo.TienGiong + TongTienCam + TongTienChuaBenh + TongTienNhanCong + TongChiPhiKhac;
 
     public decimal DoanhThuBanHeo => HoSo.TienBanHeo;
+
+    public bool HasFinancialData => DoanhThuBanHeo > 0 || TongChiPhi > 0;
 
     public decimal LoiNhuan => DoanhThuBanHeo - TongChiPhi;
 

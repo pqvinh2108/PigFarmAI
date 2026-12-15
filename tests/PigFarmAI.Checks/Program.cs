@@ -27,6 +27,7 @@ BackendOptimizationChecks.Run();
 ExcelImportChecks.Run();
 await OtpChecks.RunAsync();
 await PasswordPolicyChecks.RunAsync();
+TaiChinhLoChecks.Run();
 if (args.Contains("--sql")) await SqlRegressionChecks.RunAsync();
 if (args.Contains("--http")) await HttpWorkflowChecks.RunAsync();
 if (args.Contains("--browser")) await HttpWorkflowChecks.RunAsync(withBrowser: true);

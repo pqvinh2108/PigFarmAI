@@ -584,6 +584,57 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 });
             }
 
+            // Tổng quan tài chính toàn trại (chỉ nạp cho Chủ trại để bảo mật dữ liệu doanh thu/lợi nhuận)
+            if (isChuTrai)
+            {
+                var allBatchIds = await context.LoNuois.AsNoTracking()
+                    .Select(l => l.LoId)
+                    .ToListAsync();
+
+                var allHoSo = await context.HoSoTaiChinhLos.AsNoTracking()
+                    .Select(h => new { h.LoId, h.TienBanHeo, h.TienGiong })
+                    .ToListAsync();
+
+                var allExpensesByBatch = await context.KhoanChiPhiLos.AsNoTracking()
+                    .GroupBy(k => new { k.LoId, k.LoaiChiPhi })
+                    .Select(g => new { g.Key.LoId, g.Key.LoaiChiPhi, Tong = g.Sum(x => x.ThanhTien) })
+                    .ToListAsync();
+
+                var hoSoMap = allHoSo.ToDictionary(x => x.LoId);
+                var expenseByBatchMap = allExpensesByBatch
+                    .GroupBy(x => x.LoId)
+                    .ToDictionary(g => g.Key, g => g.Sum(x => x.Tong));
+
+                int soLoCoDuLieu = 0, soLoLoi = 0, soLoLo = 0;
+                foreach (var bid in allBatchIds)
+                {
+                    hoSoMap.TryGetValue(bid, out var hs);
+                    expenseByBatchMap.TryGetValue(bid, out var expSum);
+                    var rev = hs?.TienBanHeo ?? 0m;
+                    var cost = (hs?.TienGiong ?? 0m) + expSum;
+                    if (rev > 0 || cost > 0)
+                    {
+                        soLoCoDuLieu++;
+                        if (rev - cost >= 0) soLoLoi++;
+                        else soLoLo++;
+                    }
+                }
+
+                model.FinanceSummary = new DashboardFinanceSummaryViewModel
+                {
+                    TongSoLo = allBatchIds.Count,
+                    SoLoCoDuLieu = soLoCoDuLieu,
+                    SoLoDangLoi = soLoLoi,
+                    SoLoDangLo = soLoLo,
+                    TongDoanhThu = allHoSo.Sum(x => x.TienBanHeo),
+                    TongTienGiong = allHoSo.Sum(x => x.TienGiong),
+                    TongTienCam = allExpensesByBatch.Where(x => x.LoaiChiPhi == LoaiChiPhiConstants.Cam).Sum(x => x.Tong),
+                    TongTienChuaBenh = allExpensesByBatch.Where(x => x.LoaiChiPhi == LoaiChiPhiConstants.ChuaBenh).Sum(x => x.Tong),
+                    TongTienNhanCong = allExpensesByBatch.Where(x => x.LoaiChiPhi == LoaiChiPhiConstants.NhanCong).Sum(x => x.Tong),
+                    TongChiPhiKhac = allExpensesByBatch.Where(x => x.LoaiChiPhi == LoaiChiPhiConstants.Khac).Sum(x => x.Tong)
+                };
+            }
+
             // Hoạt động gần đây
             var logs = await context.LichSuXuLys.AsNoTracking()
                 .Include(l => l.NguoiDung)

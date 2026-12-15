@@ -33,6 +33,14 @@ public class BaoCaoTongHopViewModel
     public int SoLoTinhFcr { get; set; }
     public int SoLoTinhAdg { get; set; }
 
+    // Tổng hợp tài chính các lô trong báo cáo
+    public decimal TongDoanhThu { get; set; }
+    public decimal TongChiPhi { get; set; }
+    public decimal TongLoiNhuan => TongDoanhThu - TongChiPhi;
+    public int SoLoCoTaiChinh { get; set; }
+    public bool HasFinancialData => TongDoanhThu > 0 || TongChiPhi > 0;
+    public int SoLoChiSoBatThuong => Items.Count(i => i.IsMetricAbnormal);
+
     public List<BaoCaoLoItemViewModel> Items { get; set; } = [];
 }
 
@@ -81,4 +89,15 @@ public class BaoCaoLoItemViewModel
     public decimal Week3Kg { get; set; }
     public decimal Week4Kg { get; set; }
     public decimal CamDuThangKg => HanMucCamThangKg - CamDaDungTrongThangKg;
+
+    // Tài chính lô (kết nối /TaiChinhLo)
+    public decimal DoanhThu { get; set; }
+    public decimal TongChiPhi { get; set; }
+    public decimal LoiNhuan => DoanhThu - TongChiPhi;
+    public bool HasFinancialData => DoanhThu > 0 || TongChiPhi > 0;
+
+    // Ngưỡng cảnh báo sinh học bất thường cho heo thịt (ADG < 0 hoặc > 1.500 g/ngày; FCR < 1.5 hoặc > 5.0)
+    public bool IsAdgAbnormal => AdgGramNgay.HasValue && (AdgGramNgay.Value < 0m || AdgGramNgay.Value > 1500m);
+    public bool IsFcrAbnormal => Fcr.HasValue && (Fcr.Value < 1.5m || Fcr.Value > 5.0m);
+    public bool IsMetricAbnormal => IsAdgAbnormal || IsFcrAbnormal;
 }

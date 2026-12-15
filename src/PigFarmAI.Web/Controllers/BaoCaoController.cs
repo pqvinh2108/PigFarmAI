@@ -138,7 +138,7 @@ public class BaoCaoController(
         if (!ValidateReportDates(tuNgay, denNgay)) return BadRequest("Khoảng ngày không hợp lệ.");
         var model = await BuildReportAsync(trangThai, loId, tuNgay, denNgay);
         var sb = new StringBuilder();
-        sb.AppendLine("MaLo,Chuong,TrangThai,NgayTao,NgayMoDan,SoNgayNuoi,MoDanCon,HeoChetCon,XuatBanCon,TonHienTaiCon,TyLeSongPhanTram,TongCamKg,TongXuatBanKg,TrongLuongBinhQuanXuatKg,TrongLuongGiongBQKg,TrongLuongCanMauGanNhatKg,AdgGramNgay,Fcr");
+        sb.AppendLine("MaLo,Chuong,TrangThai,NgayTao,NgayMoDan,SoNgayNuoi,MoDanCon,HeoChetCon,XuatBanCon,TonHienTaiCon,TyLeSongPhanTram,TongCamKg,TongXuatBanKg,TrongLuongBinhQuanXuatKg,TrongLuongGiongBQKg,TrongLuongCanMauGanNhatKg,AdgGramNgay,Fcr,DoanhThuVnd,TongChiPhiVnd,LoiNhuanVnd");
 
         foreach (var item in model.Items)
         {
@@ -160,7 +160,10 @@ public class BaoCaoController(
                 item.TrongLuongGiongBinhQuan.HasValue ? item.TrongLuongGiongBinhQuan.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "",
                 item.KhoiLuongCanMauGanNhatKg.HasValue ? item.KhoiLuongCanMauGanNhatKg.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "",
                 item.AdgGramNgay.HasValue ? item.AdgGramNgay.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "",
-                item.Fcr.HasValue ? item.Fcr.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : ""
+                item.Fcr.HasValue ? item.Fcr.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "",
+                item.DoanhThu.ToString("0", System.Globalization.CultureInfo.InvariantCulture),
+                item.TongChiPhi.ToString("0", System.Globalization.CultureInfo.InvariantCulture),
+                item.LoiNhuan.ToString("0", System.Globalization.CultureInfo.InvariantCulture)
             ));
         }
 
@@ -205,6 +208,24 @@ public class BaoCaoController(
             .Select(c => new { c.PhieuNghiepVu!.LoId, At = c.PhatSinhLuc, Kg = c.SoKg ?? 0m })
             .ToListAsync();
         var feedByLo = feedEntries.ToLookup(c => c.LoId, c => (c.At, c.Kg));
+
+        // Số liệu tài chính theo lô (từ HoSoTaiChinhLos & KhoanChiPhiLos)
+        var hoSoByLo = loIds.Count == 0
+            ? new Dictionary<long, (decimal TienBan, decimal TienGiong)>()
+            : (await context.HoSoTaiChinhLos.AsNoTracking()
+                .Where(h => loIds.Contains(h.LoId))
+                .Select(h => new { h.LoId, h.TienBanHeo, h.TienGiong })
+                .ToListAsync())
+                .ToDictionary(x => x.LoId, x => (TienBan: x.TienBanHeo, x.TienGiong));
+
+        var chiPhiByLo = loIds.Count == 0
+            ? new Dictionary<long, decimal>()
+            : (await context.KhoanChiPhiLos.AsNoTracking()
+                .Where(k => loIds.Contains(k.LoId))
+                .GroupBy(k => k.LoId)
+                .Select(g => new { LoId = g.Key, Tong = g.Sum(x => x.ThanhTien) })
+                .ToListAsync())
+                .ToDictionary(x => x.LoId, x => x.Tong);
 
         // Bổ sung truy vấn phiếu Cân mẫu chính thức (lấy lịch sử & cân mẫu gần nhất)
         var canMauRecords = loIds.Count == 0 ? [] : await context.ChiTietGhiNhans.AsNoTracking()
@@ -384,7 +405,10 @@ public class BaoCaoController(
                 Fcr = fcr?.Value,
                 FcrThrough = fcr?.Through,
                 FcrIsFinal = fcr?.IsFinal == true,
-                DuKienXuatBan = duKienXuatBan
+                DuKienXuatBan = duKienXuatBan,
+                DoanhThu = hoSoByLo.TryGetValue(batch.LoId, out var finHoSo) ? finHoSo.TienBan : 0m,
+                TongChiPhi = (hoSoByLo.TryGetValue(batch.LoId, out var finHoSo2) ? finHoSo2.TienGiong : 0m)
+                             + (chiPhiByLo.TryGetValue(batch.LoId, out var finChi) ? finChi : 0m)
             };
             model.Items.Add(row);
 
@@ -394,6 +418,9 @@ public class BaoCaoController(
             model.TongTonHienTai += row.TonHienTai;
             model.TongCamKg += row.TongCamKg;
             model.TongKgXuatBan += row.TongKgXuatBan;
+            model.TongDoanhThu += row.DoanhThu;
+            model.TongChiPhi += row.TongChiPhi;
+            if (row.HasFinancialData) model.SoLoCoTaiChinh++;
         }
 
         model.TongSoLo = model.Items.Count;

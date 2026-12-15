@@ -277,6 +277,100 @@
         }
         else
         {
+        @if (Model.IsChuTrai && Model.FinanceSummary is { } fin)
+        {
+            var finCost = fin.TongChiPhi;
+            var pctFeed = finCost > 0 ? Math.Round(fin.TongTienCam / finCost * 100m, 1) : 0m;
+            var pctSeed = finCost > 0 ? Math.Round(fin.TongTienGiong / finCost * 100m, 1) : 0m;
+            var pctMed = finCost > 0 ? Math.Round(fin.TongTienChuaBenh / finCost * 100m, 1) : 0m;
+            var pctLabor = finCost > 0 ? Math.Round(fin.TongTienNhanCong / finCost * 100m, 1) : 0m;
+            var pctOther = finCost > 0 ? Math.Max(0m, Math.Round(100m - pctFeed - pctSeed - pctMed - pctLabor, 1)) : 0m;
+            var finIsProfit = fin.LoiNhuanRong >= 0;
+            var finCellState = !fin.HasData ? "" : (finIsProfit ? "is-profit" : "is-loss");
+
+            <section class="dash-finance-panel mb-4" aria-label="Tổng quan tài chính toàn trại">
+                <div class="dash-finance-head">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <h2 class="h6 fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                            <i class="bi bi-cash-coin text-success" aria-hidden="true"></i>
+                            <span>Tổng quan tài chính toàn trại</span>
+                        </h2>
+                        <span class="badge bg-light text-secondary border" style="font-variant-numeric: tabular-nums;">
+                            @fin.SoLoCoDuLieu / @fin.TongSoLo lô có dữ liệu
+                        </span>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <a asp-controller="TaiChinhLo" asp-action="Index" asp-route-tab="overview" class="btn btn-sm btn-farm-primary">
+                            <i class="bi bi-table me-1" aria-hidden="true"></i>Tổng hợp &amp; lịch sử tất cả lô
+                        </a>
+                        <a asp-controller="TaiChinhLo" asp-action="Index" class="btn btn-sm btn-outline-secondary">
+                            Quyết toán theo lô &rarr;
+                        </a>
+                    </div>
+                </div>
+
+                <div class="dash-finance-grid">
+                    <div class="dash-finance-cell">
+                        <span class="dash-finance-label">Tổng doanh thu bán heo</span>
+                        <strong class="dash-finance-val text-primary">@fin.TongDoanhThu.ToString("N0") đ</strong>
+                        <span class="dash-finance-sub">Cộng dồn toàn bộ các lô xuất bán</span>
+                    </div>
+
+                    <div class="dash-finance-cell">
+                        <span class="dash-finance-label">Tổng chi phí toàn trại</span>
+                        <strong class="dash-finance-val">@fin.TongChiPhi.ToString("N0") đ</strong>
+                        <span class="dash-finance-sub">Cám @pctFeed.ToString("0.#")% · Giống @pctSeed.ToString("0.#")%</span>
+                    </div>
+
+                    <div class="dash-finance-cell @finCellState">
+                        <span class="dash-finance-label">
+                            @(!fin.HasData ? "Lợi nhuận ròng toàn trại" : (finIsProfit ? "Lợi nhuận ròng (Lời)" : "Chênh lệch tạm tính (Lỗ)"))
+                        </span>
+                        <strong class="dash-finance-val @(!fin.HasData ? "text-secondary" : (finIsProfit ? "text-success" : "text-danger"))">
+                            @(!fin.HasData ? "0 đ" : $"{(finIsProfit ? "+" : "")}{fin.LoiNhuanRong:N0} đ")
+                        </strong>
+                        <span class="dash-finance-sub">
+                            @(fin.TySuatLoiNhuan.HasValue ? $"Tỷ suất lợi nhuận: {fin.TySuatLoiNhuan.Value:0.0}%" : "Chưa phát sinh quyết toán")
+                        </span>
+                    </div>
+
+                    <div class="dash-finance-cell">
+                        <span class="dash-finance-label">Tình trạng lời / lỗ theo lô</span>
+                        <strong class="dash-finance-val">
+                            <span class="text-success">@fin.SoLoDangLoi</span>
+                            <span class="text-muted fw-normal fs-6">lời</span>
+                            <span class="text-muted fw-normal fs-6 mx-1">·</span>
+                            <span class="@(fin.SoLoDangLo > 0 ? "text-danger" : "text-secondary")">@fin.SoLoDangLo</span>
+                            <span class="text-muted fw-normal fs-6">lỗ</span>
+                        </strong>
+                        <span class="dash-finance-sub">
+                            @(fin.TongSoLo - fin.SoLoCoDuLieu) lô chưa nhập chi phí/doanh thu
+                        </span>
+                    </div>
+                </div>
+
+                <div class="dash-finance-mix">
+                    <div class="dash-finance-bar" role="img" aria-label="Cơ cấu chi phí toàn trại: Cám @pctFeed%, Giống @pctSeed%, Thuốc @pctMed%, Nhân công @pctLabor%, Khác @pctOther%">
+                        @if (finCost > 0)
+                        {
+                            <span class="dash-finance-bar-seg is-feed" style="width: @pctFeed.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span>
+                            <span class="dash-finance-bar-seg is-seed" style="width: @pctSeed.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span>
+                            <span class="dash-finance-bar-seg is-med" style="width: @pctMed.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span>
+                            <span class="dash-finance-bar-seg is-labor" style="width: @pctLabor.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span>
+                            <span class="dash-finance-bar-seg is-other" style="width: @pctOther.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span>
+                        }
+                    </div>
+                    <div class="dash-finance-legend">
+                        <span class="dash-finance-legend-item"><i class="dash-finance-dot is-feed" aria-hidden="true"></i>Cám: <strong>@fin.TongTienCam.ToString("N0") đ</strong></span>
+                        <span class="dash-finance-legend-item"><i class="dash-finance-dot is-seed" aria-hidden="true"></i>Giống: <strong>@fin.TongTienGiong.ToString("N0") đ</strong></span>
+                        <span class="dash-finance-legend-item"><i class="dash-finance-dot is-med" aria-hidden="true"></i>Thuốc: <strong>@fin.TongTienChuaBenh.ToString("N0") đ</strong></span>
+                        <span class="dash-finance-legend-item"><i class="dash-finance-dot is-labor" aria-hidden="true"></i>Công NV: <strong>@fin.TongTienNhanCong.ToString("N0") đ</strong></span>
+                        <span class="dash-finance-legend-item"><i class="dash-finance-dot is-other" aria-hidden="true"></i>Khác: <strong>@fin.TongChiPhiKhac.ToString("N0") đ</strong></span>
+                    </div>
+                </div>
+            </section>
+        }
+
         <!-- 4. Interactive Analytics & Executive Charts Hub -->
         <section class="card border-0 shadow-sm p-4 mb-4 rounded-4 bg-white owner-analytics" aria-label="Biểu đồ phân tích vận hành">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-2">

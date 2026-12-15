@@ -98,14 +98,14 @@
                         <i class="bi bi-speedometer2"></i>
                     </span>
                 </div>
-                <div class="report-kpi-value @(Model.AdgBinhQuanToanTrai < 0 ? "text-danger" : "")">
+                <div class="report-kpi-value @(Model.AdgBinhQuanToanTrai < 0 || Model.AdgBinhQuanToanTrai > 1500m ? "text-danger" : "")">
                     @(Model.AdgBinhQuanToanTrai?.ToString("N0") ?? "—")
                     <span class="report-kpi-unit">g/con/ngày</span>
                 </div>
                 <div class="report-kpi-meta">
-                    @if (Model.AdgBinhQuanToanTrai < 0)
+                    @if (Model.AdgBinhQuanToanTrai < 0 || Model.AdgBinhQuanToanTrai > 1500m)
                     {
-                        <span class="text-danger fw-semibold">Giảm cân · Kiểm tra mốc cân</span>
+                        <span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Bất thường · Kiểm tra mốc cân</span>
                     }
                     else if (Model.SoLoTinhAdg > 0)
                     {
@@ -127,12 +127,17 @@
                         <i class="bi bi-graph-up-arrow"></i>
                     </span>
                 </div>
-                <div class="report-kpi-value @(Model.FcrBinhQuanToanTrai > 3.0m ? "text-danger" : "")">
+                <div class="report-kpi-value @(Model.FcrBinhQuanToanTrai.HasValue && (Model.FcrBinhQuanToanTrai < 1.5m || Model.FcrBinhQuanToanTrai > 3.0m) ? "text-danger" : "")">
                     @(Model.FcrBinhQuanToanTrai.HasValue ? Model.FcrBinhQuanToanTrai.Value.ToString("N2") : "—")
                     <span class="report-kpi-unit">kg/kg tăng</span>
                 </div>
                 <div class="report-kpi-meta">
-                    @if (Model.FcrBinhQuanToanTrai.HasValue)
+                    @if (Model.FcrBinhQuanToanTrai.HasValue && Model.FcrBinhQuanToanTrai < 1.5m)
+                    {
+                        <span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>FCR quá thấp · Kiểm tra cân</span>
+                        <span>@Model.SoLoTinhFcr/@Model.TongSoLo lô</span>
+                    }
+                    else if (Model.FcrBinhQuanToanTrai.HasValue)
                     {
                         <span>@Model.TongCamTinhFcrKg.ToString("N0") kg / @Model.TongKgTangTrong?.ToString("N0") kg</span>
                         <span>@Model.SoLoTinhFcr/@Model.TongSoLo lô</span>
@@ -237,6 +242,19 @@
 
     async Task RenderResults()
     {
+        var highMortCount = Model.Items.Count(i => (i.SoMoDan > 0 ? (decimal)i.SoChet * 100m / i.SoMoDan : 0m) > 3.0m);
+        var noWeighCount = Model.Items.Count(i => !i.KhoiLuongCanMauGanNhatKg.HasValue);
+        var abnormalCount = Model.SoLoChiSoBatThuong;
+        var soldBatchCount = Model.Items.Count(i => i.SoXuatBan > 0);
+        var reportChartPayload = System.Text.Json.JsonSerializer.Serialize(
+            Model.Items.Take(12).Select(i => new
+            {
+                label = i.MaLo,
+                feedUsed = Math.Round(i.CamDaDungTrongThangKg, 1),
+                feedQuota = Math.Round(i.HanMucCamThangKg, 1),
+                survival = i.TyLeSong
+            }));
+
         <div id="report-results" data-filter-region>
             @if (Model.HasDateFilter)
             {
@@ -249,26 +267,105 @@
                 </div>
             }
 
-            <!-- Bảng Báo Cáo Kỹ Thuật Tổng Hợp -->
-            <div class="card-modern">
+            <!-- Dải tóm tắt tài chính các lô trong báo cáo -->
+            <div class="card-modern mb-3">
+                <div class="p-3 d-flex flex-wrap justify-content-between align-items-center gap-3" style="font-variant-numeric: tabular-nums;">
+                    <div class="d-flex flex-wrap align-items-center gap-4">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="report-kpi-icon report-kpi-icon--primary" aria-hidden="true">
+                                <i class="bi bi-cash-coin"></i>
+                            </span>
+                            <div>
+                                <div class="small fw-bold text-dark">Tài chính các lô đang lọc</div>
+                                <div class="small text-muted">@Model.SoLoCoTaiChinh / @Model.Items.Count lô đã có dữ liệu</div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="small text-muted">Doanh thu</div>
+                            <strong class="text-primary">@Model.TongDoanhThu.ToString("N0") đ</strong>
+                        </div>
+                        <div>
+                            <div class="small text-muted">Tổng chi phí</div>
+                            <strong class="text-dark">@Model.TongChiPhi.ToString("N0") đ</strong>
+                        </div>
+                        <div>
+                            <div class="small text-muted">Lời / Lỗ tổng hợp</div>
+                            <strong class="@(!Model.HasFinancialData ? "text-muted" : (Model.TongLoiNhuan >= 0 ? "text-success" : "text-danger"))">
+                                @(!Model.HasFinancialData ? "0 đ" : $"{(Model.TongLoiNhuan >= 0 ? "+" : "")}{Model.TongLoiNhuan:N0} đ")
+                            </strong>
+                        </div>
+                    </div>
+                    <a asp-controller="TaiChinhLo" asp-action="Index" asp-route-tab="overview" class="btn btn-sm btn-outline-success fw-semibold">
+                        Tổng hợp tài chính &amp; lịch sử &rarr;
+                    </a>
+                </div>
+            </div>
+
+            @if (Model.Items.Any())
+            {
+                <!-- Biểu đồ so sánh Cám tháng vs Định mức & Tỷ lệ sống giữa các lô -->
+                <div class="card-modern mb-3">
+                    <div class="card-header-modern flex-wrap gap-2">
+                        <h2 class="h6 card-title-modern mb-0">
+                            <i class="bi bi-bar-chart-line text-success" aria-hidden="true"></i>
+                            <span>Biểu đồ so sánh cám tháng &amp; tỷ lệ sống theo lô</span>
+                        </h2>
+                        <span class="small text-muted">Hiển thị tối đa 12 lô đầu tiên theo bộ lọc hiện tại</span>
+                    </div>
+                    <div class="p-3">
+                        <div style="height: 250px; position: relative;">
+                            <canvas id="reportBatchComparisonChart"
+                                    data-report-chart="@reportChartPayload"
+                                    role="img"
+                                    aria-label="Biểu đồ so sánh cám đã dùng trong tháng, hạn mức tháng và tỷ lệ sống theo từng lô"></canvas>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Bảng Báo Cáo Kỹ Thuật & Tài Chính Tổng Hợp -->
+            <div class="card-modern" id="reportMainTableCard">
                 <div class="card-header-modern flex-wrap gap-2">
                     <div class="d-flex align-items-center gap-2">
                         <h2 class="h6 card-title-modern mb-0">
                             <i class="bi bi-table text-success" aria-hidden="true"></i>
-                            <span>Hiệu suất kỹ thuật theo từng lô</span>
+                            <span>Hiệu suất kỹ thuật &amp; tài chính theo từng lô</span>
                         </h2>
-                        <span class="badge bg-light text-secondary border">@Model.Items.Count lô</span>
+                        <span class="badge bg-light text-secondary border" data-report-visible-count>@Model.Items.Count / @Model.Items.Count lô</span>
                     </div>
                     <div class="ledger-search-wrap">
                         <i class="bi bi-search" aria-hidden="true"></i>
                         <input type="search" class="form-control form-control-sm ledger-search-input"
                                placeholder="Tìm nhanh mã lô, tên chuồng..."
                                aria-label="Tìm nhanh mã lô hoặc tên chuồng trong bảng báo cáo"
-                               data-table-search="tableBaoCaoLo">
+                               data-report-search>
                     </div>
                 </div>
 
-                <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Báo cáo hiệu suất kỹ thuật theo lô">
+                @if (Model.Items.Any())
+                {
+                    <div class="ledger-controls">
+                        <div class="ledger-segment" role="group" aria-label="Lọc nhanh các lô theo rủi ro kỹ thuật">
+                            <button type="button" class="ledger-segment-btn is-active" data-report-risk="all" aria-pressed="true">
+                                Tất cả <span class="ledger-segment-count">@Model.Items.Count</span>
+                            </button>
+                            <button type="button" class="ledger-segment-btn" data-report-risk="high-mort" aria-pressed="false">
+                                Hao hụt &gt; 3% <span class="ledger-segment-count">@highMortCount</span>
+                            </button>
+                            <button type="button" class="ledger-segment-btn" data-report-risk="no-weigh" aria-pressed="false">
+                                Chưa cân mẫu <span class="ledger-segment-count">@noWeighCount</span>
+                            </button>
+                            <button type="button" class="ledger-segment-btn" data-report-risk="abnormal" aria-pressed="false">
+                                Chỉ số bất thường <span class="ledger-segment-count">@abnormalCount</span>
+                            </button>
+                            <button type="button" class="ledger-segment-btn" data-report-risk="sold" aria-pressed="false">
+                                Đã xuất bán <span class="ledger-segment-count">@soldBatchCount</span>
+                            </button>
+                        </div>
+                    </div>
+                }
+
+                <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Báo cáo hiệu suất kỹ thuật và tài chính theo lô">
                     <table class="table-farm report-table mb-0" id="tableBaoCaoLo">
                         <thead>
                             <tr>
@@ -283,13 +380,14 @@
                                 <th class="text-end">FCR</th>
                                 <th class="text-end">Xuất bán</th>
                                 <th class="text-end">Cám (kg)</th>
+                                <th class="text-end">Lời / Lỗ</th>
                             </tr>
                         </thead>
                         <tbody>
                             @if (!Model.Items.Any())
                             {
                                 <tr>
-                                    <td colspan="11" class="text-center py-5 text-muted">
+                                    <td colspan="12" class="text-center py-5 text-muted">
                                         <i class="bi bi-bar-chart fs-2 d-block mb-2 text-muted" aria-hidden="true"></i>
                                         Chưa có dữ liệu lô nuôi trong phạm vi bộ lọc.
                                     </td>
@@ -299,7 +397,13 @@
                             {
                                 var mortRate = item.SoMoDan > 0 ? (decimal)item.SoChet * 100m / item.SoMoDan : 0m;
                                 var isHighMort = mortRate > 3.0m;
-                                <tr class="@(isHighMort ? "report-row--alert" : "")">
+                                <tr class="@(isHighMort || item.IsMetricAbnormal ? "report-row--alert" : "")"
+                                    data-report-row
+                                    data-high-mort="@(isHighMort ? "1" : "0")"
+                                    data-no-weigh="@(!item.KhoiLuongCanMauGanNhatKg.HasValue ? "1" : "0")"
+                                    data-abnormal="@(item.IsMetricAbnormal ? "1" : "0")"
+                                    data-sold="@(item.SoXuatBan > 0 ? "1" : "0")"
+                                    data-search-text="@($"{item.MaLo} {item.TenChuong} {item.MaChuong}".ToLowerInvariant())">
                                     <td>
                                         <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@item.LoId" class="table-code">@item.MaLo</a>
                                         <small class="d-block text-muted">@item.TenChuong</small>
@@ -356,12 +460,12 @@
                                     <td class="text-end">
                                         @if (item.AdgGramNgay.HasValue)
                                         {
-                                            <span class="badge @(item.AdgGramNgay < 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-info-subtle text-info-emphasis") border">
+                                            <span class="badge @(item.IsAdgAbnormal ? "bg-danger-subtle text-danger-emphasis border-danger-subtle" : "bg-info-subtle text-info-emphasis") border">
                                                 @item.AdgGramNgay.Value.ToString("N0")
                                             </span>
-                                            @if (item.AdgGramNgay < 0)
+                                            @if (item.IsAdgAbnormal)
                                             {
-                                                <small class="d-block text-danger-emphasis">Kiểm tra mốc cân</small>
+                                                <small class="d-block text-danger-emphasis fw-semibold" style="font-size: 0.72rem;">Bất thường · Kiểm tra cân</small>
                                             }
                                         }
                                         else
@@ -372,13 +476,24 @@
                                     <td class="text-end">
                                         @if (item.Fcr.HasValue)
                                         {
-                                            var fcrClass = item.Fcr.Value <= 2.6m
-                                                ? "text-success"
-                                                : (item.Fcr.Value <= 3.0m ? "text-warning-emphasis" : "text-danger");
+                                            var fcrClass = item.IsFcrAbnormal
+                                                ? "text-danger"
+                                                : (item.Fcr.Value <= 2.6m
+                                                    ? "text-success"
+                                                    : (item.Fcr.Value <= 3.0m ? "text-warning-emphasis" : "text-danger"));
                                             <strong class="@fcrClass">@item.Fcr.Value.ToString("N2")</strong>
-                                            <small class="d-block text-muted text-nowrap" style="font-size: 0.72rem;">
-                                                @(item.FcrIsFinal ? "Cuối lứa" : "Mốc cân") @item.FcrThrough?.ToString("dd/MM")
-                                            </small>
+                                            @if (item.IsFcrAbnormal)
+                                            {
+                                                <small class="d-block text-danger-emphasis fw-semibold text-nowrap" style="font-size: 0.72rem;">
+                                                    Bất thường · Kiểm tra cân
+                                                </small>
+                                            }
+                                            else
+                                            {
+                                                <small class="d-block text-muted text-nowrap" style="font-size: 0.72rem;">
+                                                    @(item.FcrIsFinal ? "Cuối lứa" : "Mốc cân") @item.FcrThrough?.ToString("dd/MM")
+                                                </small>
+                                            }
                                         }
                                         else
                                         {
@@ -399,8 +514,32 @@
                                     <td class="text-end fw-semibold">
                                         @item.TongCamKg.ToString("N1")
                                     </td>
+                                    <td class="text-end text-nowrap">
+                                        @if (item.HasFinancialData)
+                                        {
+                                            <a asp-controller="TaiChinhLo" asp-action="Index" asp-route-loId="@item.LoId"
+                                               class="text-decoration-none fw-bold @(item.LoiNhuan >= 0 ? "text-success" : "text-danger")"
+                                               title="Mở quyết toán tài chính lô @item.MaLo">
+                                                @((item.LoiNhuan >= 0 ? "+" : "") + item.LoiNhuan.ToString("N0")) đ
+                                            </a>
+                                            <small class="d-block text-muted" style="font-size: 0.72rem;">Chi @item.TongChiPhi.ToString("N0") đ</small>
+                                        }
+                                        else
+                                        {
+                                            <a asp-controller="TaiChinhLo" asp-action="Index" asp-route-loId="@item.LoId"
+                                               class="small text-decoration-none text-secondary"
+                                               title="Nhập tài chính cho lô @item.MaLo">
+                                                Chưa nhập
+                                            </a>
+                                        }
+                                    </td>
                                 </tr>
                             }
+                            <tr data-report-empty class="d-none">
+                                <td colspan="12" class="text-center py-4 text-muted small">
+                                    Không tìm thấy lô nuôi nào khớp bộ lọc rủi ro hoặc từ khóa tìm kiếm.
+                                </td>
+                            </tr>
                         </tbody>
                         @if (Model.Items.Any())
                         {
@@ -418,6 +557,9 @@
                                     <td class="text-end">@(Model.FcrBinhQuanToanTrai.HasValue ? Model.FcrBinhQuanToanTrai.Value.ToString("N2") : "—")</td>
                                     <td class="text-end">@(Model.TongXuatBan > 0 ? $"{Model.TongXuatBan:N0} con" : "—")</td>
                                     <td class="text-end">@Model.TongCamKg.ToString("N1")</td>
+                                    <td class="text-end text-nowrap @(!Model.HasFinancialData ? "text-muted" : (Model.TongLoiNhuan >= 0 ? "text-success" : "text-danger"))">
+                                        @(!Model.HasFinancialData ? "—" : $"{(Model.TongLoiNhuan >= 0 ? "+" : "")}{Model.TongLoiNhuan:N0} đ")
+                                    </td>
                                 </tr>
                             </tfoot>
                         }
@@ -718,10 +860,128 @@
 </div>
 
 @section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script>
         (function () {
+            function renderReportChart() {
+                const canvas = document.getElementById('reportBatchComparisonChart');
+                if (!canvas || typeof Chart === 'undefined') return;
+                const existing = Chart.getChart(canvas);
+                if (existing) existing.destroy();
+
+                let items = [];
+                try {
+                    items = JSON.parse(canvas.getAttribute('data-report-chart') || '[]');
+                } catch {
+                    return;
+                }
+                if (!items.length) return;
+
+                new Chart(canvas, {
+                    data: {
+                        labels: items.map(x => x.label),
+                        datasets: [
+                            {
+                                type: 'bar',
+                                label: 'Cám đã dùng tháng này (kg)',
+                                data: items.map(x => x.feedUsed),
+                                backgroundColor: '#16a34a',
+                                borderRadius: 6,
+                                maxBarThickness: 28,
+                                yAxisID: 'y'
+                            },
+                            {
+                                type: 'bar',
+                                label: 'Hạn mức tháng (kg)',
+                                data: items.map(x => x.feedQuota),
+                                backgroundColor: 'rgba(148, 163, 184, 0.35)',
+                                borderColor: '#94a3b8',
+                                borderWidth: 1,
+                                borderRadius: 6,
+                                maxBarThickness: 28,
+                                yAxisID: 'y'
+                            },
+                            {
+                                type: 'line',
+                                label: 'Tỷ lệ sống (%)',
+                                data: items.map(x => x.survival),
+                                borderColor: '#0284c7',
+                                backgroundColor: '#ffffff',
+                                borderWidth: 2,
+                                pointRadius: 4,
+                                tension: 0.25,
+                                yAxisID: 'y1'
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                align: 'start',
+                                labels: { boxWidth: 12, usePointStyle: true, font: { size: 12 } }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                title: { display: true, text: 'Cám (kg)', font: { size: 11 } },
+                                grid: { color: '#f1f5f9' }
+                            },
+                            y1: {
+                                position: 'right',
+                                min: 0,
+                                max: 100,
+                                title: { display: true, text: 'Tỷ lệ sống (%)', font: { size: 11 } },
+                                grid: { drawOnChartArea: false }
+                            },
+                            x: {
+                                grid: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+
+            function applyReportRiskFilter() {
+                const card = document.getElementById('reportMainTableCard');
+                if (!card) return;
+                const activeBtn = card.querySelector('[data-report-risk].is-active');
+                const mode = activeBtn?.getAttribute('data-report-risk') || 'all';
+                const q = (card.querySelector('[data-report-search]')?.value || '').trim().toLowerCase();
+                const rows = card.querySelectorAll('[data-report-row]');
+                let visible = 0;
+
+                rows.forEach(row => {
+                    const matchRisk = mode === 'all'
+                        || (mode === 'high-mort' && row.getAttribute('data-high-mort') === '1')
+                        || (mode === 'no-weigh' && row.getAttribute('data-no-weigh') === '1')
+                        || (mode === 'abnormal' && row.getAttribute('data-abnormal') === '1')
+                        || (mode === 'sold' && row.getAttribute('data-sold') === '1');
+                    const matchText = !q || (row.getAttribute('data-search-text') || '').includes(q);
+                    const show = matchRisk && matchText;
+                    row.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+
+                const emptyRow = card.querySelector('[data-report-empty]');
+                if (emptyRow) emptyRow.classList.toggle('d-none', visible > 0 || rows.length === 0);
+                const counter = card.querySelector('[data-report-visible-count]');
+                if (counter) counter.textContent = visible + ' / ' + rows.length + ' lô';
+            }
+
+            renderReportChart();
+
             if (window.__pigFarmReportBound) return;
             window.__pigFarmReportBound = true;
+
+            // Vẽ lại biểu đồ sau khi bộ lọc AJAX cập nhật vùng #report-results
+            const resultsObserver = new MutationObserver(() => renderReportChart());
+            const mainEl = document.getElementById('mainContent') || document.body;
+            resultsObserver.observe(mainEl, { childList: true, subtree: true });
 
             let currentQuota = 0;
 
@@ -809,12 +1069,27 @@
                     wInputs[2].value = w3;
                     wInputs[3].value = w4;
                     updateWeekSum();
+                    return;
+                }
+
+                const riskBtn = event.target.closest('[data-report-risk]');
+                if (riskBtn) {
+                    const card = document.getElementById('reportMainTableCard');
+                    if (!card) return;
+                    card.querySelectorAll('[data-report-risk]').forEach(b => {
+                        const cur = b === riskBtn;
+                        b.classList.toggle('is-active', cur);
+                        b.setAttribute('aria-pressed', cur ? 'true' : 'false');
+                    });
+                    applyReportRiskFilter();
                 }
             });
 
             document.addEventListener('input', function (event) {
                 if (event.target.closest('.week-input')) {
                     updateWeekSum();
+                } else if (event.target.closest('[data-report-search]')) {
+                    applyReportRiskFilter();
                 }
             });
         })();
