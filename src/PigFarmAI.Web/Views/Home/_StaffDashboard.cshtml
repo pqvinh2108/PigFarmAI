@@ -165,13 +165,27 @@
                                 <div class="min-w-0">
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
                                         <span class="badge px-2 py-1 rounded-2 shadow-xs" style="background: linear-gradient(135deg, #0f766e 0%, #059669 100%); color: #ffffff;">
-                                            <i class="bi bi-house-door me-1"></i>@b.TenChuong (@b.MaChuong)
+                                            <i class="bi bi-house-door me-1"></i>@b.BarnStocks.Count chuồng · @b.TenChuong
                                         </span>
                                         <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId" class="fw-bold text-success text-decoration-none">
                                             Lô @b.MaLo
                                         </a>
                                         <span class="badge bg-light text-dark border">@b.SoNgayNuoi ngày tuổi</span>
                                     </div>
+                                    @if (b.BarnStocks.Count > 0)
+                                    {
+                                        <div class="d-flex flex-wrap gap-1 mt-2">
+                                            @foreach (var bs in b.BarnStocks)
+                                            {
+                                                var chipClass = bs.IsOverCapacity
+                                                    ? "bg-danger-subtle text-danger border-danger-subtle"
+                                                    : (bs.Count.HasValue ? "bg-light text-secondary border" : "bg-warning-subtle text-dark border-warning-subtle");
+                                                <span class="badge @chipClass fw-normal" style="font-size: 0.72rem;">
+                                                    @bs.Name: @(bs.Count.HasValue ? $"{bs.Count.Value}/{bs.Capacity} con" : $"chưa phân/{bs.Capacity} con")
+                                                </span>
+                                            }
+                                        </div>
+                                    }
                                     <div class="small text-muted mt-2 d-flex flex-wrap gap-3">
                                         <span>
                                             <i class="bi bi-collection text-success me-1"></i>Hiện có:
@@ -182,7 +196,7 @@
                                             <strong class="text-dark">@b.QuanLyPhuTrach</strong>
                                         </span>
                                     </div>
-                                    @if (isOpened && b.LenhCamHomNayKg > 0)
+                                    @if (isOpened && (b.LenhCamTuKeHoachTuan || b.LenhCamHomNayKg > 0))
                                     {
                                         decimal bao25 = Math.Round(b.LenhCamHomNayKg / 25m, 1);
                                         <div class="mt-2 px-2 py-1 rounded-2 bg-success-subtle text-success-emphasis small d-inline-flex align-items-center gap-2">
@@ -191,7 +205,7 @@
                                                 @(b.LenhCamTuKeHoachTuan ? "Lệnh cám tuần chia hôm nay:" : "Định mức gợi ý hôm nay:")
                                                 <strong>@b.LenhCamHomNayKg.ToString("N1") kg</strong> (~@bao25.ToString("0.0") bao 25kg)
                                             </span>
-                                            @if (!b.DaCapCamHomNay)
+                                            @if (b.LenhCamHomNayKg > 0 && !b.DaCapCamHomNay)
                                             {
                                                 <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@b.LoId" asp-route-autoFill="true" class="btn btn-xs btn-success py-0 px-2 fw-semibold" style="font-size: 0.75rem;">
                                                     Xác nhận theo lệnh

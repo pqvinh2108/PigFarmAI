@@ -2,24 +2,54 @@
 
 @{
     ViewData["Title"] = "Báo cáo tổng hợp trang trại";
+    var totalMoDan = Model.Items.Sum(x => x.SoMoDan);
+    var totalChet = Model.Items.Sum(x => x.SoChet);
+    var totalFeedBags25 = Math.Round(Model.TongCamKg / 25m, 1);
+
+    var today = DateOnly.FromDateTime(DateTime.Today);
+    var activePreset = "all";
+    if (Model.HasDateFilter)
+    {
+        if (Model.DenNgay == today && Model.TuNgay == today.AddDays(-6)) activePreset = "7d";
+        else if (Model.DenNgay == today && Model.TuNgay == today.AddDays(-29)) activePreset = "30d";
+        else if (Model.DenNgay == today && Model.TuNgay == new DateOnly(today.Year, today.Month, 1)) activePreset = "month";
+        else activePreset = "custom";
+    }
 }
 
 @{
     async Task RenderExport()
     {
-        <div id="report-export" data-filter-region class="d-flex flex-wrap gap-2">
+        <div id="report-export" data-filter-region class="d-flex flex-wrap align-items-center gap-2">
             @if (ViewData.ModelState.IsValid)
             {
-                <a asp-action="ExportExcel" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
-                   asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
-                   class="btn btn-farm-primary shadow-sm">
-                    <i class="bi bi-file-earmark-spreadsheet me-1"></i> Xuất Excel
-                </a>
-                <a asp-action="ExportPdf" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
-                   asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
-                   class="btn btn-farm-outline">
-                    <i class="bi bi-file-earmark-pdf me-1"></i> Xuất PDF
-                </a>
+                <div class="btn-group shadow-sm">
+                    <a asp-action="ExportExcel" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
+                       asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
+                       class="btn btn-farm-primary btn-sm">
+                        <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Xuất Excel
+                    </a>
+                    <button type="button" class="btn btn-farm-primary btn-sm dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Tùy chọn định dạng xuất báo cáo khác">
+                        <span class="visually-hidden">Định dạng khác</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border">
+                        <li>
+                            <a asp-action="ExportPdf" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
+                               asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
+                               class="dropdown-item small d-flex align-items-center gap-2">
+                                <i class="bi bi-file-earmark-pdf text-danger" aria-hidden="true"></i>Xuất bản in PDF
+                            </a>
+                        </li>
+                        <li>
+                            <a asp-action="ExportCsv" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
+                               asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
+                               class="dropdown-item small d-flex align-items-center gap-2">
+                                <i class="bi bi-filetype-csv text-secondary" aria-hidden="true"></i>Xuất dữ liệu CSV
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+
                 var reportAiScope = Model.LoIdFilter.HasValue
                     ? PigFarmAI.Web.Models.Constants.PhamViAIConstants.MotLo
                     : (User.IsInRole(PigFarmAI.Web.Models.Constants.AppRoles.ChuTrai)
@@ -29,13 +59,13 @@
                     ? $"Nhận xét nhanh báo cáo kỹ thuật kỳ {Model.TuNgay:dd/MM/yyyy} đến {Model.DenNgay:dd/MM/yyyy}: tồn đàn, cám, hao hụt, FCR, ADG và đề xuất cải thiện khẩu phần."
                     : "Nhận xét nhanh báo cáo kỹ thuật hiện tại: so sánh FCR, ADG, tỷ lệ hao hụt giữa các lô, chỉ ra lô cần chú ý và đề xuất cải thiện.";
                 <button type="button"
-                        class="btn btn-outline-success fw-semibold"
+                        class="btn btn-outline-success btn-sm fw-semibold"
                         data-ai-commentary-trigger="report"
                         data-ai-scope="@reportAiScope"
                         data-ai-lo-id="@Model.LoIdFilter"
                         data-ai-stream-url="@Url.Action("AskStream", "TroLyAI")"
                         data-ai-prompt="@reportAiPrompt">
-                    <i class="bi bi-stars me-1"></i> AI nhận xét báo cáo
+                    <i class="bi bi-stars me-1" aria-hidden="true"></i>AI nhận xét báo cáo
                 </button>
             }
         </div>
@@ -43,394 +73,525 @@
 
     void RenderMetrics()
     {
-    <div id="report-metrics" data-filter-region class="metric-grid mb-4">
-        <article class="metric-card metric-featured">
-            <div class="metric-label">@(Model.HasDateFilter ? "Tồn đàn cuối kỳ" : "Tồn đàn hiện tại") <i class="bi bi-collection"></i></div>
-            <div class="metric-value">@Model.TongTonHienTai.ToString("N0")<span>con</span></div>
-            <div class="metric-caption">Trong @Model.TongSoLo lô | Tỉ lệ sống: <strong>@Model.TyLeSongChung.ToString("0.0")%</strong></div>
-        </article>
-        <article class="metric-card">
-            <div class="metric-label">Tăng trọng mỗi ngày (ADG) <i class="bi bi-speedometer2 text-info"></i></div>
-            <div class="metric-value @(Model.AdgBinhQuanToanTrai < 0 ? "text-danger-emphasis" : "")">
-                @(Model.AdgBinhQuanToanTrai?.ToString("N0") ?? "—")<span>g/con/ngày</span>
-            </div>
-            <div class="metric-caption">
-                @(Model.SoLoTinhAdg > 0 ? $"Trung bình của {Model.SoLoTinhAdg}/{Model.TongSoLo} lô" : "Chưa đủ hai mốc khối lượng")
-                @if (Model.AdgBinhQuanToanTrai < 0)
-                {
-                    <span class="d-block text-danger-emphasis">Giảm cân · Kiểm tra mốc cân</span>
-                }
-            </div>
-        </article>
-        <article class="metric-card">
-            <div class="metric-label">Hiệu quả sử dụng cám (FCR) <i class="bi bi-graph-up-arrow text-primary"></i></div>
-            <div class="metric-value">
-                @(Model.FcrBinhQuanToanTrai.HasValue ? Model.FcrBinhQuanToanTrai.Value.ToString("N2") : "—")<span>kg cám/kg tăng</span>
-            </div>
-            <div class="metric-caption">
-                @if (Model.FcrBinhQuanToanTrai.HasValue)
-                {
-                    <span>@Model.TongCamTinhFcrKg.ToString("N1") kg cám / @Model.TongKgTangTrong?.ToString("N1") kg tăng</span>
-                    <span class="d-block">Tổng hợp từ @Model.SoLoTinhFcr/@Model.TongSoLo lô</span>
-                }
-                else
-                {
-                    <span>Chưa có lô đủ dữ liệu để tính FCR</span>
-                }
-            </div>
-        </article>
-        <article class="metric-card">
-            <div class="metric-label">Tổng cám đã cấp <i class="bi bi-bag-check"></i></div>
-            <div class="metric-value">@Model.TongCamKg.ToString("N1")<span>kg</span></div>
-            <div class="metric-caption">Đã xuất bán: @Model.TongXuatBan.ToString("N0") con (@Model.TongKgXuatBan.ToString("N1") kg)</div>
-        </article>
-    </div>
+        <div id="report-metrics" data-filter-region class="report-kpi-grid mb-3">
+            <article class="report-kpi-card report-kpi-card--featured">
+                <div class="report-kpi-head">
+                    <span class="report-kpi-label">@(Model.HasDateFilter ? "Tồn đàn cuối kỳ" : "Tồn đàn hiện tại")</span>
+                    <span class="report-kpi-icon report-kpi-icon--primary" aria-hidden="true">
+                        <i class="bi bi-collection"></i>
+                    </span>
+                </div>
+                <div class="report-kpi-value">
+                    @Model.TongTonHienTai.ToString("N0")
+                    <span class="report-kpi-unit">con</span>
+                </div>
+                <div class="report-kpi-meta">
+                    <span>Trong <strong>@Model.TongSoLo lô</strong> · Chết @totalChet.ToString("N0")</span>
+                    <span class="badge bg-white text-success border border-success-subtle">Sống @Model.TyLeSongChung.ToString("0.0")%</span>
+                </div>
+            </article>
+
+            <article class="report-kpi-card">
+                <div class="report-kpi-head">
+                    <span class="report-kpi-label">Tăng trọng mỗi ngày (ADG)</span>
+                    <span class="report-kpi-icon report-kpi-icon--info" aria-hidden="true">
+                        <i class="bi bi-speedometer2"></i>
+                    </span>
+                </div>
+                <div class="report-kpi-value @(Model.AdgBinhQuanToanTrai < 0 ? "text-danger" : "")">
+                    @(Model.AdgBinhQuanToanTrai?.ToString("N0") ?? "—")
+                    <span class="report-kpi-unit">g/con/ngày</span>
+                </div>
+                <div class="report-kpi-meta">
+                    @if (Model.AdgBinhQuanToanTrai < 0)
+                    {
+                        <span class="text-danger fw-semibold">Giảm cân · Kiểm tra mốc cân</span>
+                    }
+                    else if (Model.SoLoTinhAdg > 0)
+                    {
+                        <span>TB từ <strong>@Model.SoLoTinhAdg/@Model.TongSoLo lô</strong></span>
+                        <span class="text-muted">Chuẩn 650–800g</span>
+                    }
+                    else
+                    {
+                        <span>Chưa đủ 2 mốc cân mẫu</span>
+                        <span class="text-muted">Chuẩn 650–800g</span>
+                    }
+                </div>
+            </article>
+
+            <article class="report-kpi-card">
+                <div class="report-kpi-head">
+                    <span class="report-kpi-label">Hiệu quả sử dụng cám (FCR)</span>
+                    <span class="report-kpi-icon report-kpi-icon--info" aria-hidden="true">
+                        <i class="bi bi-graph-up-arrow"></i>
+                    </span>
+                </div>
+                <div class="report-kpi-value @(Model.FcrBinhQuanToanTrai > 3.0m ? "text-danger" : "")">
+                    @(Model.FcrBinhQuanToanTrai.HasValue ? Model.FcrBinhQuanToanTrai.Value.ToString("N2") : "—")
+                    <span class="report-kpi-unit">kg/kg tăng</span>
+                </div>
+                <div class="report-kpi-meta">
+                    @if (Model.FcrBinhQuanToanTrai.HasValue)
+                    {
+                        <span>@Model.TongCamTinhFcrKg.ToString("N0") kg / @Model.TongKgTangTrong?.ToString("N0") kg</span>
+                        <span>@Model.SoLoTinhFcr/@Model.TongSoLo lô</span>
+                    }
+                    else
+                    {
+                        <span>Chưa đủ dữ liệu cân mẫu</span>
+                        <span class="text-muted">Mục tiêu ≤ 2.60</span>
+                    }
+                </div>
+            </article>
+
+            <article class="report-kpi-card">
+                <div class="report-kpi-head">
+                    <span class="report-kpi-label">Tổng cám đã cấp</span>
+                    <span class="report-kpi-icon report-kpi-icon--warning" aria-hidden="true">
+                        <i class="bi bi-bag-check"></i>
+                    </span>
+                </div>
+                <div class="report-kpi-value">
+                    @Model.TongCamKg.ToString("N1")
+                    <span class="report-kpi-unit">kg</span>
+                </div>
+                <div class="report-kpi-meta">
+                    <span>~<strong>@totalFeedBags25.ToString("N1")</strong> bao 25kg</span>
+                    <span>Xuất: @Model.TongXuatBan.ToString("N0") con (@Model.TongKgXuatBan.ToString("N0") kg)</span>
+                </div>
+            </article>
+        </div>
     }
 
     async Task RenderFilters()
     {
-    <div class="filter-toolbar mb-4">
-        <form asp-action="Index" method="get" data-async-filter class="farm-mobile-filter d-flex flex-wrap align-items-center gap-3 w-100">
-            <div class="search-input-wrapper flex-grow-1" style="max-width: 320px;">
-                <i class="bi bi-search"></i>
-                <input type="text" class="form-control" placeholder="Tìm mã lô, tên chuồng..." data-table-search="tableBaoCaoLo">
-            </div>
+        <div class="report-filter-card">
+            <form asp-action="Index" method="get" data-async-filter id="reportFilterForm" class="w-100">
+                <div class="report-filter-top">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="small fw-semibold text-secondary">Kỳ nhanh:</span>
+                        <div class="report-preset-group" role="group" aria-label="Chọn nhanh khoảng thời gian báo cáo">
+                            <button type="button" class="report-preset-btn @(activePreset == "all" ? "is-active" : "")" data-report-preset="all">Tất cả</button>
+                            <button type="button" class="report-preset-btn @(activePreset == "7d" ? "is-active" : "")" data-report-preset="7d">7 ngày</button>
+                            <button type="button" class="report-preset-btn @(activePreset == "30d" ? "is-active" : "")" data-report-preset="30d">30 ngày</button>
+                            <button type="button" class="report-preset-btn @(activePreset == "month" ? "is-active" : "")" data-report-preset="month">Tháng này</button>
+                        </div>
+                    </div>
 
-            <div class="d-flex align-items-center gap-2">
-                <label for="reportStatus" class="small fw-semibold text-secondary mb-0">Trạng thái lô</label>
-                <select id="reportStatus" name="trangThai" class="form-select form-select-sm" style="width: 160px;">
-                    <option value="all" selected="@(Model.TrangThaiFilter == "all")">Tất cả lô nuôi</option>
-                    <option value="active" selected="@(Model.TrangThaiFilter == "active")">Đang nuôi</option>
-                    <option value="closed" selected="@(Model.TrangThaiFilter == "closed")">Đã kết thúc</option>
-                </select>
-            </div>
+                    <div id="report-count" data-filter-region class="text-muted small">
+                        @if (ViewData.ModelState.IsValid)
+                        {
+                            <span class="badge bg-light text-dark border">Hiển thị <strong>@Model.Items.Count</strong> lô nuôi</span>
+                        }
+                        else
+                        {
+                            <div asp-validation-summary="All" class="text-danger mb-0" role="alert"></div>
+                        }
+                    </div>
+                </div>
 
-            <div class="d-flex align-items-center gap-2">
-                <label for="reportBatch" class="small fw-semibold text-secondary mb-0">Lô</label>
-                <select id="reportBatch" name="loId" class="form-select form-select-sm" style="width: 150px;">
-                    <option value="">Tất cả lô</option>
-                    @foreach (var batch in Model.LoOptions)
-                    {
-                        <option value="@batch.Id" selected="@(Model.LoIdFilter == batch.Id)">@batch.Code</option>
-                    }
-                </select>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <label for="reportFrom" class="small fw-semibold text-secondary mb-0 text-nowrap">Từ ngày</label>
-                <input id="reportFrom" name="tuNgay" type="date" class="form-control form-control-sm"
-                       value="@Model.TuNgay?.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <label for="reportTo" class="small fw-semibold text-secondary mb-0 text-nowrap">Đến ngày</label>
-                <input id="reportTo" name="denNgay" type="date" class="form-control form-control-sm"
-                       value="@Model.DenNgay?.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
-            </div>
-            <button type="submit" class="btn btn-sm btn-farm-primary">Áp dụng</button>
-            <a asp-action="Index" data-filter-reset class="btn btn-sm btn-farm-outline">Xóa bộ lọc</a>
+                <div class="report-filter-fields">
+                    <div>
+                        <label for="reportStatus" class="report-field-label">Trạng thái lô</label>
+                        <select id="reportStatus" name="trangThai" class="form-select form-select-sm">
+                            <option value="all" selected="@(Model.TrangThaiFilter == "all")">Tất cả lô nuôi</option>
+                            <option value="active" selected="@(Model.TrangThaiFilter == "active")">Đang nuôi</option>
+                            <option value="closed" selected="@(Model.TrangThaiFilter == "closed")">Đã kết thúc</option>
+                        </select>
+                    </div>
 
-            <div id="report-count" data-filter-region class="ms-auto text-muted small">
-                @if (ViewData.ModelState.IsValid)
-                {
-                    <span>Hiển thị <strong>@Model.Items.Count</strong> lô nuôi</span>
-                }
-                else
-                {
-                    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
-                }
-            </div>
-        </form>
-    </div>
+                    <div>
+                        <label for="reportBatch" class="report-field-label">Lô nuôi</label>
+                        <select id="reportBatch" name="loId" class="form-select form-select-sm">
+                            <option value="">Tất cả lô</option>
+                            @foreach (var batch in Model.LoOptions)
+                            {
+                                <option value="@batch.Id" selected="@(Model.LoIdFilter == batch.Id)">@batch.Code</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="reportFrom" class="report-field-label">Từ ngày</label>
+                        <input id="reportFrom" name="tuNgay" type="date" class="form-control form-control-sm"
+                               value="@Model.TuNgay?.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+
+                    <div>
+                        <label for="reportTo" class="report-field-label">Đến ngày</label>
+                        <input id="reportTo" name="denNgay" type="date" class="form-control form-control-sm"
+                               value="@Model.DenNgay?.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="submit" class="btn btn-sm btn-farm-primary">
+                            <i class="bi bi-funnel me-1" aria-hidden="true"></i>Áp dụng
+                        </button>
+                        <a asp-action="Index" data-filter-reset class="btn btn-sm btn-outline-secondary">Đặt lại</a>
+                    </div>
+                </div>
+            </form>
+        </div>
     }
 
     async Task RenderResults()
     {
-    <div id="report-results" data-filter-region>
-    @if (Model.HasDateFilter)
-    {
-        <p class="text-muted small">Mở đàn, chết, xuất bán và lượng cám tính trong khoảng đã chọn. Tồn đàn, tỷ lệ sống, ADG và FCR tính lũy kế đến cuối kỳ. Trạng thái lô là trạng thái hiện tại.</p>
-    }
-    <!-- Bảng Báo Cáo Kỹ Thuật Tổng Hợp -->
-    <div class="card-modern">
-        <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Báo cáo theo lô">
-            <table class="table-farm mb-0" id="tableBaoCaoLo">
-                <thead>
-                    <tr>
-                        <th>LÔ NUÔI / CHUỒNG</th>
-                        <th class="text-center">TRẠNG THÁI</th>
-                        <th class="text-center">NGÀY NUÔI</th>
-                        <th class="text-end">MỞ ĐÀN</th>
-                        <th class="text-end">CÂN MẪU GẦN NHẤT (BQ)</th>
-                        <th class="text-end">TỒN ĐÀN</th>
-                        <th class="text-end">CHẾT (SỐNG)</th>
-                        <th class="text-end">ADG (G/CON/NGÀY)</th>
-                        <th class="text-end">FCR (KG/KG)</th>
-                        <th class="text-end">XUẤT BÁN</th>
-                        <th class="text-end">CÁM (KG)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (!Model.Items.Any())
-                    {
-                        <tr>
-                            <td colspan="11" class="text-center py-5 text-muted">
-                                Chưa có dữ liệu lô nuôi trong phạm vi bộ lọc.
-                            </td>
-                        </tr>
-                    }
-                    @foreach (var item in Model.Items)
-                    {
-                        <tr>
-                            <td>
-                                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@item.LoId" class="table-code">@item.MaLo</a>
-                                <small class="d-block text-muted">@item.MaChuong - @item.TenChuong</small>
-                            </td>
-                            <td class="text-center">
-                                @if (item.DangHoatDong)
-                                {
-                                    <span class="badge-status active">Đang nuôi</span>
-                                }
-                                else
-                                {
-                                    <span class="badge-status nhap">Đã kết thúc</span>
-                                }
-                            </td>
-                            <td class="text-center">
-                                <span class="fw-semibold">@item.SoNgayNuoi</span> ngày
-                            </td>
-                            <td class="text-end">
-                                <span class="fw-semibold text-dark">@item.SoMoDan.ToString("N0") con</span>
-                                @if (item.TrongLuongGiongBinhQuan.HasValue)
-                                {
-                                    <small class="d-block text-muted">BQ @item.TrongLuongGiongBinhQuan.Value.ToString("N1") kg/con</small>
-                                }
-                            </td>
-                            <td class="text-end">
-                                @if (item.KhoiLuongCanMauGanNhatKg.HasValue)
-                                {
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                        @item.KhoiLuongCanMauGanNhatKg.Value.ToString("N1") kg/con
-                                    </span>
-                                    @if (item.NgayCanMauGanNhat.HasValue)
-                                    {
-                                        <small class="d-block text-muted" style="font-size: 0.72rem;">@item.NgayCanMauGanNhat.Value.ToString("dd/MM")</small>
-                                    }
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
-                            </td>
-                            <td class="text-end fw-bold text-dark fs-6">
-                                @item.TonHienTai.ToString("N0")
-                                @if (Model.HasDateFilter)
-                                {
-                                    <small class="d-block text-muted">Đầu kỳ @item.TonDauKy.ToString("N0")</small>
-                                }
-                            </td>
-                            <td class="text-end">
-                                <span class="text-danger fw-semibold">@item.SoChet.ToString("N0")</span>
-                                <small class="d-block text-success fw-medium">@item.TyLeSong.ToString("0.0")% sống</small>
-                            </td>
-                            <td class="text-end">
-                                @if (item.AdgGramNgay.HasValue)
-                                {
-                                    <span class="badge @(item.AdgGramNgay < 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-info-subtle text-info-emphasis") border">
-                                        @item.AdgGramNgay.Value.ToString("N0")
-                                    </span>
-                                    @if (item.AdgGramNgay < 0)
-                                    {
-                                        <small class="d-block text-danger-emphasis">Kiểm tra mốc cân</small>
-                                    }
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
-                            </td>
-                            <td class="text-end">
-                                @if (item.Fcr.HasValue)
-                                {
-                                    <strong class="text-dark">
-                                        @item.Fcr.Value.ToString("N2")
-                                    </strong>
-                                    <small class="d-block text-muted text-nowrap">
-                                        @(item.FcrIsFinal ? "Cuối lứa" : "Đến mốc cân") @item.FcrThrough?.ToString("dd/MM HH:mm")
-                                    </small>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
-                            </td>
-                            <td class="text-end">
-                                @if (item.SoXuatBan > 0)
-                                {
-                                    <strong class="text-primary">@item.SoXuatBan.ToString("N0") con</strong>
-                                    <small class="d-block text-muted">BQ @item.TrongLuongBinhQuanXuat.ToString("0.0") kg/con</small>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
-                            </td>
-                            <td class="text-end fw-semibold">
-                                @item.TongCamKg.ToString("N1")
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-        <div class="card-footer-modern bg-light p-3 small text-muted d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div>
-                <i class="bi bi-info-circle me-1"></i>
-                ADG tính theo g/con/ngày. FCR tính theo kg cám cho mỗi kg tăng trọng.
-            </div>
-            <div>
-                Dữ liệu được đối soát tự động từ <strong>Sổ phát sinh</strong> & <strong>Phiếu chính thức</strong>.
-            </div>
-        </div>
-    </div>
+        <div id="report-results" data-filter-region>
+            @if (Model.HasDateFilter)
+            {
+                <div class="alert alert-light border small text-secondary py-2 px-3 mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-calendar-range text-success" aria-hidden="true"></i>
+                    <span>
+                        Đang xem kỳ <strong>@Model.TuNgay?.ToString("dd/MM/yyyy") – @Model.DenNgay?.ToString("dd/MM/yyyy")</strong>:
+                        mở đàn, chết, xuất bán và cám tính trong khoảng đã chọn; tồn đàn, tỷ lệ sống, ADG và FCR tính lũy kế đến cuối kỳ.
+                    </span>
+                </div>
+            }
 
-    @if (!Model.HasDateFilter)
-    {
-    <div class="card-modern mt-4">
-        <div class="card-header-modern py-3 d-flex justify-content-between align-items-center">
-            <h6 class="card-title-modern mb-0">
-                <i class="bi bi-basket2 text-warning me-2"></i>
-                <span>Đối Soát Cám 7 Ngày Gần Nhất & Hạn Mức Cám Tháng (@DateTime.Today.ToString("MM/yyyy"))</span>
-            </h6>
-            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
-                Kiểm soát 70% chi phí thức ăn
-            </span>
+            <!-- Bảng Báo Cáo Kỹ Thuật Tổng Hợp -->
+            <div class="card-modern">
+                <div class="card-header-modern flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <h2 class="h6 card-title-modern mb-0">
+                            <i class="bi bi-table text-success" aria-hidden="true"></i>
+                            <span>Hiệu suất kỹ thuật theo từng lô</span>
+                        </h2>
+                        <span class="badge bg-light text-secondary border">@Model.Items.Count lô</span>
+                    </div>
+                    <div class="ledger-search-wrap">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <input type="search" class="form-control form-control-sm ledger-search-input"
+                               placeholder="Tìm nhanh mã lô, tên chuồng..."
+                               aria-label="Tìm nhanh mã lô hoặc tên chuồng trong bảng báo cáo"
+                               data-table-search="tableBaoCaoLo">
+                    </div>
+                </div>
+
+                <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Báo cáo hiệu suất kỹ thuật theo lô">
+                    <table class="table-farm report-table mb-0" id="tableBaoCaoLo">
+                        <thead>
+                            <tr>
+                                <th>Lô nuôi / Chuồng</th>
+                                <th class="text-center">Trạng thái</th>
+                                <th class="text-center">Ngày nuôi</th>
+                                <th class="text-end">Mở đàn</th>
+                                <th class="text-end">Cân mẫu BQ</th>
+                                <th class="text-end">Tồn đàn</th>
+                                <th class="text-end">Hao hụt / Sống</th>
+                                <th class="text-end">ADG (g/ngày)</th>
+                                <th class="text-end">FCR</th>
+                                <th class="text-end">Xuất bán</th>
+                                <th class="text-end">Cám (kg)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.Items.Any())
+                            {
+                                <tr>
+                                    <td colspan="11" class="text-center py-5 text-muted">
+                                        <i class="bi bi-bar-chart fs-2 d-block mb-2 text-muted" aria-hidden="true"></i>
+                                        Chưa có dữ liệu lô nuôi trong phạm vi bộ lọc.
+                                    </td>
+                                </tr>
+                            }
+                            @foreach (var item in Model.Items)
+                            {
+                                var mortRate = item.SoMoDan > 0 ? (decimal)item.SoChet * 100m / item.SoMoDan : 0m;
+                                var isHighMort = mortRate > 3.0m;
+                                <tr class="@(isHighMort ? "report-row--alert" : "")">
+                                    <td>
+                                        <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@item.LoId" class="table-code">@item.MaLo</a>
+                                        <small class="d-block text-muted">@item.TenChuong</small>
+                                    </td>
+                                    <td class="text-center">
+                                        @if (item.DangHoatDong)
+                                        {
+                                            <span class="badge-status active">Đang nuôi</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-status nhap">Đã kết thúc</span>
+                                        }
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="fw-semibold">@item.SoNgayNuoi</span> <span class="text-muted small">ngày</span>
+                                    </td>
+                                    <td class="text-end">
+                                        <span class="fw-semibold text-dark">@item.SoMoDan.ToString("N0")</span>
+                                        @if (item.TrongLuongGiongBinhQuan.HasValue)
+                                        {
+                                            <small class="d-block text-muted">BQ @item.TrongLuongGiongBinhQuan.Value.ToString("N1") kg</small>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        @if (item.KhoiLuongCanMauGanNhatKg.HasValue)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                                @item.KhoiLuongCanMauGanNhatKg.Value.ToString("N1") kg
+                                            </span>
+                                            @if (item.NgayCanMauGanNhat.HasValue)
+                                            {
+                                                <small class="d-block text-muted" style="font-size: 0.72rem;">@item.NgayCanMauGanNhat.Value.ToString("dd/MM")</small>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                    <td class="text-end fw-bold text-dark">
+                                        @item.TonHienTai.ToString("N0")
+                                        @if (Model.HasDateFilter)
+                                        {
+                                            <small class="d-block text-muted fw-normal">Đầu kỳ @item.TonDauKy.ToString("N0")</small>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        <span class="@(item.SoChet > 0 ? "text-danger fw-semibold" : "text-muted")">@item.SoChet.ToString("N0")</span>
+                                        <small class="d-block @(isHighMort ? "text-danger fw-semibold" : "text-success fw-medium")">
+                                            @item.TyLeSong.ToString("0.0")% sống
+                                        </small>
+                                    </td>
+                                    <td class="text-end">
+                                        @if (item.AdgGramNgay.HasValue)
+                                        {
+                                            <span class="badge @(item.AdgGramNgay < 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-info-subtle text-info-emphasis") border">
+                                                @item.AdgGramNgay.Value.ToString("N0")
+                                            </span>
+                                            @if (item.AdgGramNgay < 0)
+                                            {
+                                                <small class="d-block text-danger-emphasis">Kiểm tra mốc cân</small>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        @if (item.Fcr.HasValue)
+                                        {
+                                            var fcrClass = item.Fcr.Value <= 2.6m
+                                                ? "text-success"
+                                                : (item.Fcr.Value <= 3.0m ? "text-warning-emphasis" : "text-danger");
+                                            <strong class="@fcrClass">@item.Fcr.Value.ToString("N2")</strong>
+                                            <small class="d-block text-muted text-nowrap" style="font-size: 0.72rem;">
+                                                @(item.FcrIsFinal ? "Cuối lứa" : "Mốc cân") @item.FcrThrough?.ToString("dd/MM")
+                                            </small>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        @if (item.SoXuatBan > 0)
+                                        {
+                                            <strong class="text-primary">@item.SoXuatBan.ToString("N0") con</strong>
+                                            <small class="d-block text-muted">BQ @item.TrongLuongBinhQuanXuat.ToString("0.0") kg</small>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                    <td class="text-end fw-semibold">
+                                        @item.TongCamKg.ToString("N1")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        @if (Model.Items.Any())
+                        {
+                            <tfoot>
+                                <tr>
+                                    <td colspan="3">Tổng hợp (@Model.Items.Count lô)</td>
+                                    <td class="text-end">@totalMoDan.ToString("N0")</td>
+                                    <td class="text-end text-muted fw-normal">—</td>
+                                    <td class="text-end">@Model.TongTonHienTai.ToString("N0")</td>
+                                    <td class="text-end">
+                                        <span class="@(totalChet > 0 ? "text-danger" : "text-muted")">@totalChet.ToString("N0")</span>
+                                        <small class="d-block text-success fw-semibold">@Model.TyLeSongChung.ToString("0.0")% sống</small>
+                                    </td>
+                                    <td class="text-end">@(Model.AdgBinhQuanToanTrai?.ToString("N0") ?? "—")</td>
+                                    <td class="text-end">@(Model.FcrBinhQuanToanTrai.HasValue ? Model.FcrBinhQuanToanTrai.Value.ToString("N2") : "—")</td>
+                                    <td class="text-end">@(Model.TongXuatBan > 0 ? $"{Model.TongXuatBan:N0} con" : "—")</td>
+                                    <td class="text-end">@Model.TongCamKg.ToString("N1")</td>
+                                </tr>
+                            </tfoot>
+                        }
+                    </table>
+                </div>
+
+                <div class="card-footer-modern bg-light p-3 small text-muted d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <i class="bi bi-shield-check text-success me-1" aria-hidden="true"></i>
+                        Đối soát tự động từ <strong>Sổ phát sinh</strong> &amp; <strong>Phiếu chính thức</strong>.
+                    </div>
+                    <div>
+                        Dòng nền đỏ nhạt là lô có tỷ lệ hao hụt vượt ngưỡng 3%.
+                    </div>
+                </div>
+            </div>
+
+            @if (!Model.HasDateFilter)
+            {
+                var feedRows = Model.Items
+                    .Where(x => x.DangHoatDong || x.CamTuanThucTeKg > 0 || x.CamDaDungTrongThangKg > 0)
+                    .ToList();
+
+                <div class="card-modern mt-4">
+                    <div class="card-header-modern py-3 flex-wrap gap-2">
+                        <h2 class="h6 card-title-modern mb-0">
+                            <i class="bi bi-basket2 text-warning-emphasis me-1" aria-hidden="true"></i>
+                            <span>Đối soát cám 7 ngày gần nhất &amp; hạn mức tháng @DateTime.Today.ToString("MM/yyyy")</span>
+                        </h2>
+                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
+                            Kiểm soát định mức thức ăn (@feedRows.Count lô)
+                        </span>
+                    </div>
+                    <div class="table-responsive-modern">
+                        <table class="table-farm report-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Lô nuôi</th>
+                                    <th class="text-end">Thực cấp 7 ngày</th>
+                                    <th class="text-end">Định mức 7 ngày</th>
+                                    <th class="text-center">Độ lệch tuần</th>
+                                    <th class="text-end">Đã dùng tháng này</th>
+                                    <th class="text-end">Tồn quỹ tháng</th>
+                                    <th class="text-end">Hạn mức tháng &amp; chia 4 tuần</th>
+                                    <th class="text-end">Quyết toán</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!feedRows.Any())
+                                {
+                                    <tr>
+                                        <td colspan="8" class="text-center py-4 text-muted">
+                                            Chưa có lô phát sinh tiêu thụ cám trong tháng hiện tại.
+                                        </td>
+                                    </tr>
+                                }
+                                @foreach (var item in feedRows)
+                                {
+                                    decimal diffWeek = item.CamTuanThucTeKg - item.CamTuanDinhMucKg;
+                                    decimal diffPct = item.CamTuanDinhMucKg > 0 ? Math.Round(diffWeek / item.CamTuanDinhMucKg * 100m, 1) : 0m;
+                                    double quotaUsedPct = item.HanMucCamThangKg > 0 ? Math.Round((double)(item.CamDaDungTrongThangKg / item.HanMucCamThangKg * 100m), 1) : 0d;
+                                    double quotaBarWidth = Math.Clamp(quotaUsedPct, 0, 100);
+                                    string quotaFillClass = quotaUsedPct > 100
+                                        ? "report-quota-fill--danger"
+                                        : quotaUsedPct >= 85 ? "report-quota-fill--warn" : "";
+                                    <tr>
+                                        <td>
+                                            <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@item.LoId" class="fw-bold text-success text-decoration-none">@item.MaLo</a>
+                                            <div class="small text-muted">@item.TenChuong · @item.TonHienTai.ToString("N0") con</div>
+                                        </td>
+                                        <td class="text-end fw-semibold">@item.CamTuanThucTeKg.ToString("N1") kg</td>
+                                        <td class="text-end text-muted">@item.CamTuanDinhMucKg.ToString("N1") kg</td>
+                                        <td class="text-center">
+                                            @if (item.CamTuanDinhMucKg > 0)
+                                            {
+                                                if (Math.Abs(diffPct) <= 10m)
+                                                {
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle">@((diffWeek >= 0 ? "+" : ""))@diffPct.ToString("0.0")% · Chuẩn</span>
+                                                }
+                                                else if (diffPct > 10m)
+                                                {
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">+@diffPct.ToString("0.0")% (+@diffWeek.ToString("N1") kg)</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle">@diffPct.ToString("0.0")% · Thiếu</span>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">—</span>
+                                            }
+                                        </td>
+                                        <td class="text-end">
+                                            <span class="fw-semibold">@item.CamDaDungTrongThangKg.ToString("N1") kg</span>
+                                            @if (item.HanMucCamThangKg > 0)
+                                            {
+                                                <div class="report-quota-bar" role="progressbar" aria-valuenow="@quotaBarWidth" aria-valuemin="0" aria-valuemax="100" aria-label="Tỷ lệ sử dụng hạn mức cám tháng">
+                                                    <div class="report-quota-fill @quotaFillClass" style="width: @quotaBarWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                                                </div>
+                                                <div class="small text-muted">@quotaUsedPct.ToString("0.0")% quỹ</div>
+                                            }
+                                        </td>
+                                        <td class="text-end">
+                                            @{
+                                                decimal camDu = item.CamDuThangKg;
+                                                decimal duBao25 = Math.Round(camDu / 25m, 1);
+                                            }
+                                            @if (item.HanMucCamThangKg > 0)
+                                            {
+                                                if (camDu >= 0)
+                                                {
+                                                    <span class="fw-bold text-success">+@camDu.ToString("N1") kg</span>
+                                                    <div class="small text-muted">~@duBao25.ToString("0.0") bao 25kg</div>
+                                                }
+                                                else
+                                                {
+                                                    <span class="fw-bold text-danger">@camDu.ToString("N1") kg</span>
+                                                    <div class="small text-danger">Vượt hạn mức</div>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">Chưa cấp quỹ</span>
+                                            }
+                                        </td>
+                                        <td class="text-end">
+                                            <div class="d-inline-flex flex-column align-items-end gap-1">
+                                                @{ decimal totalW = item.Week1Kg + item.Week2Kg + item.Week3Kg + item.Week4Kg; }
+                                                @if (User.IsInRole("CHUTRAI") && item.DangHoatDong)
+                                                {
+                                                    <form asp-action="SetMonthlyFeedQuota" method="post" class="d-inline-flex align-items-center justify-content-end gap-1">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="loId" value="@item.LoId" />
+                                                        <input type="number" step="0.1" min="@totalW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)" max="1000000" required name="quotaKg" aria-label="Hạn mức cám tháng cho lô @item.MaLo (kg)" value="@item.HanMucCamThangKg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm text-end" style="width: 96px;" />
+                                                        <button type="submit" class="btn btn-sm btn-outline-primary" title="Lưu hạn mức cám tháng">Lưu</button>
+                                                    </form>
+                                                }
+                                                else
+                                                {
+                                                    <span class="fw-semibold">@item.HanMucCamThangKg.ToString("N1") kg</span>
+                                                }
+                                                @{
+                                                    var activeManagedLoIds = ViewBag.ActiveManagedLoIds as HashSet<long>;
+                                                    bool canAllocateWeekly = activeManagedLoIds == null || activeManagedLoIds.Contains(item.LoId);
+                                                }
+                                                @if (item.DangHoatDong && User.IsInRole("QUANLY") && canAllocateWeekly)
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary btn-chia-tuan"
+                                                            data-bs-toggle="modal" data-bs-target="#modalChiaTuan"
+                                                            data-loid="@item.LoId" data-malo="@item.MaLo"
+                                                            data-quota="@item.HanMucCamThangKg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                            data-w1="@item.Week1Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                            data-w2="@item.Week2Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                            data-w3="@item.Week3Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                                                            data-w4="@item.Week4Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)">
+                                                        <i class="bi bi-calendar-week me-1" aria-hidden="true"></i>@(totalW > 0 ? $"Đã chia {totalW:N1} kg" : "Chia 4 tuần")
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td class="text-end">
+                                            <a asp-controller="LoNuoi" asp-action="Settlement" asp-route-id="@item.LoId" class="btn btn-sm btn-outline-success">
+                                                <i class="bi bi-file-earmark-check me-1" aria-hidden="true"></i>Nghiệm thu
+                                            </a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
         </div>
-        <div class="table-responsive-modern">
-            <table class="table-farm align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>LÔ NUÔI</th>
-                        <th class="text-end">CÁM TUẦN THỰC CẤP</th>
-                        <th class="text-end">ĐỊNH MỨC CHUẨN 7 NGÀY</th>
-                        <th class="text-center">ĐỘ LỆCH TUẦN</th>
-                        <th class="text-end">ĐÃ DÙNG THÁNG NÀY</th>
-                        <th class="text-end">CÁM DƯ / TỒN QUỸ</th>
-                        <th class="text-end">HẠN MỨC THÁNG & CHIA 4 TUẦN</th>
-                        <th class="text-end">QUYẾT TOÁN LÔ</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in Model.Items.Where(x => x.DangHoatDong || x.CamTuanThucTeKg > 0 || x.CamDaDungTrongThangKg > 0))
-                    {
-                        decimal diffWeek = item.CamTuanThucTeKg - item.CamTuanDinhMucKg;
-                        decimal diffPct = item.CamTuanDinhMucKg > 0 ? Math.Round(diffWeek / item.CamTuanDinhMucKg * 100m, 1) : 0m;
-                        double quotaUsedPct = item.HanMucCamThangKg > 0 ? Math.Round((double)(item.CamDaDungTrongThangKg / item.HanMucCamThangKg * 100m), 1) : 0d;
-                        <tr>
-                            <td>
-                                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@item.LoId" class="fw-bold text-success text-decoration-none">@item.MaLo</a>
-                                <div class="small text-muted">@item.TenChuong (@item.TonHienTai con)</div>
-                            </td>
-                            <td class="text-end fw-semibold">@item.CamTuanThucTeKg.ToString("N1") kg</td>
-                            <td class="text-end text-muted">@item.CamTuanDinhMucKg.ToString("N1") kg</td>
-                            <td class="text-center">
-                                @if (item.CamTuanDinhMucKg > 0)
-                                {
-                                    if (Math.Abs(diffPct) <= 10m)
-                                    {
-                                        <span class="badge bg-success-subtle text-success">@((diffWeek >= 0 ? "+" : ""))@diffPct.ToString("0.0")% (Chuẩn)</span>
-                                    }
-                                    else if (diffPct > 10m)
-                                    {
-                                        <span class="badge bg-danger-subtle text-danger">+@diffPct.ToString("0.0")% (Dư +@diffWeek.ToString("N1")kg)</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge bg-warning-subtle text-warning-emphasis">@diffPct.ToString("0.0")% (Thiếu)</span>
-                                    }
-                                }
-                                else
-                                {
-                                    <span class="text-muted small">—</span>
-                                }
-                            </td>
-                            <td class="text-end">
-                                <span class="fw-semibold">@item.CamDaDungTrongThangKg.ToString("N1") kg</span>
-                                @if (item.HanMucCamThangKg > 0)
-                                {
-                                    <div class="small text-muted">@quotaUsedPct.ToString("0.0")% quota</div>
-                                }
-                            </td>
-                            <td class="text-end">
-                                @{
-                                    decimal camDu = item.CamDuThangKg;
-                                    decimal duBao25 = Math.Round(camDu / 25m, 1);
-                                }
-                                @if (item.HanMucCamThangKg > 0)
-                                {
-                                    if (camDu >= 0)
-                                    {
-                                        <span class="fw-bold text-success">+@camDu.ToString("N1") kg</span>
-                                        <div class="small text-muted">~@duBao25.ToString("0.0") bao 25kg</div>
-                                    }
-                                    else
-                                    {
-                                        <span class="fw-bold text-danger">@camDu.ToString("N1") kg</span>
-                                        <div class="small text-danger">Vượt hạn mức</div>
-                                    }
-                                }
-                                else
-                                {
-                                    <span class="text-muted small">—</span>
-                                }
-                            </td>
-                            <td class="text-end">
-                                <div class="d-inline-flex flex-column align-items-end gap-1">
-                                    @{ decimal totalW = item.Week1Kg + item.Week2Kg + item.Week3Kg + item.Week4Kg; }
-                                    @if (User.IsInRole("CHUTRAI") && item.DangHoatDong)
-                                    {
-                                        <form asp-action="SetMonthlyFeedQuota" method="post" class="d-inline-flex align-items-center justify-content-end gap-1">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="loId" value="@item.LoId" />
-                                            <input type="number" step="0.1" min="@totalW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)" max="1000000" required name="quotaKg" aria-label="Hạn mức cám tháng (kg)" value="@item.HanMucCamThangKg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm text-end" style="width: 95px;" />
-                                            <button type="submit" class="btn btn-sm btn-outline-primary" title="Lưu hạn mức cám tháng">Lưu</button>
-                                        </form>
-                                    }
-                                    else
-                                    {
-                                        <span class="fw-semibold">@item.HanMucCamThangKg.ToString("N1") kg</span>
-                                    }
-                                    @{
-                                        var activeManagedLoIds = ViewBag.ActiveManagedLoIds as HashSet<long>;
-                                        bool canAllocateWeekly = activeManagedLoIds == null || activeManagedLoIds.Contains(item.LoId);
-                                    }
-                                    @if (item.DangHoatDong && User.IsInRole("QUANLY") && canAllocateWeekly)
-                                    {
-                                        <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 btn-chia-tuan"
-                                                style="font-size: 0.75rem;"
-                                                data-bs-toggle="modal" data-bs-target="#modalChiaTuan"
-                                                data-loid="@item.LoId" data-malo="@item.MaLo"
-                                                data-quota="@item.HanMucCamThangKg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                                data-w1="@item.Week1Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                                data-w2="@item.Week2Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                                data-w3="@item.Week3Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
-                                                data-w4="@item.Week4Kg.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)">
-                                            <i class="bi bi-calendar-week me-1"></i>@(totalW > 0 ? $"Đã phân bổ {totalW:N1} kg" : "Chia 4 tuần")
-                                        </button>
-                                    }
-                                </div>
-                            </td>
-                            <td class="text-end">
-                                <a asp-controller="LoNuoi" asp-action="Settlement" asp-route-id="@item.LoId" class="btn btn-sm btn-outline-success">
-                                    <i class="bi bi-file-earmark-check me-1"></i>Nghiệm thu
-                                </a>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
-    }
-</div>
     }
 
     Context.Response.Headers.Vary = "X-PigFarm-Fragment";
@@ -448,99 +609,108 @@
 }
 
 <div class="page-container">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-start align-items-md-center mb-3 gap-3">
         <div>
-            <div class="eyebrow">TỔNG HỢP HIỆU SUẤT VẬN HÀNH & KỸ THUẬT CHĂN NUÔI</div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-bar-chart-line text-success me-2"></i>@ViewData["Title"]
-            </h3>
-            <p class="text-muted small mb-0">Theo dõi tồn đàn, tốc độ tăng trọng (ADG), hệ số tiêu tốn thức ăn (FCR) và kết quả xuất bán.</p>
+            <h1 class="h3 fw-bold mb-1 text-dark">
+                <i class="bi bi-bar-chart-line text-success me-2" aria-hidden="true"></i>@ViewData["Title"]
+            </h1>
+            <p class="text-muted small mb-0">
+                Theo dõi tồn đàn, tốc độ tăng trọng (ADG), hệ số tiêu tốn thức ăn (FCR), định mức cám và kết quả xuất bán.
+            </p>
         </div>
         @{ await RenderExport(); }
     </div>
 
-    <section class="card border-success-subtle shadow-sm mb-4" data-ai-commentary="report" hidden>
-        <div class="card-header bg-success-subtle d-flex align-items-center justify-content-between py-2 px-3">
+    <section class="report-ai-card mb-3" data-ai-commentary="report" hidden>
+        <div class="report-ai-header">
             <div class="d-flex align-items-center gap-2 fw-semibold text-success-emphasis small">
-                <i class="bi bi-stars"></i>
-                <span>Nhận xét báo cáo từ PigFarmAI (chế độ chỉ đọc)</span>
+                <i class="bi bi-stars" aria-hidden="true"></i>
+                <span>Nhận xét báo cáo từ PigFarmAI (chỉ đọc)</span>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-sm btn-outline-success py-0 px-2">Mở PigFarmAI</a>
+                <a asp-controller="TroLyAI" asp-action="Index" class="btn btn-sm btn-outline-success">Mở PigFarmAI</a>
                 <button type="button" class="btn-close btn-sm js-ai-commentary-close" aria-label="Đóng nhận xét"></button>
             </div>
         </div>
-        <div class="card-body py-3 px-3">
+        <div class="p-3">
             @Html.AntiForgeryToken()
             <div class="alert alert-danger py-2 small mb-2 js-ai-commentary-error" role="alert" hidden></div>
             <div class="ai-bubble-content border-0 shadow-none p-0 js-ai-commentary-body"></div>
         </div>
     </section>
 
-    <!-- KPI Grid Chuyên Sâu (Giai đoạn 4) -->
     @{ RenderMetrics(); }
 
-    <details class="border rounded-3 bg-white px-3 py-2 mb-4">
-        <summary class="fw-semibold small">Cách đọc ADG và FCR</summary>
-        <dl class="small text-muted mt-2 mb-1">
-            <dt class="text-dark">ADG · gam mỗi con mỗi ngày</dt>
-            <dd>So khối lượng bình quân khi mở đàn với lần cân gần nhất, rồi chia theo số ngày giữa hai mốc. Lô đã kết thúc có thể dùng khối lượng xuất bán bình quân nếu thiếu cân mẫu. ADG âm nghĩa là mốc cân sau thấp hơn mốc ban đầu.</dd>
-            <dt class="text-dark">FCR · kg cám cho 1 kg tăng trọng</dt>
-            <dd>Lô đang nuôi dùng cám, tồn đàn và khối lượng xuất bán từ lúc mở đàn đến cùng thời điểm cân gần nhất. Khi hết đàn, dùng lượng cám trong kỳ nuôi và khối lượng xuất bán thực tế. FCR tổng hợp cộng cám và tăng trọng của cùng các lô có đủ dữ liệu.</dd>
-        </dl>
-        <p class="small text-muted mb-1">Dấu — nghĩa là chưa đủ dữ liệu hoặc điều kiện để tính.</p>
+    <details class="ledger-principle">
+        <summary>
+            <span class="d-inline-flex align-items-center gap-2">
+                <i class="bi bi-info-circle text-success" aria-hidden="true"></i>
+                <span>Cách đọc chỉ số ADG và FCR</span>
+            </span>
+            <i class="bi bi-chevron-down ledger-principle-chevron" aria-hidden="true"></i>
+        </summary>
+        <div class="ledger-principle-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <strong class="text-dark d-block mb-1">ADG · Tăng trọng bình quân (g/con/ngày)</strong>
+                    <p class="mb-0">So khối lượng bình quân khi mở đàn với lần cân mẫu gần nhất, chia cho số ngày giữa hai mốc. Lô đã kết thúc có thể dùng khối lượng xuất bán bình quân nếu thiếu cân mẫu.</p>
+                </div>
+                <div class="col-md-6">
+                    <strong class="text-dark d-block mb-1">FCR · Hệ số chuyển hóa thức ăn (kg cám / kg tăng)</strong>
+                    <p class="mb-0">Lô đang nuôi tính từ tổng cám, tồn đàn và khối lượng xuất đến mốc cân gần nhất. Khi hết đàn, dùng tổng cám kỳ nuôi chia cho khối lượng tăng thực tế. Dấu <code>—</code> nghĩa là chưa có mốc cân mẫu thứ 2.</p>
+                </div>
+            </div>
+        </div>
     </details>
 
-    <!-- Bộ lọc & Tìm kiếm -->
     @{ await RenderFilters(); }
 
     @{ await RenderResults(); }
-
-<!-- Modal Quản lý Chia Quỹ Cám Tháng ra 4 Tuần -->
 </div>
 
-<div class="modal fade" id="modalChiaTuan" tabindex="-1" aria-hidden="true">
+<!-- Modal Quản lý Chia Quỹ Cám Tháng ra 4 Tuần -->
+<div class="modal fade" id="modalChiaTuan" tabindex="-1" aria-labelledby="modalChiaTuanTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <form asp-action="SetWeeklyFeedAllocations" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="loId" id="chiaTuanLoId" />
                 <div class="modal-header bg-light">
-                    <h6 class="modal-title fw-bold">
-                        <i class="bi bi-calendar-week text-success me-2"></i>Phân Bổ Quỹ Tháng Ra 4 Tuần - <span id="chiaTuanMaLo" class="text-success"></span>
-                    </h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <h2 class="modal-title h6 fw-bold mb-0" id="modalChiaTuanTitle">
+                        <i class="bi bi-calendar-week text-success me-2" aria-hidden="true"></i>Phân bổ quỹ cám 4 tuần · <span id="chiaTuanMaLo" class="text-success"></span>
+                    </h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="alert alert-info py-2 small d-flex justify-content-between align-items-center mb-3">
-                        <span>Quỹ tháng Chủ trại cấp: <strong id="chiaTuanQuotaDisplay">0 kg</strong></span>
-                        <button type="button" class="btn btn-sm btn-info text-white py-0 px-2" id="btnAutoSplitWeeks">Chia tăng dần</button>
+                    <div class="alert alert-light border py-2 px-3 small d-flex justify-content-between align-items-center mb-3">
+                        <span>Quỹ tháng Chủ trại cấp: <strong id="chiaTuanQuotaDisplay" class="text-dark">0 kg</strong></span>
+                        <button type="button" class="btn btn-sm btn-outline-success" id="btnAutoSplitWeeks">Chia tăng dần</button>
                     </div>
                     <div class="row g-2">
                         <div class="col-6">
-                            <label class="form-label small fw-semibold">Tuần 1 (Ngày 1–7)</label>
+                            <label for="inputW1" class="form-label small fw-semibold">Tuần 1 (Ngày 1–7)</label>
                             <input type="number" step="0.1" min="0" name="week1Kg" id="inputW1" class="form-control week-input" required />
                         </div>
                         <div class="col-6">
-                            <label class="form-label small fw-semibold">Tuần 2 (Ngày 8–14)</label>
+                            <label for="inputW2" class="form-label small fw-semibold">Tuần 2 (Ngày 8–14)</label>
                             <input type="number" step="0.1" min="0" name="week2Kg" id="inputW2" class="form-control week-input" required />
                         </div>
                         <div class="col-6">
-                            <label class="form-label small fw-semibold">Tuần 3 (Ngày 15–21)</label>
+                            <label for="inputW3" class="form-label small fw-semibold">Tuần 3 (Ngày 15–21)</label>
                             <input type="number" step="0.1" min="0" name="week3Kg" id="inputW3" class="form-control week-input" required />
                         </div>
                         <div class="col-6">
-                            <label class="form-label small fw-semibold">Tuần 4 (Ngày 22–hết tháng)</label>
+                            <label for="inputW4" class="form-label small fw-semibold">Tuần 4 (Ngày 22–hết tháng)</label>
                             <input type="number" step="0.1" min="0" name="week4Kg" id="inputW4" class="form-control week-input" required />
                         </div>
                     </div>
                     <div class="mt-3 small text-muted">
-                        Tổng 4 tuần đã chia: <strong id="chiaTuanTotal">0 kg</strong> (Hệ thống sẽ tự chia tiếp ra từng ngày theo số heo chốt hôm qua).
+                        Tổng 4 tuần đã chia: <strong id="chiaTuanTotal">0 kg</strong> (Hệ thống tự chia tiếp ra từng ngày theo tồn đàn).
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
-                    <button type="submit" class="btn btn-success btn-sm fw-semibold">Lưu Phân Bổ 4 Tuần</button>
+                    <button type="submit" class="btn btn-farm-primary btn-sm fw-semibold">Lưu phân bổ 4 tuần</button>
                 </div>
             </form>
         </div>
@@ -550,11 +720,21 @@
 @section Scripts {
     <script>
         (function () {
+            if (window.__pigFarmReportBound) return;
+            window.__pigFarmReportBound = true;
+
             let currentQuota = 0;
-            const wInputs = ['inputW1', 'inputW2', 'inputW3', 'inputW4'].map(id => document.getElementById(id));
-            const totalEl = document.getElementById('chiaTuanTotal');
+
+            function formatLocalIsoDate(date) {
+                const y = date.getFullYear();
+                const m = String(date.getMonth() + 1).padStart(2, '0');
+                const d = String(date.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
 
             function updateWeekSum() {
+                const wInputs = ['inputW1', 'inputW2', 'inputW3', 'inputW4'].map(id => document.getElementById(id));
+                const totalEl = document.getElementById('chiaTuanTotal');
                 const sum = wInputs.reduce((acc, el) => acc + parseFloat(el?.value || '0'), 0);
                 if (totalEl) {
                     totalEl.textContent = sum.toFixed(1) + ' kg';
@@ -562,35 +742,81 @@
                 }
             }
 
-            document.getElementById('report-results').addEventListener('click', event => {
-                    const btn = event.target.closest('.btn-chia-tuan');
-                    if (!btn) return;
-                    document.getElementById('chiaTuanLoId').value = btn.dataset.loid;
-                    document.getElementById('chiaTuanMaLo').textContent = btn.dataset.malo;
+            document.addEventListener('click', function (event) {
+                const presetBtn = event.target.closest('[data-report-preset]');
+                if (presetBtn) {
+                    const form = document.getElementById('reportFilterForm');
+                    const fromInput = document.getElementById('reportFrom');
+                    const toInput = document.getElementById('reportTo');
+                    if (!form || !fromInput || !toInput) return;
+
+                    const preset = presetBtn.getAttribute('data-report-preset');
+                    const now = new Date();
+                    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+                    if (preset === 'all') {
+                        fromInput.value = '';
+                        toInput.value = '';
+                    } else if (preset === '7d') {
+                        const start = new Date(today);
+                        start.setDate(start.getDate() - 6);
+                        fromInput.value = formatLocalIsoDate(start);
+                        toInput.value = formatLocalIsoDate(today);
+                    } else if (preset === '30d') {
+                        const start = new Date(today);
+                        start.setDate(start.getDate() - 29);
+                        fromInput.value = formatLocalIsoDate(start);
+                        toInput.value = formatLocalIsoDate(today);
+                    } else if (preset === 'month') {
+                        const start = new Date(today.getFullYear(), today.getMonth(), 1);
+                        fromInput.value = formatLocalIsoDate(start);
+                        toInput.value = formatLocalIsoDate(today);
+                    }
+                    form.requestSubmit();
+                    return;
+                }
+
+                const btn = event.target.closest('.btn-chia-tuan');
+                if (btn) {
+                    const loInput = document.getElementById('chiaTuanLoId');
+                    const maLoEl = document.getElementById('chiaTuanMaLo');
+                    const quotaEl = document.getElementById('chiaTuanQuotaDisplay');
+                    const wInputs = ['inputW1', 'inputW2', 'inputW3', 'inputW4'].map(id => document.getElementById(id));
+                    if (!loInput || !wInputs[0]) return;
+
+                    loInput.value = btn.dataset.loid || '';
+                    if (maLoEl) maLoEl.textContent = btn.dataset.malo || '';
                     currentQuota = parseFloat(btn.dataset.quota || '0');
-                    document.getElementById('chiaTuanQuotaDisplay').textContent = currentQuota.toFixed(1) + ' kg';
+                    if (quotaEl) quotaEl.textContent = currentQuota.toFixed(1) + ' kg';
                     wInputs[0].value = btn.dataset.w1 || '0';
                     wInputs[1].value = btn.dataset.w2 || '0';
                     wInputs[2].value = btn.dataset.w3 || '0';
                     wInputs[3].value = btn.dataset.w4 || '0';
                     updateWeekSum();
+                    return;
+                }
+
+                if (event.target.closest('#btnAutoSplitWeeks')) {
+                    if (currentQuota <= 0) return;
+                    const wInputs = ['inputW1', 'inputW2', 'inputW3', 'inputW4'].map(id => document.getElementById(id));
+                    if (!wInputs[0]) return;
+                    const w1 = Math.round(currentQuota * 0.22 * 10) / 10;
+                    const w2 = Math.round(currentQuota * 0.24 * 10) / 10;
+                    const w3 = Math.round(currentQuota * 0.26 * 10) / 10;
+                    const w4 = Math.round((currentQuota - w1 - w2 - w3) * 10) / 10;
+                    wInputs[0].value = w1;
+                    wInputs[1].value = w2;
+                    wInputs[2].value = w3;
+                    wInputs[3].value = w4;
+                    updateWeekSum();
+                }
             });
 
-            document.getElementById('btnAutoSplitWeeks')?.addEventListener('click', function () {
-                if (currentQuota <= 0) return;
-                // Đường cong tăng dần: 22% - 24% - 26% - 28%
-                const w1 = Math.round(currentQuota * 0.22 * 10) / 10;
-                const w2 = Math.round(currentQuota * 0.24 * 10) / 10;
-                const w3 = Math.round(currentQuota * 0.26 * 10) / 10;
-                const w4 = Math.round((currentQuota - w1 - w2 - w3) * 10) / 10;
-                wInputs[0].value = w1;
-                wInputs[1].value = w2;
-                wInputs[2].value = w3;
-                wInputs[3].value = w4;
-                updateWeekSum();
+            document.addEventListener('input', function (event) {
+                if (event.target.closest('.week-input')) {
+                    updateWeekSum();
+                }
             });
-
-            wInputs.forEach(el => el?.addEventListener('input', updateWeekSum));
         })();
     </script>
 }

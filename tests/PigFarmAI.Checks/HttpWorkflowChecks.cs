@@ -16,6 +16,7 @@ using PigFarmAI.Web.Models;
 using PigFarmAI.Web.Models.Constants;
 using PigFarmAI.Web.Models.Entities;
 using PigFarmAI.Web.Models.ViewModels;
+using PigFarmAI.Web.Services;
 using PigFarmAI.Web.Services.Excel;
 
 // Opt-in HTTP checks with real Identity cookies, Razor forms, antiforgery and SQL Server.
@@ -152,17 +153,44 @@ static class HttpWorkflowChecks
                 Check(IsRedirect(proposal), "staff proposes weekly feed for an assigned batch");
             Check(!await db.KeHoachCams.Where(k => k.LoId == batch.LoId).SelectMany(k => k.CacTuan).AnyAsync(),
                 "pending proposal leaves the allocation unchanged");
+            var otherWeek = week == 1 ? 2 : 1;
+            var planId = await db.KeHoachCams.Where(k => k.LoId == batch.LoId).Select(k => k.KeHoachId).SingleAsync();
+            db.Set<KeHoachCamTuan>().Add(new KeHoachCamTuan { KeHoachId = planId, TuanSo = otherWeek, SoKg = 30m });
+            await db.SaveChangesAsync();
             using (var denied = await Post(staff, feedUrl, "/KeHoachCam/Review", new { id = proposalId, approve = true, soKg = 60m }))
                 Check(Denied(denied), "staff cannot approve their feed proposal");
-            using (var overLimit = await Post(manager, feedUrl, "/KeHoachCam/Review", new { id = proposalId, approve = true, soKg = 101m }))
+            using (var overLimit = await Post(manager, feedUrl, "/KeHoachCam/Review", new { id = proposalId, approve = true, soKg = 81m }))
                 Check(IsRedirect(overLimit) && await db.DeXuatCamTuans.AsNoTracking().AnyAsync(p => p.Id == proposalId && p.XetLuc == null),
-                    "over-quota approval does not close the proposal");
+                    "approval above the monthly limit including other weeks does not close the proposal");
+            using (var missing = await Post(manager, feedUrl, "/KeHoachCam/Review", new { id = proposalId, approve = true }))
+                Check(missing.StatusCode == HttpStatusCode.BadRequest, "missing approved amount does not become a zero allocation");
             using (var approved = await Post(manager, feedUrl, "/KeHoachCam/Review", new { id = proposalId, approve = true, soKg = 55m }))
                 Check(IsRedirect(approved) && await db.DeXuatCamTuans.AsNoTracking().AnyAsync(p =>
                     p.Id == proposalId && p.DaDuyet == true && p.SoKg == 60m && p.SoKgDuyet == 55m),
                     "manager approves the staff proposal");
             Check(await db.KeHoachCams.Where(k => k.LoId == batch.LoId).SelectMany(k => k.CacTuan)
                 .AnyAsync(w => w.TuanSo == week && w.SoKg == 55m), "approved proposal updates the selected week");
+            var zeroProposalId = Guid.NewGuid();
+            using (var proposed = await Post(staff, feedUrl, "/KeHoachCam/Propose",
+                new { batch.LoId, requestId = zeroProposalId, tuan = week, soKg = 0m, lyDo = "Zero allocation" }))
+                Check(IsRedirect(proposed), "staff can propose an explicit zero allocation");
+            using (var approved = await Post(manager, feedUrl, "/KeHoachCam/Review", new { id = zeroProposalId, approve = true, soKg = 0m }))
+                Check(IsRedirect(approved) && await db.DeXuatCamTuans.AsNoTracking().AnyAsync(p =>
+                    p.Id == zeroProposalId && p.DaDuyet == true && p.SoKgDuyet == 0m), "manager can approve an explicit zero allocation");
+            var savedWeeks = await db.Set<KeHoachCamTuan>().AsNoTracking().Where(w => w.KeHoachId == planId)
+                .ToDictionaryAsync(w => w.TuanSo, w => w.SoKg);
+            Check(savedWeeks.Count == 2 && savedWeeks.GetValueOrDefault(week, -1) == 0m && savedWeeks.GetValueOrDefault(otherWeek, -1) == 30m,
+                "review changes only the selected week and keeps unallocated weeks absent");
+            var quotaService = new FeedQuotaService(db);
+            var planAfterReview = await quotaService.GetMonthlyQuotaAsync(batch.LoId, now.Year, now.Month);
+            var monthStart = new DateTime(now.Year, now.Month, 1);
+            var absentWeek = Enumerable.Range(1, 4).First(w => !savedWeeks.ContainsKey(w));
+            var zeroCommand = quotaService.ComputeDailyCommand(planAfterReview, now, 100, 20m);
+            var absentCommand = quotaService.ComputeDailyCommand(planAfterReview, monthStart.AddDays(7 * (absentWeek - 1)), 100, 20m);
+            var positiveCommand = quotaService.ComputeDailyCommand(planAfterReview, monthStart.AddDays(7 * (otherWeek - 1)), 100, 20m);
+            Check(zeroCommand == (0m, true, week, 0m) && absentCommand == (20m, false, absentWeek, 0m) &&
+                  positiveCommand.IsFromWeeklyPlan && positiveCommand.DailyCommandKg > 0 && positiveCommand.WeekBudgetKg == 30m,
+                "daily commands distinguish zero, unallocated and positive weeks");
             var replacement = new ApplicationUser { UserName = "replacement-manager", HoTen = "Replacement manager" };
             IdentityOk(await users.CreateAsync(replacement));
             IdentityOk(await users.AddToRoleAsync(replacement, AppRoles.QuanLy));
@@ -384,10 +412,15 @@ static class HttpWorkflowChecks
             Check(await db.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == "ML-HTTP-EXCEL-NEW" && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan),
                 "Excel import creates an opening ticket awaiting approval");
 
+            await CheckBarnCapacityAsync(owner, db);
+
             var openingAt = DateTime.Today.AddDays(-10).AddHours(8);
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateMoLo", new { LoId = batch.LoId, MaPhieu = "HTTP-OPEN", SoLuongHeo = 100, TongKhoiLuongKg = 2000, PhatSinhLuc = openingAt, RequestKey = Guid.NewGuid(), XacNhanNgay = true }))
                 Check(IsRedirect(result), "opening form accepted");
             var opening = await TicketState(db, "HTTP-OPEN", TrangThaiPhieuConstants.ChinhThuc);
+            using (var quickFeed = await staff.GetAsync("/PhieuNghiepVu/QuickFeed"))
+                Check(quickFeed.IsSuccessStatusCode && WebUtility.HtmlDecode(await quickFeed.Content.ReadAsStringAsync())
+                    .Contains("Tuần đã chốt 0 kg cám", StringComparison.Ordinal), "QuickFeed explains why an explicit zero week has no feed suggestion");
             using (var result = await Post(owner, "/BaoCao", "/BaoCao/SetMonthlyFeedQuota",
                 new { loId = batch.LoId, quotaKg = 1000 }))
                 Check(IsRedirect(result), "owner submits the monthly feed quota");
@@ -530,7 +563,13 @@ static class HttpWorkflowChecks
                 Check(Denied(result), "manager cannot delete an attachment outside the assigned scope");
             await Stock(db, batch.LoId, 100);
             var lateEntryRecordedAfter = DateTime.Now.AddSeconds(-1);
-            using (var result = await Post(manager, $"/PhieuNghiepVu/Details/{care.PhieuId}", "/PhieuNghiepVu/Reject", new { id = care.PhieuId, lyDo = "Please verify mortality count" })) Check(IsRedirect(result), "manager returns ticket");
+            var mortalityDetails = $"/PhieuNghiepVu/Details/{care.PhieuId}";
+            var returnMortality = new { id = care.PhieuId, lyDo = "Please verify mortality count" };
+            using (var result = await Post(manager, mortalityDetails, "/PhieuNghiepVu/Reject", returnMortality))
+                Check(Denied(result), "manager cannot return a mortality ticket");
+            await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChoXacNhan);
+            using (var result = await Post(owner, mortalityDetails, "/PhieuNghiepVu/Reject", returnMortality))
+                Check(IsRedirect(result), "owner returns the mortality ticket");
             await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.TraLai);
             using (var result = await Post(staff, $"/PhieuNghiepVu/Edit/{care.PhieuId}", "/PhieuNghiepVu/EditChamSoc", new { PhieuId = care.PhieuId, careData.LoId, careData.MaPhieu, careData.SoConChet, careData.PhatSinhLuc, careData.RequestKey, careData.BieuHienQuanSat, careData.NguyenNhanChet, submitAction = "send" })) Check(IsRedirect(result), "staff edits returned ticket and resubmits");
             await TicketState(db, "HTTP-CARE", TrangThaiPhieuConstants.ChoXacNhan);
@@ -760,12 +799,26 @@ static class HttpWorkflowChecks
                     "technical report explains ADG and FCR units and shows full-cycle FCR");
             }
             var careDay = careData.PhatSinhLuc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var reportFilter = $"?loId={batch.LoId}&tuNgay={careDay}&denNgay={careDay}";
+            var reportFilter = $"?trangThai=closed&loId={batch.LoId}&tuNgay={careDay}&denNgay={careDay}";
+            string csvLink;
             using (var result = await manager.GetAsync("/BaoCao" + reportFilter))
             {
                 var html = WebUtility.HtmlDecode(await result.Content.ReadAsStringAsync());
                 Check(result.IsSuccessStatusCode && html.Contains("Tồn đàn cuối kỳ") && html.Contains("Đầu kỳ 100") &&
                     html.Contains("ExportExcel") && html.Contains("ExportPdf"), "date-filtered report shows opening and closing balances");
+                csvLink = Regex.Match(html, "href=\"(/BaoCao/ExportCsv\\?[^\"]+)\"").Groups[1].Value;
+                Check(csvLink.Contains("trangThai=closed") && csvLink.Contains($"loId={batch.LoId}") &&
+                    csvLink.Contains($"tuNgay={careDay}") && csvLink.Contains($"denNgay={careDay}"),
+                    "CSV button preserves the status, batch and date filters");
+            }
+            using (var result = await manager.GetAsync(csvLink))
+            {
+                Check(result.IsSuccessStatusCode && result.Content.Headers.ContentType?.MediaType == "text/csv" &&
+                    result.Content.Headers.ContentDisposition?.FileName?.EndsWith(".csv") == true,
+                    "CSV button downloads a CSV file");
+                var rows = (await result.Content.ReadAsStringAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                Check(rows.Length == 2 && rows[0].StartsWith("MaLo,Chuong,") && rows[1].Contains(batch.MaLo) &&
+                    rows[1].Contains("Đã kết thúc") && !rows[1].Contains(other.MaLo), "CSV contains only the scoped closed batch");
             }
             using (var result = await manager.GetAsync("/BaoCao/ExportExcel" + reportFilter))
             {
@@ -795,6 +848,8 @@ static class HttpWorkflowChecks
                     "manager cannot export a batch outside assigned scope");
             using (var result = await staff.GetAsync("/BaoCao/ExportExcel" + reportFilter))
                 Check(Denied(result), "staff cannot download the technical report");
+            using (var result = await staff.GetAsync(csvLink))
+                Check(Denied(result), "staff cannot download the CSV report");
             using (var result = await owner.GetAsync($"/BaoCao/ExportPdf?tuNgay={careDay}&denNgay=2000-01-01"))
                 Check(result.StatusCode == HttpStatusCode.BadRequest, "inverted export date interval is rejected");
 
@@ -971,11 +1026,15 @@ static class HttpWorkflowChecks
             var futureManagerSchedule = new PhanCong { LoId = other.LoId, NguoiDungId = "manager", TuLuc = DateTime.Today.AddDays(2) };
             db.PhanCongs.AddRange(futureStaffSchedule, futureManagerSchedule);
             await db.SaveChangesAsync();
-            using (var result = await Post(admin, "/Admin/Users", "/Admin/ToggleUserStatus", new { userId = "staff" }))
+            using (var result = await Post(admin, "/Admin/Users", "/Admin/ToggleUserStatus", new { userId = "staff", active = false }))
                 Check(IsRedirect(result) && await db.Users.AnyAsync(u => u.Id == "staff" && !u.DangHoatDong),
                     "locking an account with a future assignment succeeds");
             Check(!await db.PhanCongs.AnyAsync(p => p.PhanCongId == futureStaffSchedule.PhanCongId),
                 "locking an account cancels its scheduled assignment");
+            var lockedStamp = await db.Users.Where(u => u.Id == "staff").Select(u => u.SecurityStamp).SingleAsync();
+            using (var result = await Post(admin, "/Admin/Users", "/Admin/ToggleUserStatus", new { userId = "staff", active = false }))
+                Check(IsRedirect(result) && await db.Users.AnyAsync(u => u.Id == "staff" && !u.DangHoatDong && u.SecurityStamp == lockedStamp),
+                    "repeated account lock preserves the locked state and security stamp");
             using (var result = await Post(admin, "/Admin/Users", "/Admin/DeleteUser", new { userId = "staff", confirm = true }))
                 Check(result.StatusCode == HttpStatusCode.Conflict &&
                     await db.Users.AnyAsync(u => u.Id == "staff"), "archived staff with history cannot be deleted");
@@ -1010,6 +1069,76 @@ static class HttpWorkflowChecks
     }
 
     private static HttpClient Client(Uri uri) => new(new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = new CookieContainer() }) { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(20) };
+    private static async Task CheckBarnCapacityAsync(HttpClient owner, ApplicationDbContext db)
+    {
+        const string barns = "/Chuong";
+        const string updateLimit = barns + "/UpdateFarmCapacity";
+        var originalLimit = await db.CauHinhHeThongs.Select(c => c.SucChuaTongTrai).SingleAsync();
+        var occupiedCapacity = await db.Chuongs.Where(c => c.DangHoatDong).SumAsync(c => c.SucChua);
+        foreach (var code in new[] { "HTTP-CAPACITY-A", "HTTP-CAPACITY-B" })
+        {
+            using var result = await Post(owner, barns + "/Create", barns + "/Create",
+                new { MaChuong = code, TenChuong = code, SucChua = 50, DangHoatDong = false });
+            Check(IsRedirect(result), "owner can create an inactive barn");
+        }
+
+        var candidates = await db.Chuongs.AsNoTracking().Where(c => c.MaChuong.StartsWith("HTTP-CAPACITY-")).ToListAsync();
+        Check(candidates.Count == 2 && candidates.All(c => !c.DangHoatDong), "candidate barns start inactive");
+        using (var result = await Post(owner, barns, updateLimit, new { farmTotalCapacity = occupiedCapacity + 50 }))
+            Check(IsRedirect(result), "owner sets capacity with space for one candidate");
+
+        const string importPage = "/LoNuoi/NhapExcel";
+        const string importBarn = "HTTP-CAPACITY-IMPORT";
+        var workbook = SimpleXlsxWriter.Build([
+            new SimpleXlsxWriter.SheetSpec(LoNuoiExcelTemplate.DataSheetName,
+                [LoNuoiExcelTemplate.Headers, new object?[] { "HTTP-IMPORT-LIMIT", importBarn,
+                    DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), 10, 200m }], [18, 18, 16, 14, 16]),
+            new SimpleXlsxWriter.SheetSpec(LoNuoiExcelTemplate.NewBarnSheetName,
+                [LoNuoiExcelTemplate.NewBarnHeaders, new object?[] { importBarn, "Capacity import", 50 }], [18, 24, 14])]);
+        using var upload = new MultipartFormDataContent();
+        upload.Add(new ByteArrayContent(workbook), "file", "capacity.xlsx");
+        using var preview = await Post(owner, importPage, "/LoNuoi/PreviewExcel", new { }, upload: upload);
+        var tokenText = Regex.Match(await preview.Content.ReadAsStringAsync(), "name=\"token\" value=\"([^\"]+)\"").Groups[1].Value;
+        Check(Guid.TryParse(tokenText, out var token), "Excel preview accepts a new barn while capacity is available");
+
+        var activations = await Task.WhenAll(candidates.Select(c =>
+            Post(owner, barns, $"{barns}/ToggleStatus/{c.ChuongId}", new { active = true })));
+        foreach (var response in activations)
+        {
+            using (response) Check(IsRedirect(response), "concurrent barn activation completes without a server error");
+        }
+        var active = await db.Chuongs.AsNoTracking().SingleAsync(c => c.MaChuong.StartsWith("HTTP-CAPACITY-") && c.DangHoatDong);
+        Check(await db.Chuongs.Where(c => c.DangHoatDong).SumAsync(c => c.SucChua) == occupiedCapacity + 50,
+            "two concurrent activations use only the remaining farm capacity");
+        using (var result = await Post(owner, $"{importPage}?token={token}", "/LoNuoi/ConfirmImportExcel", new { token, xacNhanNgay = false }))
+            Check(IsRedirect(result) && !await db.Chuongs.AnyAsync(c => c.MaChuong == importBarn) &&
+                !await db.LoNuois.AnyAsync(l => l.MaLo == "HTTP-IMPORT-LIMIT"), "Excel confirmation rechecks farm capacity after preview");
+
+        using (var result = await Post(owner, barns + "/Create", barns + "/Create",
+            new { MaChuong = "HTTP-CAPACITY-OVER", TenChuong = "Over capacity", SucChua = 1, DangHoatDong = true }))
+            Check(result.StatusCode == HttpStatusCode.OK && !await db.Chuongs.AnyAsync(c => c.MaChuong == "HTTP-CAPACITY-OVER"),
+                "create rejects an active barn above capacity");
+        using (var result = await Post(owner, $"{barns}/Edit/{active.ChuongId}", $"{barns}/Edit/{active.ChuongId}",
+            new { active.ChuongId, active.MaChuong, active.TenChuong, SucChua = 51, DangHoatDong = true }))
+            Check(result.StatusCode == HttpStatusCode.OK && await db.Chuongs.AnyAsync(c => c.ChuongId == active.ChuongId && c.SucChua == 50),
+                "edit rejects an increase above capacity");
+        using (var result = await Post(owner, barns, updateLimit, new { farmTotalCapacity = occupiedCapacity }))
+            Check(IsRedirect(result) && await db.CauHinhHeThongs.AnyAsync(c => c.SucChuaTongTrai == occupiedCapacity + 50),
+                "lowering the limit below active capacity preserves the previous limit");
+
+        var statusRoute = $"{barns}/ToggleStatus/{active.ChuongId}";
+        using (var result = await Post(owner, barns, statusRoute, new { }))
+            Check(result.StatusCode == HttpStatusCode.BadRequest, "barn status requires an explicit target");
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var result = await Post(owner, barns, statusRoute, new { active = false });
+            Check(IsRedirect(result) && await db.Chuongs.AnyAsync(c => c.ChuongId == active.ChuongId && !c.DangHoatDong),
+                "repeated deactivation leaves the barn inactive");
+        }
+        using (var result = await Post(owner, barns, updateLimit, new { farmTotalCapacity = originalLimit }))
+            Check(IsRedirect(result), "owner restores the original farm capacity");
+    }
+
     private static byte[] BuildImportWorkbook(params object?[][] rows)
     {
         var sheetRows = new List<IReadOnlyList<object?>>
@@ -1110,7 +1239,7 @@ static class HttpWorkflowChecks
             Check(response.StatusCode == HttpStatusCode.Conflict, "active account cannot be deleted");
         using (var response = await Post(admin, "/Admin/Users", "/Admin/DeleteUser", new { userId = "admin", confirm = true }))
             Check(response.StatusCode == HttpStatusCode.Conflict, "admin cannot delete the current account");
-        using (var response = await Post(admin, "/Admin/Users", "/Admin/ToggleUserStatus", new { userId = created.Id }))
+        using (var response = await Post(admin, "/Admin/Users", "/Admin/ToggleUserStatus", new { userId = created.Id, active = false }))
             Check(IsRedirect(response) && await db.Users.AnyAsync(u => u.Id == created.Id && !u.DangHoatDong), "unused account is locked");
         var deletePage = $"/Admin/DeleteUser?userId={created.Id}";
         using (var response = await Post(admin, deletePage, "/Admin/DeleteUser", new { userId = created.Id, confirm = false }))

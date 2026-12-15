@@ -62,6 +62,7 @@ public class DashboardAlertViewModel
 
 public class ActiveBatchItemViewModel
 {
+    public IReadOnlyList<PigFarmAI.Web.Services.BarnStockRow> BarnStocks { get; set; } = [];
     public long LoId { get; set; }
     public string MaLo { get; set; } = string.Empty;
     public string TenChuong { get; set; } = string.Empty;

@@ -374,7 +374,7 @@ public partial class PhieuNghiepVuController
                 }
                 else
                 {
-                    defaultChecked = !(currentWeekKg > 0);
+                    defaultChecked = !currentWeekKg.HasValue;
                 }
             }
             else
@@ -387,7 +387,7 @@ public partial class PhieuNghiepVuController
                 else if (suggestedKg <= 0)
                 {
                     duDieuKien = false;
-                    blockReason = "Chưa có định mức đề xuất";
+                    blockReason = currentWeekKg == 0m ? "Tuần đã chốt 0 kg cám" : "Chưa có định mức đề xuất";
                 }
                 else
                 {
@@ -406,7 +406,7 @@ public partial class PhieuNghiepVuController
                 LyDoBienDong = coBienDong ? string.Join(" · ", variationReasons) : null,
                 HanMucCamThangKg = mq?.QuotaKg > 0 ? mq.QuotaKg : null,
                 TuanHienTai = weekNum,
-                QuyCamTuanHienTaiKg = currentWeekKg > 0 ? currentWeekKg : null,
+                QuyCamTuanHienTaiKg = currentWeekKg,
                 DaCapHomNayKg = fedToday,
                 DeXuatKg = suggestedKg,
                 DuDieuKien = duDieuKien,

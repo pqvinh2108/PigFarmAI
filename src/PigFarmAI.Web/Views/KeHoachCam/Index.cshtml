@@ -69,6 +69,10 @@
                         <label class="form-label" for="feedWeek@(week)">Tuần @week (kg)</label>
                         <input class="form-control" id="feedWeek@(week)" name="week@(week)Kg" type="number" min="0" max="1000000" step="0.1"
                                value="@Number(weeks[week - 1] ?? 0)" readonly="@(!manager || !canWrite)" />
+                        @if (!weeks[week - 1].HasValue)
+                        {
+                            <small class="d-block text-muted">Chưa phân bổ</small>
+                        }
                         <small>Gợi ý theo tồn hiện tại: @suggested.ToString("N1") kg</small>
                     </div>
                 }

@@ -171,6 +171,7 @@
                                         </a>
                                         <form asp-action="ToggleStatus" asp-route-id="@item.ChuongId" method="post" class="d-inline">
                                             @Html.AntiForgeryToken()
+                                            <input type="hidden" name="active" value="@(item.DangHoatDong ? "false" : "true")" />
                                             <button type="submit" class="btn btn-sm btn-light border @(item.DangHoatDong ? "text-danger" : "text-success")" 
                                                     title="@(item.DangHoatDong ? "Tắt hoạt động" : "Bật hoạt động")"
                                                     aria-label="@(item.DangHoatDong ? $"Tắt hoạt động chuồng {item.MaChuong}" : $"Bật hoạt động chuồng {item.MaChuong}")"

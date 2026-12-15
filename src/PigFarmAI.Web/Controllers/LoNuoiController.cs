@@ -83,10 +83,13 @@ public class LoNuoiController : Controller
                 l.GhiChu,
                 l.NgayTao,
                 l.DangHoatDong,
-                Barns = l.Chuongs.OrderBy(c => c.MaChuong).Select(c => new { c.MaChuong, c.TenChuong }).ToList(),
+                Barns = l.Chuongs.OrderBy(c => c.MaChuong).Select(c => new { c.ChuongId, c.MaChuong, c.TenChuong, c.SucChua }).ToList(),
                 StaffCount = l.PhanCongs.Count(p => p.TuLuc <= now && (p.DenLuc == null || p.DenLuc > now))
             })
             .ToListAsync();
+
+        var pageLoIds = rows.Select(r => r.LoId).ToList();
+        var (stocksByLo, barnCounts) = await BarnStock.LoadAsync(_context, _soPhatSinhService, pageLoIds);
 
         ViewBag.IsChuTrai = isChuTrai;
         return View(new LoNuoiIndexViewModel(
@@ -99,6 +102,13 @@ public class LoNuoiController : Controller
                 DangHoatDong = l.DangHoatDong,
                 TenChuong = string.Join(", ", l.Barns.Select(c => c.TenChuong)),
                 MaChuong = string.Join(", ", l.Barns.Select(c => c.MaChuong)),
+                SucChuaChuong = l.Barns.Sum(c => c.SucChua),
+                SoConHienTai = stocksByLo.GetValueOrDefault(l.LoId).Count,
+                BarnStocks = l.Barns.Select(c => new BarnStockRow(
+                    c.MaChuong,
+                    c.TenChuong,
+                    c.SucChua,
+                    barnCounts.GetValueOrDefault((l.LoId, c.ChuongId)))).ToList(),
                 SoNhanSuPhanCong = l.StaffCount
             }).ToList(),
             q, status, page, pageCount, total));
@@ -134,7 +144,9 @@ public class LoNuoiController : Controller
             .Where(c => c.PhieuNghiepVu!.LoId == loNuoi.LoId && c.PhieuNghiepVu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
             .ToListAsync();
 
-        ViewBag.SoDanHienTai = await _soPhatSinhService.GetCurrentStockAsync(loNuoi.LoId);
+        var (stocks, barnCounts) = await BarnStock.LoadAsync(_context, _soPhatSinhService, [loNuoi.LoId]);
+        ViewBag.SoDanHienTai = stocks[loNuoi.LoId].Count;
+        ViewBag.BarnStocks = BarnStock.Describe(loNuoi, barnCounts);
         ViewBag.TongMoDan = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Sum(c => c.SoCon ?? 0);
         ViewBag.TongChet = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.Chet).Sum(c => c.SoCon ?? 0);
         ViewBag.TongXuatBan = chiTiets.Where(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(c => c.SoCon ?? 0);

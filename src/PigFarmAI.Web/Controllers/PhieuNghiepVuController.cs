@@ -27,6 +27,7 @@ public partial class PhieuNghiepVuController : Controller
     private readonly ILivestockMetricService _metricService;
     private readonly IFeedQuotaService _feedQuotaService;
     private readonly IRealtimeNotificationService? _realtimeNotifications;
+    private readonly ILogger<PhieuNghiepVuController>? _logger;
 
     public PhieuNghiepVuController(
         ApplicationDbContext context, 
@@ -35,7 +36,8 @@ public partial class PhieuNghiepVuController : Controller
         ILivestockAuthorizationService authService,
         ILivestockMetricService metricService,
         IFeedQuotaService feedQuotaService,
-        IRealtimeNotificationService? realtimeNotifications = null)
+        IRealtimeNotificationService? realtimeNotifications = null,
+        ILogger<PhieuNghiepVuController>? logger = null)
     {
         _context = context;
         _userManager = userManager;
@@ -44,6 +46,7 @@ public partial class PhieuNghiepVuController : Controller
         _metricService = metricService;
         _feedQuotaService = feedQuotaService;
         _realtimeNotifications = realtimeNotifications;
+        _logger = logger;
     }
 
     private string? SafeDetailsUrl(long phieuId) => Url?.Action(nameof(Details), new { id = phieuId });
@@ -123,6 +126,27 @@ public partial class PhieuNghiepVuController : Controller
         await NotifyBatchStakeholdersAsync(ticket.LoId, actorId, "SUBMITTED", "Phiếu cám chờ Quản lý duyệt",
             $"Phiếu {ticket.MaPhieu} đã được gửi chờ duyệt.", Url.Action(nameof(Details), new { id = ticket.PhieuId }),
             notifyAssignedManagers: true);
+    }
+
+    private async Task NotifyTicketApprovedAsync(PhieuNghiepVu ticket, ApplicationUser approver, bool notifyAssignedStaff)
+    {
+        if (_realtimeNotifications == null) return;
+
+        try
+        {
+            var approverName = approver.HoTen ?? approver.UserName ?? "Người duyệt";
+            await NotifyBatchStakeholdersAsync(
+                ticket.LoId, approver.Id, "APPROVED",
+                "Phiếu đã được phê duyệt chính thức",
+                $"{approverName} vừa phê duyệt phiếu {ticket.MaPhieu}.",
+                SafeDetailsUrl(ticket.PhieuId),
+                notifyAssignedStaff: notifyAssignedStaff,
+                specificTargetUserId: ticket.NguoiLapId);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Could not send approval notification for ticket {TicketId}", ticket.PhieuId);
+        }
     }
 
     // GET: PhieuNghiepVu
@@ -1565,8 +1589,7 @@ public partial class PhieuNghiepVuController : Controller
         }
 
         // Bắt đầu Transaction nguyên tử với Row Lock trên SQL Server
-        using var transaction = await _context.Database.BeginTransactionAsync();
-        bool committed = false;
+        await using (var transaction = await _context.Database.BeginTransactionAsync())
         try
         {
             // Khóa hàng Lô nuôi ở mức SQL Server
@@ -1616,28 +1639,16 @@ public partial class PhieuNghiepVuController : Controller
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
-            committed = true;
         }
         catch (Exception ex)
         {
             await transaction.RollbackAsync();
             TempData["ErrorMessage"] = "Lỗi trong quá trình phê duyệt: " + ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
         }
 
-        if (committed)
-        {
-            var approverName = user.HoTen ?? user.UserName ?? "Người duyệt";
-            await NotifyBatchStakeholdersAsync(
-                phieu.LoId, user.Id, "APPROVED",
-                "Phiếu đã được phê duyệt chính thức",
-                $"{approverName} vừa phê duyệt phiếu {phieu.MaPhieu}.",
-                SafeDetailsUrl(phieu.PhieuId),
-                notifyAssignedStaff: hasWeeklyFeedNote,
-                specificTargetUserId: phieu.NguoiLapId);
-
-            TempData["SuccessMessage"] = $"Đã phê duyệt chính thức phiếu {phieu.MaPhieu}. Số liệu đã được cập nhật an toàn vào Sổ phát sinh.";
-        }
-
+        TempData["SuccessMessage"] = $"Đã phê duyệt chính thức phiếu {phieu.MaPhieu}. Số liệu đã được cập nhật an toàn vào Sổ phát sinh.";
+        await NotifyTicketApprovedAsync(phieu, user, hasWeeklyFeedNote);
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -1703,7 +1714,7 @@ public partial class PhieuNghiepVuController : Controller
                 continue;
             }
 
-            using var transaction = await _context.Database.BeginTransactionAsync();
+            await using (var transaction = await _context.Database.BeginTransactionAsync())
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
@@ -1735,7 +1746,6 @@ public partial class PhieuNghiepVuController : Controller
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
-                approvedCount++;
             }
             catch
             {
@@ -1745,14 +1755,8 @@ public partial class PhieuNghiepVuController : Controller
                 continue;
             }
 
-            var batchApproverName = user.HoTen ?? user.UserName ?? "Người duyệt";
-            await NotifyBatchStakeholdersAsync(
-                phieu.LoId, user.Id, "APPROVED",
-                "Phiếu đã được phê duyệt chính thức",
-                $"{batchApproverName} vừa phê duyệt phiếu {phieu.MaPhieu}.",
-                SafeDetailsUrl(phieu.PhieuId),
-                notifyAssignedStaff: hasWeeklyFeedNote,
-                specificTargetUserId: phieu.NguoiLapId);
+            approvedCount++;
+            await NotifyTicketApprovedAsync(phieu, user, hasWeeklyFeedNote);
         }
 
         if (approvedCount > 0)

@@ -46,9 +46,35 @@
                     </span>
                 }
             </h3>
-            <p class="text-muted small mb-0">
-                Chuồng nuôi: <strong>@Model.MaCacChuong — @Model.TenCacChuong</strong> | Tổng sức chứa: <strong>@Model.TongSucChua con</strong>
+            @{
+                var barnStocks = ViewBag.BarnStocks as IReadOnlyList<PigFarmAI.Web.Services.BarnStockRow> ?? [];
+                bool hasUnconfirmedSplit = barnStocks.Count > 1 && barnStocks.Any(b => !b.Count.HasValue);
+            }
+            <p class="text-muted small mb-1">
+                <strong>@barnStocks.Count chuồng</strong> · Tồn đàn: <strong class="@(soDanHienTai > Model.TongSucChua && Model.TongSucChua > 0 ? "text-danger" : "text-dark")">@soDanHienTai.ToString("N0")/@Model.TongSucChua.ToString("N0") con</strong>
+                @if (hasUnconfirmedSplit && (isChuTrai || isQuanLy) && Model.DangHoatDong)
+                {
+                    <a asp-controller="Chuong" asp-action="PhanDan" asp-route-loId="@Model.LoId" class="ms-2 text-primary fw-semibold text-decoration-none">Phân đàn từng chuồng →</a>
+                }
             </p>
+            @if (barnStocks.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-1">
+                    @foreach (var bs in barnStocks)
+                    {
+                        var chipClass = bs.IsOverCapacity
+                            ? "bg-danger-subtle text-danger border-danger-subtle"
+                            : (bs.Count.HasValue ? "bg-light text-dark border" : "bg-warning-subtle text-dark border-warning-subtle");
+                        <span class="badge @chipClass fw-normal" title="Chuồng @bs.Name · Sức chứa tối đa @bs.Capacity con">
+                            @bs.Name: @(bs.Count.HasValue ? $"{bs.Count.Value}/{bs.Capacity} con" : $"chưa phân/{bs.Capacity} con")
+                            @if (bs.IsOverCapacity)
+                            {
+                                <span class="fw-bold ms-1">(Vượt định mức)</span>
+                            }
+                        </span>
+                    }
+                </div>
+            }
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a asp-action="Index" class="btn btn-farm-secondary">

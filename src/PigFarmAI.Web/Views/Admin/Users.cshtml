@@ -280,6 +280,7 @@
                                         <form asp-action="ToggleUserStatus" method="post" class="d-inline">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="userId" value="@user.UserId" />
+                                            <input type="hidden" name="active" value="@(user.DangHoatDong ? "false" : "true")" />
                                             <button type="submit" class="btn btn-sm btn-light border @(user.DangHoatDong ? "text-danger" : "text-success")"
                                                     title="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"
                                                     aria-label="@(user.DangHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")"

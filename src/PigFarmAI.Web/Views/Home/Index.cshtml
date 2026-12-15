@@ -21,6 +21,14 @@
     var batchStocks = Model.ActiveBatches.Select(b => b.SoConHienTai).ToList();
     var batchCapacities = Model.ActiveBatches.Select(b => b.SucChuaChuong).ToList();
     var batchWeights = Model.ActiveBatches.Select(b => b.TrongLuongBinhQuanKg).ToList();
+    var batchBarnDetails = Model.ActiveBatches.Select(b => b.BarnStocks.Select(bs => new
+    {
+        code = bs.Code,
+        name = bs.Name,
+        capacity = bs.Capacity,
+        count = bs.Count,
+        overCapacity = bs.IsOverCapacity
+    }).ToList()).ToList();
 
     var activeBarnFillRate = Model.TongSucChua > 0 ? 100m * Model.TongSoHeoHienTai / Model.TongSucChua : 0m;
     var barnAllocationPct = farmCapacityBase > 0 ? Math.Clamp(100d * Model.TongSucChua / farmCapacityBase, 0, 100) : 0d;
@@ -316,9 +324,15 @@
                                         : 0;
                                     <div>
                                         <div class="d-flex justify-content-between gap-2">
-                                            <strong>@batch.MaLo</strong>
+                                            <strong>@batch.MaLo <span class="text-muted fw-normal">(@batch.BarnStocks.Count chuồng)</span></strong>
                                             <span>@batch.SoConHienTai.ToString("N0") / @batch.SucChuaChuong.ToString("N0") con</span>
                                         </div>
+                                        @if (batch.BarnStocks.Count > 0)
+                                        {
+                                            <div class="small text-muted mb-1">
+                                                @string.Join(" · ", batch.BarnStocks.Select(bs => bs.Count.HasValue ? $"{bs.Name}: {bs.Count.Value}/{bs.Capacity}" : $"{bs.Name}: chưa phân/{bs.Capacity}"))
+                                            </div>
+                                        }
                                         <div class="owner-chart-track" aria-hidden="true">
                                             <span style="width: @percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></span>
                                         </div>
@@ -501,9 +515,27 @@
                                                 <a class="fw-bold text-dark text-decoration-none" asp-controller="LoNuoi" asp-action="Details" asp-route-id="@b.LoId">
                                                     @b.MaLo
                                                 </a>
+                                                <span class="badge bg-light text-dark border">@b.BarnStocks.Count chuồng</span>
                                                 <span class="badge bg-light text-dark border">@b.SoNgayNuoi ngày</span>
                                             </div>
-                                            <small class="text-muted d-block"><i class="bi bi-house-door me-1"></i>@b.TenChuong · Mở @b.NgayBatDau.ToString("dd/MM")</small>
+                                            @if (b.BarnStocks.Count > 0)
+                                            {
+                                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                                    @foreach (var bs in b.BarnStocks)
+                                                    {
+                                                        var chipClass = bs.IsOverCapacity
+                                                            ? "bg-danger-subtle text-danger border-danger-subtle"
+                                                            : (bs.Count.HasValue ? "bg-light text-secondary border" : "bg-warning-subtle text-dark border-warning-subtle");
+                                                        <span class="badge @chipClass fw-normal" style="font-size: 0.7rem;" title="Chuồng @bs.Name (Sức chứa tối đa @bs.Capacity con)">
+                                                            @bs.Name: @(bs.Count.HasValue ? $"{bs.Count.Value}/{bs.Capacity}" : $"chưa phân/{bs.Capacity}")
+                                                        </span>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <small class="text-muted d-block"><i class="bi bi-house-door me-1"></i>@b.TenChuong · Mở @b.NgayBatDau.ToString("dd/MM")</small>
+                                            }
                                         </td>
                                         <td class="text-end font-monospace">
                                             <div><span class="fw-bold text-dark">@b.SoConHienTai.ToString("N0")</span> <small class="text-muted">con</small></div>
@@ -868,6 +900,7 @@
                 const stocks = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchStocks));
                 const capacities = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchCapacities));
                 const weights = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchWeights));
+                const barnDetails = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(batchBarnDetails));
 
                 const panel = document.getElementById("dashboardChartPanel");
                 const fallback = document.getElementById("dashboardCapacityFallback");
@@ -914,7 +947,9 @@
                                     const { chart, dataIndex } = context;
                                     const stock = stocks[dataIndex] ?? 0;
                                     const cap = capacities[dataIndex] ?? 0;
-                                    if (cap > 0 && stock > cap) {
+                                    const details = barnDetails[dataIndex] || [];
+                                    const hasOverBarn = details.some(b => b.overCapacity);
+                                    if ((cap > 0 && stock > cap) || hasOverBarn) {
                                         return makeVerticalGradient(chart.ctx, chart.chartArea, '#ef4444', '#b91c1c');
                                     }
                                     if (cap > 0 && stock / cap >= 0.9) {
@@ -999,8 +1034,9 @@
                                     title(items) {
                                         if (!items.length) return '';
                                         const idx = items[0].dataIndex;
-                                        const barn = barns[idx] ? ` · ${barns[idx]}` : '';
-                                        return `${labels[idx]}${barn}`;
+                                        const details = barnDetails[idx] || [];
+                                        const countTag = details.length > 0 ? ` · ${details.length} chuồng` : (barns[idx] ? ` · ${barns[idx]}` : '');
+                                        return `${labels[idx]}${countTag}`;
                                     },
                                     label(ctx) {
                                         const val = ctx.parsed.y ?? 0;
@@ -1014,9 +1050,22 @@
                                         const idx = items[0].dataIndex;
                                         const stock = stocks[idx] ?? 0;
                                         const cap = capacities[idx] ?? 0;
-                                        if (cap <= 0) return '';
-                                        const pct = ((stock / cap) * 100).toFixed(1);
-                                        return `Tỷ lệ lấp đầy chuồng: ${pct}% (${stock}/${cap} con)`;
+                                        const details = barnDetails[idx] || [];
+                                        const lines = [];
+                                        if (cap > 0) {
+                                            const pct = ((stock / cap) * 100).toFixed(1);
+                                            const overPrefix = stock > cap ? '⚠ Vượt sức chứa: ' : 'Lấp đầy: ';
+                                            lines.push(`${overPrefix}${pct}% (${stock}/${cap} con)`);
+                                        }
+                                        details.forEach(b => {
+                                            if (b.count !== null && b.count !== undefined) {
+                                                const warn = b.overCapacity ? ' ⚠ vượt định mức' : '';
+                                                lines.push(`• ${b.name}: ${b.count}/${b.capacity} con${warn}`);
+                                            } else {
+                                                lines.push(`• ${b.name}: chưa phân (tối đa ${b.capacity} con)`);
+                                            }
+                                        });
+                                        return lines;
                                     }
                                 }
                             }

@@ -1,8 +1,11 @@
 using System.Security.Claims;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -28,7 +31,11 @@ static class CountAndMetricSqlChecks
         var quotas = new NoQuotas();
         T Attach<T>(T controller, ClaimsPrincipal principal) where T : Controller
         {
-            controller.ControllerContext = new() { HttpContext = new DefaultHttpContext { User = principal } };
+            controller.ControllerContext = new()
+            {
+                HttpContext = new DefaultHttpContext { User = principal },
+                RouteData = new RouteData()
+            };
             controller.TempData = new TempDataDictionary(controller.HttpContext, new TempProvider());
             return controller;
         }
@@ -41,8 +48,12 @@ static class CountAndMetricSqlChecks
             PhatSinhLuc = countAt, PhuongPhap = "Đếm trực tiếp từng ô" }, default);
         Check(create is RedirectToActionResult, "staff submits count");
         var ticket = await db.PhieuNghiepVus.Include(p => p.ChiTietGhiNhans).SingleAsync(p => p.MaPhieu == "COUNT-DIFF");
-        var approver = Attach(new PhieuNghiepVuController(db, users, ledger, auth, metrics, quotas), manager);
+        var notifications = new FailingNotifications(db);
+        var approver = Attach(new PhieuNghiepVuController(db, users, ledger, auth, metrics, quotas, notifications), manager);
+        approver.Url = new TicketUrlHelper(approver.ControllerContext);
         await approver.Approve(ticket.PhieuId, Convert.ToBase64String(ticket.RowVersion!));
+        Check(notifications.Attempts == 1 && !notifications.HadActiveTransaction && approver.TempData.ContainsKey("SuccessMessage"),
+            "single approval publishes after the transaction and succeeds if publishing fails");
         Check(ticket.TrangThai == "CHINH_THUC", "assigned manager approves staff count");
         var row = ticket.ChiTietGhiNhans.Single();
         Check(row.SoSachTaiKiemDem == current && row.SoCon == current - 1 && row.DoiChieuLuc == null, "approval snapshots book without overwriting actual");
@@ -84,6 +95,27 @@ static class CountAndMetricSqlChecks
         Check(!await StockReconciliation.HasUnresolvedAsync(db, ledger, countLoId), "corrected count is reconciled when book matches");        var staffApprover = Attach(new PhieuNghiepVuController(db, users, ledger, auth, metrics, quotas), staff);
         Check(await staffApprover.Approve(ticket.PhieuId, null) is ForbidResult, "staff cannot approve counts");
 
+        await counts.Create(new KiemDemCreateViewModel { LoId = countLoId, MaPhieu = "COUNT-BATCH", SoThucTe = current - 1,
+            PhatSinhLuc = countAt.AddMinutes(1), PhuongPhap = "Đếm lại từng ô" }, default);
+        var batchTicketId = await db.PhieuNghiepVus.Where(p => p.MaPhieu == "COUNT-BATCH").Select(p => p.PhieuId).SingleAsync();
+        var invalidCount = new PhieuNghiepVu
+        {
+            MaPhieu = "COUNT-BATCH-INVALID", LoId = countLoId, NguoiLapId = "staff",
+            LoaiPhieu = "KIEM_DEM", TrangThai = "CHO_XAC_NHAN",
+            ChiTietGhiNhans = [new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "QUAN_SAT", PhatSinhLuc = countAt }]
+        };
+        db.PhieuNghiepVus.Add(invalidCount);
+        await db.SaveChangesAsync();
+        approver.TempData.Clear();
+        await approver.BatchApprove([invalidCount.PhieuId, batchTicketId]);
+        Check(await db.PhieuNghiepVus.AnyAsync(p => p.PhieuId == invalidCount.PhieuId && p.TrangThai == "CHO_XAC_NHAN" && p.XacNhanLuc == null),
+            "posting failure rolls back the approval before processing the next ticket");
+        Check(notifications.Attempts == 2 && !notifications.HadActiveTransaction && approver.TempData.ContainsKey("SuccessMessage"),
+            "batch approval publishes after the transaction and succeeds if publishing fails");
+        Check(await db.PhieuNghiepVus.AnyAsync(p => p.PhieuId == batchTicketId && p.TrangThai == "CHINH_THUC"),
+            "batch approval persists when publishing fails");
+        Console.WriteLine("PASS: SQL single and batch approval commit before notification and survive publishing failure");
+
         var report = Attach(new BaoCaoController(db, auth, metrics, quotas, ledger), owner);
         var reportView = (ViewResult)await report.Index("all");
         var baselineReport = (BaoCaoTongHopViewModel)reportView.Model!;
@@ -91,7 +123,7 @@ static class CountAndMetricSqlChecks
         var details = Attach(new LoNuoiController(db, users, auth, ledger, null!, metrics), owner);
         Check(await details.Details(metricLoId) is ViewResult, "batch detail loads");
         var home = Attach(new HomeController(db, auth, metrics, quotas, users, NullLogger<HomeController>.Instance), owner);
-        var homeView = (ViewResult)await home.Index();
+        var homeView = (ViewResult)await home.Index(ledger);
         var dashboard = (DashboardViewModel)homeView.Model!;
         Check(dashboard.HasRealData, "dashboard query succeeds");
         var homeItem = dashboard.ActiveBatches.Single(i => i.LoId == metricLoId);
@@ -133,6 +165,25 @@ static class CountAndMetricSqlChecks
         Console.WriteLine("PASS: SQL count submission/approval/no balance overwrite/reconciliation and dashboard-report-detail metric consistency");
     }
     private static void Check(bool ok, string message) { if (!ok) throw new Exception("FAIL count/metrics SQL: " + message); }
+    private sealed class TicketUrlHelper(ActionContext context) : UrlHelper(context)
+    {
+        public override string Action(UrlActionContext actionContext) => "/PhieuNghiepVu/Details";
+    }
+    private sealed class FailingNotifications(ApplicationDbContext db) : IRealtimeNotificationService
+    {
+        public int Attempts { get; private set; }
+        public bool HadActiveTransaction { get; private set; }
+
+        public (Guid SubscriptionId, ChannelReader<RealtimeNotificationEvent> Reader) Subscribe(string userId, string role) => throw new NotSupportedException();
+        public void Unsubscribe(Guid subscriptionId) => throw new NotSupportedException();
+
+        public void Publish(RealtimeNotificationEvent notification)
+        {
+            Attempts++;
+            HadActiveTransaction |= db.Database.CurrentTransaction != null;
+            throw new InvalidOperationException("Simulated notification publishing failure.");
+        }
+    }
     private sealed class TempProvider : ITempDataProvider
     {
         public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
@@ -145,6 +196,7 @@ static class CountAndMetricSqlChecks
         public Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string userId, string updatedBy) => throw new NotSupportedException();
         public Task SetCurrentWeekQuotaAsync(long loId, int year, int month, int weekNumber, decimal weekKg, int baselineStock, string userId, string updatedBy) => throw new NotSupportedException();
         public Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(long loId, int year, int month, decimal a, decimal b, decimal c, decimal d, int stock, string userId, string by) => throw new NotSupportedException();
+        public Task<(bool Success, string? ErrorMessage)> SetProposedWeekAllocationAsync(long loId, DateTime month, int week, decimal kg, int baselineStock, string userId, string dividedBy) => throw new NotSupportedException();
         public (decimal DailyCommandKg, bool IsFromWeeklyPlan, int WeekNumber, decimal WeekBudgetKg) ComputeDailyCommand(MonthlyFeedQuotaEntry? e, DateTime d, int stock, decimal fallback) => (fallback, false, 1, 0);
     }
 }

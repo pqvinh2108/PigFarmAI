@@ -35,6 +35,7 @@ public interface IFeedQuotaService
     Task SetMonthlyQuotaAsync(long loId, int year, int month, decimal quotaKg, string userId, string updatedBy);
     Task SetCurrentWeekQuotaAsync(long loId, int year, int month, int weekNumber, decimal weekKg, int baselineStock, string userId, string updatedBy);
     Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(long loId, int year, int month, decimal w1, decimal w2, decimal w3, decimal w4, int baselineStock, string userId, string dividedBy);
+    Task<(bool Success, string? ErrorMessage)> SetProposedWeekAllocationAsync(long loId, DateTime month, int week, decimal kg, int baselineStock, string userId, string dividedBy);
     (decimal DailyCommandKg, bool IsFromWeeklyPlan, int WeekNumber, decimal WeekBudgetKg) ComputeDailyCommand(MonthlyFeedQuotaEntry? entry, DateTime date, int yesterdayClosedStock, decimal fallbackDailyKg);
 }
 
@@ -200,36 +201,50 @@ public class FeedQuotaService : IFeedQuotaService
         await _db.SaveChangesAsync();
     }
 
-    public async Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(
-        long loId, int year, int month, decimal w1, decimal w2, decimal w3, decimal w4, int baselineStock, string userId, string dividedBy)
+    public Task<(bool Success, string? ErrorMessage)> SetWeeklyAllocationsAsync(
+        long loId, int year, int month, decimal w1, decimal w2, decimal w3, decimal w4, int baselineStock, string userId, string dividedBy) =>
+        SaveWeeklyAllocationsAsync(loId, new DateTime(year, month, 1), [w1, w2, w3, w4], baselineStock, userId, dividedBy);
+
+    public Task<(bool Success, string? ErrorMessage)> SetProposedWeekAllocationAsync(
+        long loId, DateTime month, int week, decimal kg, int baselineStock, string userId, string dividedBy)
     {
-        if (w1 < 0 || w2 < 0 || w3 < 0 || w4 < 0)
+        if (week is < 1 or > 4)
+            return Task.FromResult<(bool, string?)>((false, "Tuần phân bổ không hợp lệ."));
+
+        var allocations = new decimal?[4];
+        allocations[week - 1] = kg;
+        return SaveWeeklyAllocationsAsync(loId, month, allocations, baselineStock, userId, dividedBy, preserveBaseline: true);
+    }
+
+    private async Task<(bool Success, string? ErrorMessage)> SaveWeeklyAllocationsAsync(
+        long loId, DateTime targetMonth, decimal?[] allocations, int baselineStock, string userId, string dividedBy,
+        bool preserveBaseline = false)
+    {
+        if (allocations.Any(kg => kg is < 0))
             return (false, "Số kg phân bổ các tuần không được âm.");
 
-        var targetMonth = new DateTime(year, month, 1);
         var existing = await _db.KeHoachCams.Include(k => k.CacTuan).FirstOrDefaultAsync(x => x.LoId == loId && x.Thang == targetMonth);
-        if (existing == null || existing.QuotaKg <= 0)
+        if (existing == null)
         {
             return (false, "Chủ trang trại chưa cấp Quỹ cám tháng cho lô này. Vui lòng chờ Chủ trại cấp hạn mức tháng trước.");
         }
 
-        w1 = Math.Round(w1, 1);
-        w2 = Math.Round(w2, 1);
-        w3 = Math.Round(w3, 1);
-        w4 = Math.Round(w4, 1);
-        decimal totalWeeks = w1 + w2 + w3 + w4;
+        var updatedWeeks = BuildWeeks(allocations.Select(kg => kg.HasValue ? Math.Round(kg.Value, 1) : (decimal?)null).ToArray()).ToList();
+        decimal totalWeeks = updatedWeeks.Sum(w => w.SoKg)
+            + existing.CacTuan.Where(w => allocations[w.TuanSo - 1] == null).Sum(w => w.SoKg);
         if (totalWeeks > existing.QuotaKg)
         {
             return (false, $"Tổng 4 tuần ({totalWeeks:N1} kg) vượt quá Quỹ tháng Chủ trại đã cấp ({existing.QuotaKg:N1} kg).");
         }
 
-        foreach (var week in BuildWeeks([w1, w2, w3, w4]))
+        foreach (var week in updatedWeeks)
         {
             var current = existing.CacTuan.SingleOrDefault(t => t.TuanSo == week.TuanSo);
             if (current == null) existing.CacTuan.Add(week);
             else current.SoKg = week.SoKg;
         }
-        existing.WeekBaselineStock = baselineStock;
+        if (!preserveBaseline || existing.WeekBaselineStock == null)
+            existing.WeekBaselineStock = baselineStock;
         existing.NguoiPhanChiaId = userId;
         existing.TenKhiPhanChia = dividedBy;
         existing.PhanChiaLuc = DateTime.Now;
@@ -256,27 +271,27 @@ public class FeedQuotaService : IFeedQuotaService
         int weekNum = date.Day <= 7 ? 1 : (date.Day <= 14 ? 2 : (date.Day <= 21 ? 3 : 4));
         if (entry == null) return (fallbackDailyKg, false, weekNum, 0m);
 
-        decimal weekBudget = weekNum switch
+        decimal? weekBudget = weekNum switch
         {
-            1 => entry.Week1Kg ?? 0m,
-            2 => entry.Week2Kg ?? 0m,
-            3 => entry.Week3Kg ?? 0m,
-            _ => entry.Week4Kg ?? 0m
+            1 => entry.Week1Kg,
+            2 => entry.Week2Kg,
+            3 => entry.Week3Kg,
+            _ => entry.Week4Kg
         };
 
-        if (weekBudget <= 0m) return (fallbackDailyKg, false, weekNum, 0m);
+        if (!weekBudget.HasValue) return (fallbackDailyKg, false, weekNum, 0m);
 
         int daysInMonth = DateTime.DaysInMonth(date.Year, date.Month);
         int daysInWeek = weekNum < 4 ? 7 : Math.Max(1, daysInMonth - 21);
 
-        decimal baseDaily = weekBudget / daysInWeek;
+        decimal baseDaily = weekBudget.Value / daysInWeek;
         decimal adjustedDaily = baseDaily;
         if (entry.WeekBaselineStock.HasValue && entry.WeekBaselineStock.Value > 0)
         {
             adjustedDaily = baseDaily * ((decimal)Math.Max(0, yesterdayClosedStock) / entry.WeekBaselineStock.Value);
         }
 
-        return (Math.Round(adjustedDaily, 1), true, weekNum, weekBudget);
+        return (Math.Round(adjustedDaily, 1), true, weekNum, weekBudget.Value);
     }
 
     private static IEnumerable<KeHoachCamTuan> BuildWeeks(decimal?[] amounts) =>

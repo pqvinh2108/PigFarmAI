@@ -20,7 +20,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
     UserManager<ApplicationUser> userManager,
     ILogger<HomeController> logger) : Controller
 {
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index([FromServices] ISoPhatSinhService ledger)
     {
         if (await authorization.IsAdminRestrictedAsync(User)) return RedirectToAction("Users", "Admin");
 
@@ -173,6 +173,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                 (isChuTrai || p.NguoiLapId == userId));
 
             var loIds = batches.Select(b => b.LoId).ToList();
+            var (batchStocks, barnCounts) = await BarnStock.LoadAsync(context, ledger, loIds);
             var ledgerEntries = loIds.Count == 0 ? [] : await DashboardLedger()
                 .Where(s => s.PhieuCanCu != null && loIds.Contains(s.PhieuCanCu.LoId))
                 .ToListAsync();
@@ -380,6 +381,9 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     NgayBatDau = openingAt ?? today,
                     SoConBanDau = initial,
                     SoConHienTai = stock,
+                    BarnStocks = batchStocks[batch.LoId].Count == stock
+                        ? BarnStock.Describe(batch, barnCounts)
+                        : BarnStock.Describe(batch, []),
                     DaChotHomNay = closedToday,
                     DaCapCamHomNay = fedToday,
                     QuanLyPhuTrach = managerName,
@@ -392,7 +396,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
                     LenhCamTuKeHoachTuan = isFromWeeklyPlan,
                     HanMucCamThangKg = mq?.QuotaKg > 0 ? mq.QuotaKg : null,
                     TuanCamHienTai = currentWeekNum,
-                    QuyCamTuanHienTaiKg = isFromWeeklyPlan && currentWeekBudgetKg > 0 ? currentWeekBudgetKg : null
+                    QuyCamTuanHienTaiKg = isFromWeeklyPlan ? currentWeekBudgetKg : null
                 };
                 model.ActiveBatches.Add(batchItem);
                 model.TongSoHeoHienTai += stock;

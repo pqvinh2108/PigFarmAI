@@ -75,8 +75,30 @@
                                 <span class="fw-bold text-success">@item.MaLo</span>
                             </td>
                             <td>
-                                <div class="fw-semibold text-dark">@item.TenChuong</div>
-                                <small class="text-muted">Mã: @item.MaChuong</small>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="badge bg-light text-dark border">@item.BarnStocks.Count chuồng</span>
+                                    <span class="small fw-semibold @(item.SoConHienTai > item.SucChuaChuong && item.SucChuaChuong > 0 ? "text-danger" : "text-dark")">
+                                        @item.SoConHienTai.ToString("N0")/@item.SucChuaChuong.ToString("N0") con
+                                    </span>
+                                </div>
+                                @if (item.BarnStocks.Count > 0)
+                                {
+                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                        @foreach (var bs in item.BarnStocks)
+                                        {
+                                            var chipClass = bs.IsOverCapacity
+                                                ? "bg-danger-subtle text-danger border-danger-subtle"
+                                                : (bs.Count.HasValue ? "bg-light text-secondary border" : "bg-warning-subtle text-dark border-warning-subtle");
+                                            <span class="badge @chipClass fw-normal" style="font-size: 0.72rem;" title="Sức chứa tối đa @bs.Capacity con">
+                                                @bs.Name: @(bs.Count.HasValue ? $"{bs.Count.Value}/{bs.Capacity}" : $"chưa phân/{bs.Capacity}")
+                                            </span>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <small class="text-muted">Chưa gắn chuồng</small>
+                                }
                             </td>
                             <td>@item.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
                             <td class="text-center">

@@ -228,6 +228,7 @@ public sealed class LoNuoiExcelImportService(
                 context.ChangeTracker.Clear();
 
                 await using var transaction = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+                await FarmCapacity.LockAsync(context, ct);
 
                 // Khóa các chuồng liên quan để tránh người khác tạo lô cùng lúc (BR-01)
                 var maChuongs = rows.SelectMany(r => r.BarnCodes.Append(r.MaChuong)).Where(code => code.Length > 0).Distinct().ToList();
@@ -457,7 +458,9 @@ public sealed class LoNuoiExcelImportService(
             maPhieus.Count == 0 ? [] : await context.PhieuNghiepVus.AsNoTracking().Where(p => maPhieus.Contains(p.MaPhieu)).Select(p => p.MaPhieu).ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
-        LoNuoiImportValidator.Validate(rows, chuongMap, existingMaLo, existingMaPhieu, DateTime.Now);
+        var limit = await FarmCapacity.GetLimitAsync(context, ct);
+        var remainingCapacity = Math.Max(0, limit - chuongs.Where(c => c.DangHoatDong).Sum(c => (long)c.SucChua));
+        LoNuoiImportValidator.Validate(rows, chuongMap, existingMaLo, existingMaPhieu, DateTime.Now, remainingCapacity);
     }
 
     private static LoNuoiImportResultItem ToItem(LoNuoiImportRow row, long? loId, long? phieuId, string message,

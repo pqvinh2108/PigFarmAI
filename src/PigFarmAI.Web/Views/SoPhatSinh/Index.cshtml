@@ -1,181 +1,451 @@
+@using PigFarmAI.Web.Models.Constants
 @model IEnumerable<PigFarmAI.Web.Models.ViewModels.SoPhatSinhHistoryItemViewModel>
 
 @{
     ViewData["Title"] = "Sổ Phát Sinh Biến Động Số Đàn";
-    var loList = ViewBag.LoList as IEnumerable<PigFarmAI.Web.Models.Entities.LoNuoi> ?? [];
+    var loList = (ViewBag.LoList as IEnumerable<PigFarmAI.Web.Models.Entities.LoNuoi> ?? []).ToList();
     var selectedLo = ViewBag.SelectedLo as PigFarmAI.Web.Models.Entities.LoNuoi;
+    var selectedBarnStocks = ViewBag.SelectedBarnStocks as IReadOnlyList<PigFarmAI.Web.Services.BarnStockRow> ?? [];
     int currentStock = ViewBag.CurrentStock != null ? (int)ViewBag.CurrentStock : 0;
-    bool isChuTrai = ViewBag.IsChuTrai == true;
-    bool isQuanLy = ViewBag.IsQuanLy == true;
+    bool canCreateChamSoc = ViewBag.CanCreateChamSoc == true;
+
+    var entries = Model.ToList();
+    int totalCount = entries.Count;
+    int netOpening = entries.Where(e => e.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan).Sum(e => e.BienDong);
+    int netSold = entries.Where(e => e.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan).Sum(e => -e.BienDong);
+    int netDead = entries.Where(e => e.LoaiGhiNhan == LoaiGhiNhanConstants.Chet).Sum(e => -e.BienDong);
+    int totalIncrease = entries.Where(e => e.BienDong > 0).Sum(e => e.BienDong);
+    int totalDecrease = entries.Where(e => e.BienDong < 0).Sum(e => Math.Abs(e.BienDong));
+
+    int openEntryCount = entries.Count(e => !e.LaButToanDao && e.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan);
+    int saleEntryCount = entries.Count(e => !e.LaButToanDao && e.LoaiGhiNhan == LoaiGhiNhanConstants.XuatDan);
+    int deathEntryCount = entries.Count(e => !e.LaButToanDao && e.LoaiGhiNhan == LoaiGhiNhanConstants.Chet);
+    int reversalCount = entries.Count(e => e.LaButToanDao);
+
+    int capacity = selectedLo?.TongSucChua ?? 0;
+    double occupancyPct = capacity > 0 ? Math.Round(currentStock * 100.0 / capacity, 1) : 0;
+    double occupancyBarWidth = Math.Clamp(occupancyPct, 0, 100);
+    string occupancyFillClass = occupancyPct > 100
+        ? "ledger-capacity-fill--danger"
+        : occupancyPct >= 90
+            ? "ledger-capacity-fill--warn"
+            : "";
+
+    double soldRate = netOpening > 0 ? Math.Round(netSold * 100.0 / netOpening, 1) : 0;
+    double mortalityRate = netOpening > 0 ? Math.Round(netDead * 100.0 / netOpening, 2) : 0;
+    DateTime? firstOpenDate = entries
+        .Where(e => !e.LaButToanDao && e.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan)
+        .Select(e => (DateTime?)e.PhatSinhLuc)
+        .FirstOrDefault();
+    DateTime? lastPostedAt = entries.Count > 0 ? entries.Max(e => e.GhiSoLuc) : null;
 }
 
 @{
     async Task RenderActions()
     {
-        <div id="ledger-actions" data-filter-region class="d-flex gap-2">
+        <div id="ledger-actions" data-filter-region class="d-flex flex-wrap align-items-center gap-2">
             @if (selectedLo != null)
             {
-                <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@selectedLo.LoId" class="btn btn-farm-primary shadow-sm">
-                    <i class="bi bi-journal-plus"></i> Ghi Nhật Ký Chăm Sóc
+                <a asp-controller="PhieuNghiepVu" asp-action="Index" asp-route-loId="@selectedLo.LoId" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Phiếu của lô
                 </a>
+                <a asp-controller="NhatKyNgay" asp-action="Index" asp-route-loId="@selectedLo.LoId" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>Nhật ký ngày
+                </a>
+                @if (canCreateChamSoc)
+                {
+                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@selectedLo.LoId" class="btn btn-farm-primary btn-sm shadow-sm">
+                        <i class="bi bi-journal-plus me-1" aria-hidden="true"></i>Ghi chăm sóc
+                    </a>
+                }
             }
         </div>
     }
 
     async Task RenderFilters()
     {
-    <div class="filter-toolbar">
-        <form method="get" data-async-filter class="d-flex flex-wrap align-items-center gap-3 w-100">
-            <div class="d-flex align-items-center gap-2">
-                <label class="small fw-semibold text-secondary mb-0">
-                    <i class="bi bi-filter me-1"></i>Chọn lô nuôi:
-                </label>
-                <select name="loId" class="form-select form-select-sm" style="min-width: 280px;">
-                    @foreach (var l in loList)
+        <div class="ledger-toolbar">
+            <form method="get" data-async-filter class="d-flex flex-wrap align-items-center justify-content-between gap-3 w-100">
+                <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+                    <label for="ledgerLoSelect" class="small fw-semibold text-secondary mb-0">
+                        <i class="bi bi-layers me-1" aria-hidden="true"></i>Lô nuôi:
+                    </label>
+                    <select id="ledgerLoSelect" name="loId" class="form-select form-select-sm ledger-batch-select" aria-label="Chọn lô nuôi cần xem sổ phát sinh">
+                        @if (!loList.Any())
+                        {
+                            <option value="">Chưa có lô nuôi trong phạm vi phân quyền</option>
+                        }
+                        else
+                        {
+                            @foreach (var l in loList)
+                            {
+                                <option value="@l.LoId" selected="@(selectedLo != null && selectedLo.LoId == l.LoId)">
+                                    @l.MaLo — Chuồng @l.TenCacChuong @(l.DangHoatDong ? "" : "(Đã kết thúc)")
+                                </option>
+                            }
+                        }
+                    </select>
+
+                    @if (selectedLo != null)
                     {
-                        <option value="@l.LoId" selected="@(selectedLo != null && selectedLo.LoId == l.LoId)">
-                            @l.MaLo — Chuồng @l.TenCacChuong
-                        </option>
+                        <div class="ledger-batch-meta ms-md-1">
+                            @if (selectedLo.DangHoatDong)
+                            {
+                                <span class="ledger-status-pill ledger-status-pill--active">
+                                    <i class="bi bi-circle-fill" style="font-size: 0.45rem;" aria-hidden="true"></i>Đang nuôi
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="ledger-status-pill ledger-status-pill--ended">
+                                    <i class="bi bi-archive" aria-hidden="true"></i>Đã kết thúc
+                                </span>
+                            }
+                            <span><strong class="text-dark">@selectedBarnStocks.Count chuồng</strong></span>
+                            @foreach (var bs in selectedBarnStocks)
+                            {
+                                var chipClass = bs.IsOverCapacity
+                                    ? "bg-danger-subtle text-danger border-danger-subtle"
+                                    : (bs.Count.HasValue ? "bg-light text-secondary border" : "bg-warning-subtle text-dark border-warning-subtle");
+                                <span class="badge @chipClass fw-normal" style="font-size: 0.74rem;" title="Sức chứa tối đa @bs.Capacity con">
+                                    @bs.Name: @(bs.Count.HasValue ? $"{bs.Count.Value}/{bs.Capacity}" : $"chưa phân/{bs.Capacity}")
+                                </span>
+                            }
+                            @if (lastPostedAt.HasValue)
+                            {
+                                <span class="text-muted">• Cập nhật sổ: @lastPostedAt.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                            }
+                        </div>
                     }
-                </select>
-            </div>
-            <div class="ms-auto">
-                <span class="badge-real-data">
-                    <i class="bi bi-shield-check"></i> Chống can thiệp số dư
-                </span>
-            </div>
-            <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Áp dụng</button></noscript>
-        </form>
-    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
+                    <span class="ledger-status-pill ledger-status-pill--verified" title="Mọi biến động chỉ được ghi thêm từ phiếu đã duyệt, không cho sửa số dư trực tiếp">
+                        <i class="bi bi-shield-check text-success" aria-hidden="true"></i>Sổ cái bất biến
+                    </span>
+                    <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Áp dụng</button></noscript>
+                </div>
+            </form>
+        </div>
     }
 
     async Task RenderResults()
     {
-    <div id="ledger-results" data-filter-region>
-    <!-- Thẻ hiển thị Số đàn hiện có (Card Style Farm-Go / Ranchr) -->
-    <div class="row g-3 mb-4">
-        <div class="col-lg-4">
-            <div class="stat-card stat-card-farm h-100">
-                <div class="stat-header">
-                    <span class="stat-label">Số đàn hiện có theo sổ</span>
-                    <div class="stat-icon-wrapper">
-                        <i class="bi bi-piggy-bank"></i>
+        <div id="ledger-results" data-filter-region>
+            <!-- 4 KPI thực tế tính trực tiếp từ Sổ phát sinh -->
+            <div class="ledger-kpi-grid mb-3">
+                <div class="ledger-kpi-card ledger-kpi-card--primary">
+                    <div class="ledger-kpi-head">
+                        <span class="ledger-kpi-label">Tồn đàn hiện tại theo sổ</span>
+                        <span class="ledger-kpi-icon ledger-kpi-icon--primary" aria-hidden="true">
+                            <i class="bi bi-piggy-bank"></i>
+                        </span>
+                    </div>
+                    <div>
+                        <div class="ledger-kpi-value">
+                            @currentStock.ToString("N0")
+                            <span class="ledger-kpi-unit">con</span>
+                        </div>
+                        @if (capacity > 0)
+                        {
+                            <div class="ledger-capacity-bar" role="progressbar" aria-valuenow="@occupancyBarWidth" aria-valuemin="0" aria-valuemax="100" aria-label="Tỷ lệ lấp đầy sức chứa chuồng">
+                                <div class="ledger-capacity-fill @occupancyFillClass" style="width: @occupancyBarWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                            </div>
+                        }
+                    </div>
+                    <div class="ledger-kpi-meta">
+                        @if (capacity > 0)
+                        {
+                            <span>Sức chứa: <strong>@capacity.ToString("N0") con</strong></span>
+                            <span>@occupancyPct.ToString("0.#")%</span>
+                        }
+                        else
+                        {
+                            <span>Lô: <strong>@(selectedLo?.MaLo ?? "—")</strong></span>
+                            <span>@totalCount bút toán</span>
+                        }
                     </div>
                 </div>
-                <div class="stat-value">@currentStock <span class="fs-4 text-muted fw-normal">con</span></div>
-                <div class="stat-subtext">
-                    <span class="badge bg-white text-success border">Lô: @(selectedLo?.MaLo ?? "—")</span>
-                    <span class="text-muted ms-1">Chuồng: @(selectedLo?.TenCacChuong ?? "—")</span>
+
+                <div class="ledger-kpi-card">
+                    <div class="ledger-kpi-head">
+                        <span class="ledger-kpi-label">Tổng nhập mở đàn</span>
+                        <span class="ledger-kpi-icon" aria-hidden="true">
+                            <i class="bi bi-box-arrow-in-down-right text-success"></i>
+                        </span>
+                    </div>
+                    <div class="ledger-kpi-value">
+                        +@netOpening.ToString("N0")
+                        <span class="ledger-kpi-unit">con</span>
+                    </div>
+                    <div class="ledger-kpi-meta">
+                        <span>@(firstOpenDate.HasValue ? $"Mở ngày {firstOpenDate.Value:dd/MM/yyyy}" : "Chưa có phiếu mở đàn")</span>
+                        <span>@openEntryCount bút toán</span>
+                    </div>
+                </div>
+
+                <div class="ledger-kpi-card">
+                    <div class="ledger-kpi-head">
+                        <span class="ledger-kpi-label">Tổng xuất bán</span>
+                        <span class="ledger-kpi-icon ledger-kpi-icon--info" aria-hidden="true">
+                            <i class="bi bi-truck"></i>
+                        </span>
+                    </div>
+                    <div class="ledger-kpi-value">
+                        @(netSold > 0 ? "-" + netSold.ToString("N0") : "0")
+                        <span class="ledger-kpi-unit">con</span>
+                    </div>
+                    <div class="ledger-kpi-meta">
+                        <span>@(netOpening > 0 ? $"{soldRate:0.#}% đàn mở" : "Chưa xuất bán")</span>
+                        <span>@saleEntryCount lượt xuất</span>
+                    </div>
+                </div>
+
+                <div class="ledger-kpi-card">
+                    <div class="ledger-kpi-head">
+                        <span class="ledger-kpi-label">Hao hụt (Heo chết)</span>
+                        <span class="ledger-kpi-icon @(netDead > 0 ? "ledger-kpi-icon--danger" : "")" aria-hidden="true">
+                            <i class="bi bi-heart-pulse"></i>
+                        </span>
+                    </div>
+                    <div class="ledger-kpi-value @(netDead > 0 ? "text-danger" : "")">
+                        @(netDead > 0 ? "-" + netDead.ToString("N0") : "0")
+                        <span class="ledger-kpi-unit">con</span>
+                    </div>
+                    <div class="ledger-kpi-meta">
+                        <span>Tỷ lệ hao hụt: <strong>@mortalityRate.ToString("0.##")%</strong></span>
+                        <span>@deathEntryCount ghi nhận</span>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <div class="col-lg-8">
-            <div class="card-modern h-100">
-                <div class="card-header-modern py-3">
-                    <h6 class="card-title-modern">
-                        <i class="bi bi-shield-lock text-success"></i>
-                        <span>Nguyên lý Kiểm Soát Toàn Vẹn Số Đàn</span>
-                    </h6>
-                    <span class="badge bg-light text-muted border">Bảo mật giao dịch</span>
-                </div>
-                <div class="card-body-modern small text-secondary">
-                    <p class="mb-2">
-                        Hệ thống <strong>không lưu trữ trường số dư tĩnh</strong> trong bảng lô nuôi để loại bỏ hoàn toàn rủi ro ghi đè khi nhiều giao dịch đồng thời xảy ra.
+            <!-- Nguyên lý hạch toán thu gọn -->
+            <details class="ledger-principle">
+                <summary>
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-shield-lock text-success" aria-hidden="true"></i>
+                        <span>Quy tắc hạch toán Sổ phát sinh bất biến</span>
+                    </span>
+                    <i class="bi bi-chevron-down ledger-principle-chevron" aria-hidden="true"></i>
+                </summary>
+                <div class="ledger-principle-body">
+                    <p class="mb-0">
+                        Tồn đàn được cộng dồn trực tiếp từ chuỗi bút toán theo <strong>thời điểm phát sinh</strong>, không lưu số dư tĩnh để loại bỏ rủi ro ghi đè đồng thời. Phiếu đã duyệt cần sửa sai sẽ sinh <strong>bút toán đảo</strong> từ phiếu Điều chỉnh (<code>DIEU_CHINH</code>) để giữ nguyên dấu vết kiểm toán.
                     </p>
-                    <div class="row g-2 text-dark">
-                        <div class="col-sm-6">
-                            <i class="bi bi-check2 text-success me-1"></i><strong>Mở đàn (+):</strong> Ghi nhận đàn giống nhập vào
+                    <div class="ledger-rule-grid">
+                        <div class="ledger-rule-item">
+                            <strong class="text-success d-block mb-1">Mở đàn (+)</strong>
+                            Ghi tăng đàn giống ban đầu từ phiếu <code>MO_LO</code> đã duyệt.
                         </div>
-                        <div class="col-sm-6">
-                            <i class="bi bi-check2 text-danger me-1"></i><strong>Heo chết (-):</strong> Ghi giảm đàn có lý do
+                        <div class="ledger-rule-item">
+                            <strong class="text-primary d-block mb-1">Xuất bán (-)</strong>
+                            Ghi giảm đàn khi xuất bán thương phẩm từ phiếu <code>XUAT_BAN</code>.
                         </div>
-                        <div class="col-sm-6">
-                            <i class="bi bi-check2 text-primary me-1"></i><strong>Xuất bán (-):</strong> Giảm đàn khi bán thương phẩm
+                        <div class="ledger-rule-item">
+                            <strong class="text-danger d-block mb-1">Heo chết (-)</strong>
+                            Ghi giảm hao hụt có nguyên nhân từ phiếu <code>CHAM_SOC</code>.
                         </div>
-                        <div class="col-sm-6">
-                            <i class="bi bi-dash-circle text-muted me-1"></i><strong>Cám & Quan sát:</strong> Không đổi số đàn
+                        <div class="ledger-rule-item">
+                            <strong class="text-dark d-block mb-1">Cám &amp; Quan sát (0)</strong>
+                            Không ghi bút toán vào sổ đàn; quản lý riêng ở Nhật ký &amp; Cám.
                         </div>
                     </div>
                 </div>
+            </details>
+
+            <!-- Bảng Sổ phát sinh -->
+            <div class="card-modern">
+                <div class="card-header-modern">
+                    <div class="d-flex align-items-center gap-2">
+                        <h2 class="h6 card-title-modern mb-0">
+                            <i class="bi bi-journal-text text-success" aria-hidden="true"></i>
+                            <span>Chi tiết bút toán phát sinh</span>
+                        </h2>
+                        <span class="badge bg-light text-secondary border" data-ledger-visible-count>
+                            @totalCount / @totalCount dòng
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-ledger-sort="asc" aria-label="Đổi thứ tự sắp xếp thời gian bút toán">
+                            <i class="bi bi-sort-down-alt me-1" aria-hidden="true"></i><span data-ledger-sort-label>Cũ → Mới</span>
+                        </button>
+                    </div>
+                </div>
+
+                @if (totalCount > 0)
+                {
+                    <div class="ledger-controls">
+                        <div class="ledger-segment" role="group" aria-label="Lọc theo loại biến động">
+                            <button type="button" class="ledger-segment-btn is-active" data-ledger-filter="all" aria-pressed="true">
+                                Tất cả <span class="ledger-segment-count">@totalCount</span>
+                            </button>
+                            <button type="button" class="ledger-segment-btn" data-ledger-filter="open" aria-pressed="false">
+                                Mở đàn <span class="ledger-segment-count">@openEntryCount</span>
+                            </button>
+                            <button type="button" class="ledger-segment-btn" data-ledger-filter="sale" aria-pressed="false">
+                                Xuất bán <span class="ledger-segment-count">@saleEntryCount</span>
+                            </button>
+                            <button type="button" class="ledger-segment-btn" data-ledger-filter="death" aria-pressed="false">
+                                Heo chết <span class="ledger-segment-count">@deathEntryCount</span>
+                            </button>
+                            @if (reversalCount > 0)
+                            {
+                                <button type="button" class="ledger-segment-btn" data-ledger-filter="reversal" aria-pressed="false">
+                                    Đảo bút toán <span class="ledger-segment-count">@reversalCount</span>
+                                </button>
+                            }
+                        </div>
+
+                        <div class="ledger-search-wrap">
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                            <input type="search" class="form-control form-control-sm ledger-search-input" data-ledger-search placeholder="Tìm mã phiếu, #bút toán, nội dung..." aria-label="Tìm kiếm trong sổ phát sinh" />
+                        </div>
+                    </div>
+                }
+
+                <div class="table-responsive-modern">
+                    <table class="table-farm ledger-table mb-0">
+                        <thead>
+                            <tr>
+                                <th style="width: 92px;">Bút toán</th>
+                                <th>Phát sinh / Ghi sổ</th>
+                                <th>Chứng từ gốc</th>
+                                <th>Loại biến động</th>
+                                <th class="text-end">Biến động</th>
+                                <th class="text-end">Tồn lũy kế</th>
+                                <th>Diễn giải</th>
+                            </tr>
+                        </thead>
+                        <tbody data-ledger-tbody>
+                            @if (totalCount == 0)
+                            {
+                                <tr>
+                                    <td colspan="7" class="text-center py-5">
+                                        <i class="bi bi-journal-x fs-2 d-block mb-2 text-muted" aria-hidden="true"></i>
+                                        <div class="fw-semibold text-dark mb-1">Chưa có bút toán phát sinh nào</div>
+                                        <div class="small text-muted mb-3">
+                                            Sổ phát sinh sẽ tự động ghi nhận khi phiếu Mở đàn, Heo chết hoặc Xuất bán của lô này được phê duyệt chính thức.
+                                        </div>
+                                        @if (selectedLo != null)
+                                        {
+                                            <a asp-controller="PhieuNghiepVu" asp-action="Index" asp-route-loId="@selectedLo.LoId" class="btn btn-outline-secondary btn-sm">
+                                                <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Xem danh sách phiếu của lô
+                                            </a>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                var rowIndex = 0;
+                                @foreach (var item in entries)
+                                {
+                                    var category = item.LaButToanDao
+                                        ? "reversal"
+                                        : item.LoaiGhiNhan switch
+                                        {
+                                            LoaiGhiNhanConstants.MoDan => "open",
+                                            LoaiGhiNhanConstants.XuatDan => "sale",
+                                            LoaiGhiNhanConstants.Chet => "death",
+                                            _ => "other"
+                                        };
+                                    var pillClass = category switch
+                                    {
+                                        "open" => "ledger-type-pill--open",
+                                        "sale" => "ledger-type-pill--sale",
+                                        "death" => "ledger-type-pill--death",
+                                        "reversal" => "ledger-type-pill--reversal",
+                                        _ => "ledger-type-pill--open"
+                                    };
+                                    var pillIcon = category switch
+                                    {
+                                        "open" => "bi-arrow-down-left-circle",
+                                        "sale" => "bi-truck",
+                                        "death" => "bi-exclamation-triangle",
+                                        "reversal" => "bi-arrow-counterclockwise",
+                                        _ => "bi-dot"
+                                    };
+                                    var searchBlob = $"#{item.ButToanId} {item.MaPhieu} {item.LoaiBienDong} {item.NoiDung}".ToLowerInvariant();
+                                    <tr class="@(item.LaButToanDao ? "ledger-row--reversal" : "")"
+                                        data-ledger-row
+                                        data-order="@rowIndex"
+                                        data-category="@category"
+                                        data-search="@searchBlob">
+                                        <td>
+                                            <span class="ledger-id">#@item.ButToanId</span>
+                                        </td>
+                                        <td>
+                                            <div class="ledger-time-primary">@item.PhatSinhLuc.ToString("dd/MM/yyyy HH:mm")</div>
+                                            <div class="ledger-time-sub">Ghi sổ: @item.GhiSoLuc.ToString("dd/MM HH:mm:ss")</div>
+                                        </td>
+                                        <td>
+                                            @if (item.PhieuCanCuId > 0)
+                                            {
+                                                <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@item.PhieuCanCuId" class="ledger-ticket-link" title="Mở chi tiết phiếu @item.MaPhieu">
+                                                    <span>@item.MaPhieu</span>
+                                                    <i class="bi bi-box-arrow-up-right" style="font-size: 0.7rem;" aria-hidden="true"></i>
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="ledger-ticket-link">@item.MaPhieu</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <span class="ledger-type-pill @pillClass">
+                                                <i class="bi @pillIcon" aria-hidden="true"></i>@item.LoaiBienDong
+                                            </span>
+                                        </td>
+                                        <td class="text-end">
+                                            <span class="ledger-delta @(item.BienDong > 0 ? "ledger-delta--up" : "ledger-delta--down")">
+                                                @(item.BienDong > 0 ? "+" + item.BienDong.ToString("N0") : item.BienDong.ToString("N0")) con
+                                            </span>
+                                        </td>
+                                        <td class="text-end">
+                                            <span class="ledger-balance-pill">
+                                                @item.SoDanSauBienDong.ToString("N0") con
+                                            </span>
+                                        </td>
+                                        <td class="ledger-note">
+                                            @(string.IsNullOrWhiteSpace(item.NoiDung) ? "—" : item.NoiDung)
+                                        </td>
+                                    </tr>
+                                    rowIndex++;
+                                }
+                                <tr class="d-none" data-ledger-empty-filter>
+                                    <td colspan="7" class="text-center py-4 text-muted">
+                                        <i class="bi bi-funnel fs-4 d-block mb-1" aria-hidden="true"></i>
+                                        Không có bút toán nào khớp bộ lọc hiện tại.
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        @if (totalCount > 0)
+                        {
+                            <tfoot>
+                                <tr>
+                                    <td colspan="4">
+                                        Tổng hợp sổ lô <strong>@(selectedLo?.MaLo ?? "—")</strong>
+                                        <span class="text-muted fw-normal ms-2">(Tổng tăng: <span class="text-success fw-semibold">+@totalIncrease.ToString("N0")</span> · Tổng giảm: <span class="text-danger fw-semibold">-@totalDecrease.ToString("N0")</span>)</span>
+                                    </td>
+                                    <td class="text-end">
+                                        <span class="ledger-delta @(currentStock >= 0 ? "ledger-delta--up" : "ledger-delta--down")">
+                                            @(currentStock >= 0 ? "+" + currentStock.ToString("N0") : currentStock.ToString("N0")) con
+                                        </span>
+                                    </td>
+                                    <td class="text-end">
+                                        <span class="ledger-balance-pill">
+                                            @currentStock.ToString("N0") con
+                                        </span>
+                                    </td>
+                                    <td class="small text-muted fw-normal">Số dư cuối kỳ khớp tồn hiện tại</td>
+                                </tr>
+                            </tfoot>
+                        }
+                    </table>
+                </div>
             </div>
         </div>
-    </div>
-
-    <!-- Bảng danh sách bút toán Sổ phát sinh -->
-    <div class="card-modern">
-        <div class="card-header-modern">
-            <h5 class="card-title-modern">
-                <i class="bi bi-clock-history text-success"></i>
-                <span>Chi Tiết Bút Toán Phát Sinh</span>
-            </h5>
-            <span class="badge bg-light text-muted border">Tổng số: @Model.Count() dòng</span>
-        </div>
-        <div class="table-responsive-modern">
-            <table class="table-farm">
-                <thead>
-                    <tr>
-                        <th style="width: 90px;">BÚT TOÁN</th>
-                        <th>THỜI ĐIỂM GHI SỔ</th>
-                        <th>MÃ PHIẾU CĂN CỨ</th>
-                        <th>LOẠI BIẾN ĐỘNG</th>
-                        <th class="text-center">BIẾN ĐỘNG</th>
-                        <th class="text-center">SỐ THEO SỔ (LŨY KẾ)</th>
-                        <th>NỘI DUNG GỐC</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (!Model.Any())
-                    {
-                        <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
-                                <i class="bi bi-journal-x fs-2 d-block mb-2 text-muted"></i>
-                                Chưa có bút toán phát sinh nào được ghi nhận cho lô nuôi này.
-                            </td>
-                        </tr>
-                    }
-                    @foreach (var item in Model)
-                    {
-                        <tr>
-                            <td>
-                                <span class="fw-bold text-muted">#@item.ButToanId</span>
-                            </td>
-                            <td>@item.GhiSoLuc.ToString("dd/MM/yyyy HH:mm:ss")</td>
-                            <td>
-                                <span class="badge bg-light text-dark border">@item.MaPhieu</span>
-                            </td>
-                            <td>
-                                @if (item.BienDong > 0)
-                                {
-                                    <span class="badge-status active">@item.LoaiBienDong</span>
-                                }
-                                else if (item.BienDong < 0)
-                                {
-                                    <span class="badge-status rejected">@item.LoaiBienDong</span>
-                                }
-                                else
-                                {
-                                    <span class="badge-status draft">@item.LoaiBienDong</span>
-                                }
-                            </td>
-                            <td class="text-center fw-bold @(item.BienDong > 0 ? "text-success" : "text-danger")">
-                                @(item.BienDong > 0 ? "+" + item.BienDong : item.BienDong.ToString()) con
-                            </td>
-                            <td class="text-center">
-                                <span class="badge bg-light text-dark border fw-bold px-2 py-1 fs-6">
-                                    @item.SoDanSauBienDong con
-                                </span>
-                            </td>
-                            <td class="small text-muted" style="max-width: 250px;">
-                                @item.NoiDung
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
-    </div>
     }
 
     Context.Response.Headers.Vary = "X-PigFarm-Fragment";
@@ -192,19 +462,101 @@
 }
 
 <div class="page-container">
-    <!-- Header Page Toolbar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-start align-items-md-center mb-3 gap-3">
         <div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-journal-bookmark text-success me-2"></i>Sổ Phát Sinh Biến Động Số Đàn
-            </h3>
-            <p class="text-muted small mb-0">Sổ cái kế toán đàn chỉ thêm (Append-only Ledger). Kiểm soát số dư lũy kế chính xác không nhập đè.</p>
+            <h1 class="h3 fw-bold mb-1 text-dark">
+                <i class="bi bi-journal-bookmark text-success me-2" aria-hidden="true"></i>Sổ Phát Sinh Biến Động Số Đàn
+            </h1>
+            <p class="text-muted small mb-0">
+                Đối chiếu toàn bộ bút toán tăng giảm đàn theo thời điểm phát sinh và chứng từ gốc đã duyệt.
+            </p>
         </div>
         @{ await RenderActions(); }
     </div>
 
-    <!-- Chọn Lô Nuôi Toolbar -->
     @{ await RenderFilters(); }
 
     @{ await RenderResults(); }
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            if (window.__pigFarmLedgerBound) return;
+            window.__pigFarmLedgerBound = true;
+
+            function applyLedgerFilter(root) {
+                if (!root) return;
+                var activeBtn = root.querySelector('[data-ledger-filter].is-active');
+                var category = activeBtn ? activeBtn.getAttribute('data-ledger-filter') : 'all';
+                var searchInput = root.querySelector('[data-ledger-search]');
+                var keyword = searchInput ? searchInput.value.trim().toLowerCase() : '';
+                var rows = root.querySelectorAll('tr[data-ledger-row]');
+                var visible = 0;
+
+                rows.forEach(function (row) {
+                    var matchCat = category === 'all' || row.getAttribute('data-category') === category;
+                    var matchText = !keyword || (row.getAttribute('data-search') || '').indexOf(keyword) !== -1;
+                    var show = matchCat && matchText;
+                    row.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+
+                var emptyRow = root.querySelector('[data-ledger-empty-filter]');
+                if (emptyRow) emptyRow.classList.toggle('d-none', visible > 0 || rows.length === 0);
+
+                var counter = root.querySelector('[data-ledger-visible-count]');
+                if (counter) counter.textContent = visible + ' / ' + rows.length + ' dòng';
+            }
+
+            document.addEventListener('click', function (e) {
+                var filterBtn = e.target.closest('[data-ledger-filter]');
+                if (filterBtn) {
+                    var root = filterBtn.closest('#ledger-results');
+                    if (!root) return;
+                    root.querySelectorAll('[data-ledger-filter]').forEach(function (btn) {
+                        var isCurrent = btn === filterBtn;
+                        btn.classList.toggle('is-active', isCurrent);
+                        btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+                    });
+                    applyLedgerFilter(root);
+                    return;
+                }
+
+                var sortBtn = e.target.closest('[data-ledger-sort]');
+                if (sortBtn) {
+                    var root = sortBtn.closest('#ledger-results');
+                    var tbody = root ? root.querySelector('[data-ledger-tbody]') : null;
+                    if (!tbody) return;
+
+                    var nextDir = sortBtn.getAttribute('data-ledger-sort') === 'asc' ? 'desc' : 'asc';
+                    sortBtn.setAttribute('data-ledger-sort', nextDir);
+
+                    var label = sortBtn.querySelector('[data-ledger-sort-label]');
+                    if (label) label.textContent = nextDir === 'desc' ? 'Mới → Cũ' : 'Cũ → Mới';
+
+                    var icon = sortBtn.querySelector('i');
+                    if (icon) icon.className = nextDir === 'desc' ? 'bi bi-sort-up me-1' : 'bi bi-sort-down-alt me-1';
+
+                    var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr[data-ledger-row]'));
+                    rows.sort(function (a, b) {
+                        var oa = parseInt(a.getAttribute('data-order') || '0', 10);
+                        var ob = parseInt(b.getAttribute('data-order') || '0', 10);
+                        return nextDir === 'desc' ? ob - oa : oa - ob;
+                    });
+                    var emptyRow = tbody.querySelector('[data-ledger-empty-filter]');
+                    rows.forEach(function (r) {
+                        if (emptyRow) tbody.insertBefore(r, emptyRow);
+                        else tbody.appendChild(r);
+                    });
+                }
+            });
+
+            document.addEventListener('input', function (e) {
+                var searchInput = e.target.closest('[data-ledger-search]');
+                if (!searchInput) return;
+                applyLedgerFilter(searchInput.closest('#ledger-results'));
+            });
+        })();
+    </script>
+}

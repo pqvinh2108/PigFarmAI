@@ -70,6 +70,8 @@ public class LoNuoiViewModel
     public string? TenChuong { get; set; }
     public string? MaChuong { get; set; }
     public int SucChuaChuong { get; set; }
+    public int SoConHienTai { get; set; }
+    public IReadOnlyList<PigFarmAI.Web.Services.BarnStockRow> BarnStocks { get; set; } = [];
 
     [Required(ErrorMessage = "Mã lô là bắt buộc")]
     [MaxLength(50, ErrorMessage = "Mã lô tối đa 50 ký tự")]

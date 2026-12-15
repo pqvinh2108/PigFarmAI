@@ -153,6 +153,8 @@ public class SoPhatSinhService : ISoPhatSinhService
         foreach (var s in entries)
         {
             string loaiBienDong = "";
+            string loaiGhiNhan = "";
+            bool laButToanDao = false;
             int change = 0;
             string noiDung = "";
             DateTime phatSinhLuc = s.ChiTietNguon?.PhatSinhLuc ?? (s as ButToanDao)?.PhatSinhLuc ?? s.GhiSoLuc;
@@ -161,6 +163,7 @@ public class SoPhatSinhService : ISoPhatSinhService
             {
                 int count = s.ChiTietNguon.SoCon ?? 0;
                 noiDung = s.ChiTietNguon.NoiDung ?? "";
+                loaiGhiNhan = s.ChiTietNguon.LoaiGhiNhan;
                 switch (s.ChiTietNguon.LoaiGhiNhan)
                 {
                     case LoaiGhiNhanConstants.MoDan:
@@ -181,6 +184,8 @@ public class SoPhatSinhService : ISoPhatSinhService
             {
                 int count = s.DaoButToan.ChiTietNguon.SoCon ?? 0;
                 noiDung = $"Đảo bút toán #{s.DaoButToanId}";
+                loaiGhiNhan = s.DaoButToan.ChiTietNguon.LoaiGhiNhan;
+                laButToanDao = true;
                 switch (s.DaoButToan.ChiTietNguon.LoaiGhiNhan)
                 {
                     case LoaiGhiNhanConstants.MoDan:
@@ -203,10 +208,13 @@ public class SoPhatSinhService : ISoPhatSinhService
             history.Add(new SoPhatSinhHistoryItemViewModel
             {
                 ButToanId = s.ButToanId,
+                PhieuCanCuId = s.PhieuCanCuId,
                 GhiSoLuc = s.GhiSoLuc,
                 PhatSinhLuc = phatSinhLuc,
                 MaPhieu = s.PhieuCanCu?.MaPhieu ?? "",
                 LoaiBienDong = loaiBienDong,
+                LoaiGhiNhan = loaiGhiNhan,
+                LaButToanDao = laButToanDao,
                 BienDong = change,
                 SoDanSauBienDong = runningBalance,
                 NoiDung = noiDung

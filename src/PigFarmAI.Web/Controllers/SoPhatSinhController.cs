@@ -75,7 +75,14 @@ public class SoPhatSinhController : Controller
 
         var selectedLo = loList.FirstOrDefault(l => l.LoId == loId.Value);
         ViewBag.SelectedLo = selectedLo;
-        ViewBag.CurrentStock = await _soPhatSinhService.GetCurrentStockAsync(loId.Value);
+        ViewBag.CanCreateChamSoc = selectedLo != null
+            && selectedLo.DangHoatDong
+            && (isChuTrai || (await _authService.GetActiveManagedLoIdsAsync(User)).Contains(selectedLo.LoId));
+        var (batchStocks, barnCounts) = await BarnStock.LoadAsync(_context, _soPhatSinhService, [loId.Value]);
+        ViewBag.CurrentStock = batchStocks.GetValueOrDefault(loId.Value).Count;
+        ViewBag.SelectedBarnStocks = selectedLo != null
+            ? BarnStock.Describe(selectedLo, barnCounts)
+            : Array.Empty<BarnStockRow>();
 
         var history = await _soPhatSinhService.GetLedgerHistoryAsync(loId.Value);
         return View(history);
