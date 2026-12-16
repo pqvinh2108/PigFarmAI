@@ -127,7 +127,7 @@ public partial class PhieuNghiepVuController
     }
 
     private Task LockAttachmentBatchAsync(long id, CancellationToken ct) => _context.Database.ExecuteSqlInterpolatedAsync(
-        $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id}", ct);
+        $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id}", ct);
 
     private IActionResult AttachmentError(long id, string message)
     {

@@ -89,7 +89,7 @@ public partial class PhieuNghiepVuController
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", row.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", row.LoId);
 
                 var maPhieu = $"CS-Q{row.LoId}-{now:yyyyMMddHHmmss}-{createdCount + 1}";
 

@@ -178,12 +178,14 @@ public class TaiChinhLoController : Controller
                 soBao = Math.Round(input.SoLuongBao.Value, 2);
                 kgMoiBao = Math.Round(input.KgMoiBao ?? 25m, 2);
                 donGia = Math.Round(input.DonGia.Value, 0);
+                if (donGia <= 0)
+                    ModelState.AddModelError("NewExpense.DonGia", "Đơn giá sau khi làm tròn phải lớn hơn 0 đồng.");
                 thanhTien = Math.Round(soBao.Value * donGia.Value, 0);
             }
         }
         else
         {
-            if (input.ThanhTien is null or <= 0)
+            if (input.ThanhTien is null || Math.Round(input.ThanhTien.Value, 0) <= 0)
                 ModelState.AddModelError("NewExpense.ThanhTien", "Vui lòng nhập số tiền chi (> 0).");
             else
                 thanhTien = Math.Round(input.ThanhTien.Value, 0);
@@ -205,7 +207,7 @@ public class TaiChinhLoController : Controller
             SoLuongBao = soBao,
             KgMoiBao = kgMoiBao,
             DonGia = donGia,
-            ThanhTien = thanhTien,
+            SoTienNhap = input.LoaiChiPhi == LoaiChiPhiConstants.Cam ? null : thanhTien,
             GhiChu = input.GhiChu?.Trim(),
             NguoiTaoId = user.Id,
             TaoLuc = DateTime.Now
@@ -217,7 +219,7 @@ public class TaiChinhLoController : Controller
             NguoiDungId = user.Id,
             ThoiDiem = DateTime.Now,
             HanhDong = LichSuHanhDongConstants.ThemChiPhiLo,
-            NoiDung = $"Thêm khoản chi [{LoaiChiPhiConstants.GetLabel(entity.LoaiChiPhi)}] cho lô {lo.MaLo}: {entity.NoiDung} ({entity.ThanhTien:N0} đ)."
+            NoiDung = $"Thêm khoản chi [{LoaiChiPhiConstants.GetLabel(entity.LoaiChiPhi)}] cho lô {lo.MaLo}: {entity.NoiDung} ({thanhTien:N0} đ)."
         });
 
         await _context.SaveChangesAsync();
@@ -344,6 +346,10 @@ public class TaiChinhLoController : Controller
 
             if (row.LoaiChiPhi == LoaiChiPhiConstants.Cam && (row.DonGia is null or <= 0))
                 parsed.Errors.Add($"Dòng {row.RowNumber}: Khoản CAM cần DonGiaBao > 0.");
+            if (row.LoaiChiPhi == LoaiChiPhiConstants.Cam && (row.SoLuongBao is null or <= 0))
+                parsed.Errors.Add($"Dòng {row.RowNumber}: Số bao sau khi làm tròn phải lớn hơn 0.");
+            if (row.LoaiChiPhi != LoaiChiPhiConstants.Cam && row.ThanhTien <= 0)
+                parsed.Errors.Add($"Dòng {row.RowNumber}: Số tiền sau khi làm tròn phải lớn hơn 0 đồng.");
         }
 
         if (parsed.Errors.Count > 0)
@@ -370,7 +376,7 @@ public class TaiChinhLoController : Controller
                 SoLuongBao = row.SoLuongBao,
                 KgMoiBao = row.KgMoiBao,
                 DonGia = row.DonGia,
-                ThanhTien = row.ThanhTien,
+                SoTienNhap = row.LoaiChiPhi == LoaiChiPhiConstants.Cam ? null : row.ThanhTien,
                 GhiChu = row.GhiChu,
                 NguoiTaoId = user.Id,
                 TaoLuc = DateTime.Now

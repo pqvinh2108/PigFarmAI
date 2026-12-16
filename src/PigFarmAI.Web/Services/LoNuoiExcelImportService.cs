@@ -236,7 +236,7 @@ public sealed class LoNuoiExcelImportService(
                 foreach (var id in chuongIds.OrderBy(i => i))
                 {
                     await context.Database.ExecuteSqlRawAsync(
-                        "SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {0}", new object[] { id }, ct);
+                        "SELECT ChuongId FROM Chuong WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {0}", new object[] { id }, ct);
                 }
 
                 // Kiểm tra lại với dữ liệu mới nhất ngay trong transaction
@@ -382,7 +382,7 @@ public sealed class LoNuoiExcelImportService(
                 var loId = item.LoId!.Value;
                 var ticketId = item.PhieuId!.Value;
                 await context.Database.ExecuteSqlInterpolatedAsync(
-                    $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}", ct);
+                    $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}", ct);
                 var batch = await context.LoNuois.FindAsync([loId], ct);
                 var ticket = await context.PhieuNghiepVus.FindAsync([ticketId], ct);
                 if (batch == null || batch.MaLo != item.MaLo || !batch.DangHoatDong ||

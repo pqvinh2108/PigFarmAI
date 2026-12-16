@@ -413,7 +413,7 @@ public class LoNuoiController : Controller
             if (id.HasValue)
             {
                 await _context.Database.ExecuteSqlInterpolatedAsync(
-                    $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id.Value}");
+                    $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id.Value}");
 
                 var existing = await _context.LoNuois.Include(l => l.Chuongs).FirstOrDefaultAsync(l => l.LoId == id.Value);
                 if (existing == null) return NotFound();
@@ -486,7 +486,7 @@ public class LoNuoiController : Controller
         foreach (var barnId in ids)
         {
             await _context.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {barnId}");
+                $"SELECT ChuongId FROM Chuong WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {barnId}");
         }
 
         var barns = await _context.Chuongs.Where(c => ids.Contains(c.ChuongId)).ToListAsync();
@@ -518,7 +518,7 @@ public class LoNuoiController : Controller
         {
             await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
             await _context.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id}", ct);
+                $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id}", ct);
             var batch = await _context.LoNuois.FindAsync([id], ct);
             if (batch == null) return NotFound();
             if (await BatchDeletionGuard.HasActivityAsync(_context, id, ct))
@@ -663,7 +663,7 @@ public class LoNuoiController : Controller
         p.LoId == id && (p.LoaiPhieu == LoaiPhieuConstants.KetThucLo || p.LoaiPhieu == LoaiPhieuConstants.MoLaiLo));
 
     private Task LockLifecycleBatchAsync(long id) => _context.Database.ExecuteSqlInterpolatedAsync(
-        $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id}");
+        $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {id}");
 
     private IActionResult LifecycleError(long id, string message)
     {

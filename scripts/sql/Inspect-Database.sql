@@ -21,7 +21,7 @@ LEFT JOIN dbo.AspNetUserRoles AS ur ON ur.UserId = u.Id
 LEFT JOIN dbo.AspNetRoles AS r ON r.Id = ur.RoleId
 ORDER BY u.UserName;
 
-SELECT TOP (100) * FROM dbo.Chuongs ORDER BY ChuongId;
-SELECT TOP (100) * FROM dbo.LoNuois ORDER BY LoId DESC;
-SELECT TOP (100) * FROM dbo.PhieuNghiepVus ORDER BY PhieuId DESC;
+SELECT TOP (100) * FROM dbo.Chuong ORDER BY ChuongId;
+SELECT TOP (100) * FROM dbo.LoNuoi ORDER BY LoId DESC;
+SELECT TOP (100) * FROM dbo.PhieuNghiepVu ORDER BY PhieuId DESC;
 GO

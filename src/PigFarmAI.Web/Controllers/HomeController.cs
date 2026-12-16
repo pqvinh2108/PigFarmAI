@@ -730,7 +730,7 @@ public class HomeController(ApplicationDbContext context, ILivestockAuthorizatio
         if (mortalityRevision.HasValue)
         {
             await context.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}");
+                $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}");
             var entries = await DashboardLedger().Where(s => s.PhieuCanCu!.LoId == loId).ToListAsync();
             if (mortalityRevision.Value <= 0 || MortalityRevision(entries) != mortalityRevision.Value)
             {

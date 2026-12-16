@@ -547,7 +547,7 @@ public class NhatKyNgayController : Controller
         if (!canManage) return Forbid();
 
         using var dayTransaction = await _context.Database.BeginTransactionAsync();
-        await _context.Database.ExecuteSqlRawAsync("SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", nhatKy.LoId);
+        await _context.Database.ExecuteSqlRawAsync("SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", nhatKy.LoId);
         await _context.Entry(nhatKy).ReloadAsync();
         if (nhatKy.ChotLuc.HasValue) return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
         var nextDay = nhatKy.Ngay.AddDays(1);

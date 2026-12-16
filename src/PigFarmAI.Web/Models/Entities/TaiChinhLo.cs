@@ -56,7 +56,8 @@ public class KhoanChiPhiLo
 
     public decimal? DonGia { get; set; }
 
-    public decimal ThanhTien { get; set; }
+    public decimal? SoTienNhap { get; set; }
+    public decimal ThanhTien { get; private set; }
 
     [MaxLength(500)]
     public string? GhiChu { get; set; }

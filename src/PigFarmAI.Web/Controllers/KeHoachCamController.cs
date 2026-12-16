@@ -100,7 +100,7 @@ public sealed class KeHoachCamController(
         if (approve)
         {
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT KeHoachId FROM KeHoachCams WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId} AND Thang = {proposal.Thang}");
+                $"SELECT KeHoachId FROM KeHoachCam WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId} AND Thang = {proposal.Thang}");
             var result = await feed.SetProposedWeekAllocationAsync(loId, proposal.Thang, proposal.Tuan,
                 proposal.SoKgDuyet.GetValueOrDefault(), await ledger.GetCurrentStockAsync(loId),
                 userId, User.Identity?.Name ?? "");

@@ -587,7 +587,7 @@ public partial class PhieuNghiepVuController : Controller
             {
                 // Khóa hàng Lô nuôi ở mức SQL Server
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
                 var capacity = await _context.LoNuois
                     .Where(l => l.LoId == lo.LoId && l.DangHoatDong && l.Chuongs.Any() && l.Chuongs.All(c => c.DangHoatDong))
@@ -891,7 +891,7 @@ public partial class PhieuNghiepVuController : Controller
             {
                 // Khóa hàng Lô nuôi ở mức SQL Server
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
                 string summaryNote = BuildChamSocSummaryNote(model, isDraft);
                 int currentWeekNum = Math.Clamp((model.PhatSinhLuc.Day - 1) / 7 + 1, 1, 4);
@@ -1360,7 +1360,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
                 decimal sampleRatio = (!isDraft && model.SoDanHienTai > 0)
                     ? Math.Round((decimal)model.SoConCanMau / model.SoDanHienTai * 100m, 1)
@@ -1594,7 +1594,7 @@ public partial class PhieuNghiepVuController : Controller
         {
             // Khóa hàng Lô nuôi ở mức SQL Server
             await _context.Database.ExecuteSqlRawAsync(
-                "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
             phieu.TrangThai = TrangThaiPhieuConstants.ChinhThuc;
             phieu.NguoiXacNhanId = user.Id;
@@ -1718,7 +1718,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 phieu.TrangThai = TrangThaiPhieuConstants.ChinhThuc;
                 phieu.NguoiXacNhanId = user.Id;
@@ -2084,7 +2084,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
                 var phieu = new PhieuNghiepVu
                 {
@@ -2429,7 +2429,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 bool sendNow = submitAction == "send";
                 phieu.MaPhieu = maPhieuNormalized;
@@ -2574,7 +2574,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 phieu.MaPhieu = maPhieuNormalized;
                 if (sendNow)
@@ -2679,7 +2679,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 bool sendNow = submitAction == "send";
                 phieu.MaPhieu = maPhieuNormalized;
@@ -2788,7 +2788,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 phieu.MaPhieu = maPhieuNormalized;
                 phieu.PhuongPhap = model.PhuongPhap?.Trim();
@@ -3241,7 +3241,7 @@ public partial class PhieuNghiepVuController : Controller
                 if (existing != null)
                 {
                     await _context.Database.ExecuteSqlInterpolatedAsync(
-                        $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {existing.LoId}");
+                        $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {existing.LoId}");
                     await _context.Entry(phieuGoc).ReloadAsync();
                     if (phieuGoc.TrangThai != TrangThaiPhieuConstants.ChinhThuc)
                         throw new InvalidOperationException("Phiếu gốc không còn đủ điều kiện điều chỉnh.");

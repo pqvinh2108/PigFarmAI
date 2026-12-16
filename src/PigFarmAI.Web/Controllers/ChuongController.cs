@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -208,7 +208,7 @@ public class ChuongController : Controller
         if (!await _authService.CanManageLoAsync(User, input.LoId)) return Forbid();
         await using var transaction = await _context.Database.BeginTransactionAsync();
         await _context.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {input.LoId}");
+            $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {input.LoId}");
         var batch = await _context.LoNuois.Include(l => l.Chuongs)
             .SingleOrDefaultAsync(l => l.LoId == input.LoId && l.DangHoatDong);
         if (batch == null || batch.Chuongs.Count < 2) return NotFound();
@@ -305,7 +305,7 @@ public class ChuongController : Controller
                         else
                         {
                             await _context.Database.ExecuteSqlInterpolatedAsync(
-                                $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}");
+                                $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}");
                             batch = await _context.LoNuois.Include(l => l.Chuongs)
                                 .SingleOrDefaultAsync(l => l.LoId == loId && l.DangHoatDong);
                             if (batch == null)
@@ -409,11 +409,11 @@ public class ChuongController : Controller
             foreach (var batchId in lockedBatchIds)
             {
                 await _context.Database.ExecuteSqlInterpolatedAsync(
-                    $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {batchId}");
+                    $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {batchId}");
             }
 
             await _context.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {id}");
+                $"SELECT ChuongId FROM Chuong WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {id}");
             if (await activeBatches.AnyAsync(l => !lockedBatchIds.Contains(l.LoId)))
             {
                 ModelState.AddModelError("", "Lô đang sử dụng chuồng vừa thay đổi. Vui lòng lưu lại.");
@@ -477,7 +477,7 @@ public class ChuongController : Controller
         {
             await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
             await _context.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {id}", ct);
+                $"SELECT ChuongId FROM Chuong WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {id}", ct);
             var barn = await _context.Chuongs.FindAsync([id], ct);
             if (barn == null) return NotFound();
             if (await _context.Chuongs.AnyAsync(c => c.ChuongId == id && c.LoNuois.Any(), ct))
@@ -511,7 +511,7 @@ public class ChuongController : Controller
         await using var transaction = await _context.Database.BeginTransactionAsync();
         await FarmCapacity.LockAsync(_context);
         await _context.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT ChuongId FROM Chuongs WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {id}");
+            $"SELECT ChuongId FROM Chuong WITH (UPDLOCK, HOLDLOCK) WHERE ChuongId = {id}");
         var chuong = await _context.Chuongs.Include(c => c.LoNuois).FirstOrDefaultAsync(c => c.ChuongId == id);
         if (chuong == null) return NotFound();
         if (chuong.DangHoatDong == active.Value) return RedirectToAction(nameof(Index));

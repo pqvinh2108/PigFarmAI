@@ -111,7 +111,7 @@ public sealed class KiemDemController(ApplicationDbContext db, ILivestockAuthori
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             try
             {
-                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {model.LoId}", ct);
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {model.LoId}", ct);
                 if (!await db.LoNuois.AnyAsync(l => l.LoId == model.LoId && l.DangHoatDong, ct)) throw new InvalidOperationException("Chỉ kiểm đếm trên lô đang hoạt động.");
                 var openedAt = await TicketSemantics.OpeningAtAsync(db, model.LoId);
                 if (!openedAt.HasValue || model.PhatSinhLuc < openedAt.Value) throw new InvalidOperationException("Thời điểm kiểm đếm phải từ lúc mở đàn chính thức.");
@@ -168,7 +168,7 @@ public sealed class KiemDemController(ApplicationDbContext db, ILivestockAuthori
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {p.LoId}", ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {p.LoId}", ct);
             await db.Entry(p).ReloadAsync(ct);
             if (p.TrangThai != TrangThaiPhieuConstants.ChinhThuc) throw new InvalidOperationException("Phiếu kiểm đếm chưa được duyệt.");
             var d = p.ChiTietGhiNhans.Single();

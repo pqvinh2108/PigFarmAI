@@ -245,7 +245,7 @@ public class SoPhatSinhService : ISoPhatSinhService
 
         // Khóa hàng Lô nuôi ở mức SQL Server (Row Lock) chống tương tranh đồng thời
         await _context.Database.ExecuteSqlRawAsync(
-            "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+            "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
         var postingDays = phieu.ChiTietGhiNhans.Select(d => d.PhatSinhLuc.Date).Distinct().ToList();
         if (await _context.NhatKyNgays.AnyAsync(n => n.LoId == phieu.LoId && postingDays.Contains(n.Ngay) && n.ChotLuc != null))
@@ -372,7 +372,7 @@ public class SoPhatSinhService : ISoPhatSinhService
 
         // Khóa hàng Lô nuôi ở mức SQL Server (Row Lock)
         await _context.Database.ExecuteSqlRawAsync(
-            "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieuDieuChinh.LoId);
+            "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieuDieuChinh.LoId);
 
         // The source may have been replaced while this request waited for the batch lock.
         // Reload tracked scalars after acquiring the lock; stale RowVersion/state is not authority.
