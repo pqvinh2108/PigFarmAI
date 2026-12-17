@@ -12,7 +12,7 @@ using PigFarmAI.Web.Services;
 namespace PigFarmAI.Web.Controllers;
 
 [Authorize]
-public class NhatKyNgayController : Controller
+public partial class NhatKyNgayController : Controller
 {
     private readonly ApplicationDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
@@ -289,6 +289,13 @@ public class NhatKyNgayController : Controller
             .CountAsync(p => activeLoIds.Contains(p.LoId) && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan);
 
         var yesterday = today.AddDays(-1);
+        var periods = await LoadPeriodsAsync(loList, today);
+        var closedDates = (await _context.NhatKyNgays.AsNoTracking()
+            .Where(n => activeLoIds.Contains(n.LoId) && n.Ngay < today && n.ChotLuc != null)
+            .Select(n => new { n.LoId, n.Ngay }).ToListAsync()).ToLookup(n => n.LoId, n => n.Ngay);
+        ViewBag.OverdueCount = periods.Sum(p =>
+            ((p.End < today ? p.End : yesterday) - p.Start).Days + 1 -
+            closedDates[p.Batch.LoId].Count(d => d >= p.Start && d <= p.End));
         var unclosedYesterdayNhatKys = await _context.NhatKyNgays
             .Include(n => n.LoNuoi).ThenInclude(l => l!.Chuongs)
             .Where(n => activeLoIds.Contains(n.LoId) && n.Ngay == yesterday && n.ChotLuc == null)
@@ -693,7 +700,8 @@ public class NhatKyNgayController : Controller
     // POST: NhatKyNgay/ChotBuThuCong/5 (Chốt bù thủ công cho ngày quá khứ bị quên chốt)
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ChotBuThuCong(long id, string? lyDo)
+    public async Task<IActionResult> ChotBuThuCong(long id, string? lyDo, long? loId = null,
+        DateTime? ngay = null, string? returnUrl = null, bool confirmed = false)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
@@ -704,36 +712,65 @@ public class NhatKyNgayController : Controller
         var isQuanLy = await _userManager.IsInRoleAsync(user, AppRoles.QuanLy);
         if (!isChuTrai && !isQuanLy) return Forbid();
 
-        var nhatKy = await _context.NhatKyNgays.FindAsync(id);
-        if (nhatKy == null) return NotFound();
-        if (!await _authService.CanManageLoAsync(User, nhatKy.LoId)) return Forbid();
+        if (id > 0)
+            loId = await _context.NhatKyNgays.Where(n => n.NhatKyId == id).Select(n => (long?)n.LoId).SingleOrDefaultAsync();
+        if (!loId.HasValue) return NotFound();
+        if (!await _authService.CanManageLoAsync(User, loId.Value)) return Forbid();
+        IActionResult Back() => Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl!) :
+            RedirectToAction(nameof(Index), new { loId, tab = "history" });
 
-        if (nhatKy.Ngay.Date >= DateTime.Today)
+        await using var tx = await _context.Database.BeginTransactionAsync();
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId.Value}");
+        var batch = await _context.LoNuois.AsNoTracking().SingleOrDefaultAsync(b => b.LoId == loId.Value);
+        if (batch == null) return NotFound();
+        var nhatKy = id > 0 ? await _context.NhatKyNgays.FindAsync(id) : null;
+        if (id > 0 && (nhatKy == null || nhatKy.LoId != batch.LoId)) return NotFound();
+        var day = nhatKy?.Ngay.Date ?? ngay?.Date;
+        if (!day.HasValue || day >= DateTime.Today)
         {
             TempData["ErrorMessage"] = "Chốt bù thủ công chỉ áp dụng cho các ngày quá khứ trước hôm nay.";
-            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId });
+            return Back();
+        }
+        if (!batch.DangHoatDong || !(await LoadPeriodsAsync([batch], DateTime.Today))
+            .Any(p => day >= p.Start && day <= p.End))
+        {
+            TempData["ErrorMessage"] = "Lô đã kết thúc hoặc ngày đã chọn nằm ngoài thời gian nuôi.";
+            return Back();
+        }
+        if (nhatKy == null)
+        {
+            if (!confirmed || id != 0) return BadRequest();
+            if (await _context.NhatKyNgays.AnyAsync(n => n.LoId == batch.LoId && n.Ngay == day))
+            {
+                TempData["WarningMessage"] = "Ngày này đã có nhật ký. Hãy kiểm tra lại trước khi chốt.";
+                return Back();
+            }
+            nhatKy = new NhatKyNgay { LoId = batch.LoId, Ngay = day.Value };
+            _context.NhatKyNgays.Add(nhatKy);
         }
 
         if (nhatKy.ChotLuc.HasValue)
         {
-            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = "history" });
+            return Back();
         }
 
         var nextDay = nhatKy.Ngay.Date.AddDays(1);
         if (await _context.PhieuNghiepVus.AnyAsync(p =>
             p.LoId == nhatKy.LoId &&
             p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan &&
-            p.ChiTietGhiNhans.Any(c => c.PhatSinhLuc >= nhatKy.Ngay.Date && c.PhatSinhLuc < nextDay)))
+            (p.ChiTietGhiNhans.Any(c => c.PhatSinhLuc >= nhatKy.Ngay.Date && c.PhatSinhLuc < nextDay) ||
+             (!p.ChiTietGhiNhans.Any() && p.TaoLuc >= nhatKy.Ngay && p.TaoLuc < nextDay))))
         {
             TempData["ErrorMessage"] = "Ngày này vẫn còn phiếu đang chờ duyệt. Vui lòng duyệt hoặc trả lại phiếu trước khi chốt bù.";
-            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = "history" });
+            return Back();
         }
 
         string tenNguoi = !string.IsNullOrEmpty(user.HoTen) ? user.HoTen : (user.UserName ?? "Quản lý");
         if (string.IsNullOrWhiteSpace(lyDo) || lyDo.Trim().Length > 500)
         {
             TempData["ErrorMessage"] = "Vui lòng nhập lý do chốt bù, tối đa 500 ký tự.";
-            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = "history" });
+            return Back();
         }
 
         string reasonClean = lyDo.Trim();
@@ -747,7 +784,7 @@ public class NhatKyNgayController : Controller
         nhatKy.GhiChu = string.IsNullOrWhiteSpace(nhatKy.GhiChu)
             ? $"[Chốt bù thủ công lúc {now:HH:mm dd/MM} bởi {tenNguoi}: {reasonClean}]"
             : $"{nhatKy.GhiChu} | [Chốt bù thủ công lúc {now:HH:mm dd/MM}: {reasonClean}]";
-        if (nhatKy.GhiChu.Length > 1000) nhatKy.GhiChu = nhatKy.GhiChu.Substring(0, 1000);
+        if (nhatKy.GhiChu.Length > 1000) nhatKy.GhiChu = nhatKy.GhiChu[^1000..];
 
         await _soPhatSinhService.AddAuditLogAsync(user.Id, null, LichSuHanhDongConstants.ChotNgay,
             $"Chốt bù thủ công nhật ký ngày {nhatKy.Ngay:dd/MM/yyyy} cho lô ID #{nhatKy.LoId}. Lý do: {reasonClean}");
@@ -755,6 +792,7 @@ public class NhatKyNgayController : Controller
         try
         {
             await _context.SaveChangesAsync();
+            await tx.CommitAsync();
             await NotifyDailyJournalAsync(nhatKy.LoId, user.Id, "APPROVED",
                 "Đã chốt bù nhật ký ngày",
                 $"{tenNguoi} vừa chốt bù thủ công ngày {nhatKy.Ngay:dd/MM/yyyy}.");
@@ -762,7 +800,7 @@ public class NhatKyNgayController : Controller
         }
         catch (PeriodLockedException ex) { TempData["ErrorMessage"] = ex.Message; }
 
-        return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = "history" });
+        return Back();
     }
 
     // POST: NhatKyNgay/BoChotNgay/5

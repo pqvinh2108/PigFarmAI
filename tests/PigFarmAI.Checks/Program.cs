@@ -1,4 +1,14 @@
 using PigFarmAI.Web.Services;
+using PigFarmAI.Web.Models.ViewModels;
+var calendarDay = new DateTime(2026, 12, 17);
+var calendarBatch = new PigFarmAI.Web.Models.Entities.LoNuoi { NgayTao = calendarDay.AddDays(-10) };
+var ranges = ClosureHistory.Periods(calendarBatch,
+    [new(0, calendarDay.AddDays(-7), false), new(0, calendarDay.AddDays(-3), true)], calendarDay).ToArray();
+if (ranges.Length != 2 || ranges[0].End != calendarDay.AddDays(-7) || ranges[1].Start != calendarDay.AddDays(-3) ||
+    ClosureHistory.Matches("overdue", new(calendarBatch, calendarDay, null, false), calendarDay) ||
+    !ClosureHistory.Matches("overdue", new(calendarBatch, calendarDay.AddDays(-2), null, false), calendarDay))
+    throw new Exception("FAIL: closure history calendar");
+Console.WriteLine("PASS: closure history excludes inactive days and today's open work from overdue count");
 var day = new DateTime(2026, 11, 1, 8, 0, 0);
 var checks = new (string Name, bool Expected, StockMovement[] Movements)[]
 {
@@ -30,6 +40,7 @@ await PasswordPolicyChecks.RunAsync();
 TaiChinhLoChecks.Run();
 if (args.Contains("--sql")) await SqlRegressionChecks.RunAsync();
 if (args.Contains("--http")) await HttpWorkflowChecks.RunAsync();
+if (args.Contains("--closures")) await HttpWorkflowChecks.RunAsync(closuresOnly: true);
 if (args.Contains("--browser")) await HttpWorkflowChecks.RunAsync(withBrowser: true);
 if (args.Contains("--browser-only")) await HttpWorkflowChecks.RunAsync(withBrowser: true, browserOnly: true);
 if (args.Contains("--responsive")) await HttpWorkflowChecks.RunAsync(withBrowser: true, browserOnly: true, responsiveOnly: true);

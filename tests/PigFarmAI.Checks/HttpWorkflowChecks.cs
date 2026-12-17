@@ -23,7 +23,7 @@ using PigFarmAI.Web.Services.Excel;
 // No application connection string, SMTP credentials or external AI calls are used.
 static class HttpWorkflowChecks
 {
-    public static async Task RunAsync(bool withBrowser = false, bool browserOnly = false, bool responsiveOnly = false)
+    public static async Task RunAsync(bool withBrowser = false, bool browserOnly = false, bool responsiveOnly = false, bool closuresOnly = false)
     {
         var dbName = "PigFarmAI_HttpChecks_" + Guid.NewGuid().ToString("N");
         var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
@@ -136,6 +136,50 @@ static class HttpWorkflowChecks
                 using var result = await Post(client, "/Identity/Account/Login", "/Identity/Account/Login", new { Input = "unused" },
                     new() { ["Input.Email"] = id + "@checks.invalid", ["Input.Password"] = password });
                 Check(IsRedirect(result), id + " logs in by email using a real cookie");
+            }
+            if (closuresOnly)
+            {
+                var closureBatch = new LoNuoi { MaLo = "HTTP-CLOSURE", NgayTao = DateTime.Today.AddDays(-35) };
+                db.LoNuois.Add(closureBatch);
+                await db.SaveChangesAsync();
+                db.PhanCongs.Add(new PhanCong { LoId = closureBatch.LoId, NguoiDungId = "manager", TuLuc = DateTime.Today.AddDays(-5) });
+                db.NhatKyNgays.Add(new NhatKyNgay { LoId = closureBatch.LoId, Ngay = DateTime.Today });
+                await db.SaveChangesAsync();
+                var closurePath = $"/NhatKyNgay/LichSuChotNgay?loId={closureBatch.LoId}&state=overdue";
+                var pastDay = DateTime.Today.AddDays(-2);
+                var pastHtml = await owner.GetStringAsync(closurePath);
+                Check(pastHtml.Contains(pastDay.ToString("dd/MM/yyyy")) &&
+                    (await owner.GetStringAsync(closurePath + "&page=2")).Contains(closureBatch.NgayTao.ToString("dd/MM/yyyy")),
+                    "closure history includes missing days beyond 30 records");
+                Check(await db.NhatKyNgays.CountAsync(n => n.LoId == closureBatch.LoId) == 1, "closure history is read-only");
+                using (var result = await Post(manager, closurePath, "/NhatKyNgay/ChotBuThuCong",
+                    new { loId = closureBatch.LoId, ngay = pastDay, lyDo = "Verified past checks", confirmed = true, returnUrl = closurePath }))
+                    Check(IsRedirect(result), "manager catches up an assigned missing day");
+                Check(await db.NhatKyNgays.AnyAsync(n => n.LoId == closureBatch.LoId && n.Ngay == pastDay &&
+                    n.ChotLuc != null && n.NguoiChotId == "manager" && n.GhiChu!.Contains("Verified past checks")),
+                    "catch-up saves date, actor and reason");
+                Check((await owner.GetStringAsync(closurePath.Replace("overdue", "late"))).Contains("Verified past checks"),
+                    "catch-up history shows reason");
+                using (var result = await Post(owner, closurePath, "/NhatKyNgay/ChotBuThuCong",
+                    new { loId = closureBatch.LoId, ngay = pastDay, lyDo = "Duplicate", confirmed = true }))
+                    Check(IsRedirect(result), "duplicate catch-up handled");
+                Check(await db.NhatKyNgays.CountAsync(n => n.LoId == closureBatch.LoId && n.Ngay == pastDay) == 1,
+                    "one journal per batch and day");
+                var lockedDay = closureBatch.NgayTao.Date;
+                db.KyKhoas.Add(new KyKhoa { LoId = closureBatch.LoId, NguoiKhoaId = "owner",
+                    Thang = new DateTime(lockedDay.Year, lockedDay.Month, 1), LyDo = "Closure test" });
+                await db.SaveChangesAsync();
+                foreach (var invalidDay in new[] { lockedDay, lockedDay.AddDays(-1), DateTime.Today.AddDays(1) })
+                {
+                    using var rejected = await Post(owner, closurePath, "/NhatKyNgay/ChotBuThuCong",
+                        new { loId = closureBatch.LoId, ngay = invalidDay, lyDo = "Should not save", confirmed = true });
+                    Check(IsRedirect(rejected) && !await db.NhatKyNgays.AnyAsync(n => n.LoId == closureBatch.LoId && n.Ngay == invalidDay),
+                        $"no catch-up for locked or out-of-range date {invalidDay:yyyy-MM-dd}");
+                }
+                using var denied = await staff.GetAsync(closurePath);
+                Check(denied.StatusCode == HttpStatusCode.Forbidden || IsRedirect(denied), "unassigned staff cannot see history");
+                Check((await owner.GetStringAsync("/NhatKyNgay")).Contains("LichSuChotNgay"), "journal links to closure history");
+                return;
             }
             var handoverLot = new LoNuoi { MaLo = "HTTP-HANDOVER" };
             var feedUrl = $"/KeHoachCam?loId={batch.LoId}";

@@ -36,6 +36,15 @@ builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 // 2. ASP.NET CORE IDENTITY
 // ==========================================
 
+builder.Services.AddHttpClient("PwnedPasswords", client =>
+{
+    client.BaseAddress = new Uri("https://api.pwnedpasswords.com/range/");
+    client.Timeout = TimeSpan.FromSeconds(3);
+    client.DefaultRequestHeaders.Add("Add-Padding", "true");
+    client.MaxResponseContentBufferSize = 256 * 1024;
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() =>
+    new HttpClientHandler { AllowAutoRedirect = false });
+
 builder.Services
     .AddDefaultIdentity<ApplicationUser>(options =>
     {
@@ -62,7 +71,9 @@ builder.Services
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     })
     .AddRoles<IdentityRole>()
+    .AddTokenProvider<LoginEmailOtp>(LoginEmailOtp.Provider)
     .AddPasswordValidator<StrongPasswordValidator>()
+    .AddPasswordValidator<BreachedPasswordValidator>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
 
@@ -83,6 +94,14 @@ builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp")
 builder.Services.AddTransient<IAppEmailSender, EmailSender>();
 builder.Services.AddTransient<IEmailSender, EmailSender>();
 builder.Services.AddTransient<IOtpService, OtpService>();
+builder.Services.AddTransient<OtpService>();
+builder.Services.AddTransient<LoginEmailOtp>();
+builder.Services.Configure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(
+    IdentityConstants.TwoFactorRememberMeScheme, cookie =>
+    {
+        cookie.ExpireTimeSpan = TimeSpan.FromDays(30);
+        cookie.SlidingExpiration = false;
+    });
 // -----------------------------------------------------
 
 // ==========================================
@@ -197,6 +216,17 @@ builder.Services.AddHttpClient<
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
+    options.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        var page = context.GetRouteValue("page")?.ToString();
+        if (!HttpMethods.IsPost(context.Request.Method) ||
+            page is not ("/Account/Login" or "/Account/LoginWith2fa" or "/Account/LoginWithRecoveryCode" or "/Account/Register"))
+            return System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("other");
+
+        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new() { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) });
+    });
 
     options.AddPolicy(
         "ai-chat",
@@ -222,7 +252,7 @@ builder.Services.AddRateLimiter(options =>
                 new
                 {
                     error =
-                        "Bạn đã gửi quá nhiều câu hỏi. " +
+                        "Bạn đã gửi quá nhiều yêu cầu. " +
                         "Vui lòng chờ một phút rồi thử lại."
                 },
                 token);

@@ -1,0 +1,50 @@
+.otp-flow {
+    color: #203c30;
+    font-size: .94rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.otp-flow h2 { font-size: 1.2rem; font-weight: 700; }
+.otp-flow p, .otp-flow small { color: #516458; }
+.otp-flow .otp-field { max-width: 26rem; margin: 1.25rem 0; }
+.otp-field label { display:block; font-weight:600; margin-bottom:.5rem; }
+.otp-flow input.form-control.otp-digits {
+    height: 62px;
+    padding: 0 0 0 .38em;
+    font: 600 clamp(1.3rem, 6vw, 1.75rem) ui-monospace, monospace;
+    letter-spacing: .38em;
+    text-align: center;
+    color: #14532d;
+    background: #f8fcfa;
+    border: 1px solid #8caa99;
+    border-radius: 12px;
+}
+.otp-flow input.otp-digits:focus { outline:3px solid #bbebce; border-color:#15733d; }
+.otp-hint, .otp-actions, .otp-status, .otp-trust { display:flex; align-items:center; gap:.55rem; }
+.otp-hint { margin-top:.5rem; font-variant-numeric:tabular-nums; }
+.otp-actions { flex-wrap:wrap; justify-content:space-between; margin-top:1rem; }
+.otp-trust { align-items:flex-start; cursor:pointer; }
+.otp-trust input { flex-shrink:0; width:1.1rem; height:1.1rem; }
+.otp-trust small { display:block; }
+.otp-flow .otp-submit {
+    display:inline-flex; align-items:center; justify-content:center; gap:.65rem;
+    background:#146537; color:white; font-weight:600; border:0; border-radius:12px;
+    padding:.75rem 1.25rem; min-height:48px;
+}
+.otp-flow .otp-submit:hover { background:#104d2c; color:white; }
+.otp-flow .otp-link { display:inline-flex; align-items:center; min-height:44px; font-weight:600;
+    background:none; border:0; padding:0; color:#146537; text-decoration:underline; text-underline-offset:3px; }
+.otp-flow .otp-link:disabled { color:#56685c; text-decoration:none; }
+.otp-flow .validation-summary-errors { padding:.7rem 1rem; background:#fff1ee; color:#912f1d; border-radius:10px; margin:.8rem 0; }
+.otp-flow .validation-summary-errors ul { list-style:none; margin:0; padding:0; }
+.otp-status { font-weight:600; color:#14532d; margin-bottom:1rem; }
+.otp-status i { font-size:1.4rem; }
+.otp-codes { columns:2; column-gap:1rem; padding:1rem; background:#f0f8f3; color:#153e29;
+    border-radius:12px; font:600 1rem/2 ui-monospace,monospace; text-align:center; }
+.otp-codes span { display:block; }
+.otp-flow .auth-panel-title { font-size:clamp(1.6rem,3vw,2rem); }
+@media(max-width: 575px) {
+    .otp-flow .otp-submit { width:100%; }
+    .otp-codes { font-size:.875rem; padding:.75rem .25rem; column-gap:.25rem; }
+}
+@media(max-width: 360px) { .otp-codes { columns:1; } }

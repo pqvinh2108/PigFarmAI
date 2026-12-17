@@ -30,6 +30,10 @@ public class IndexModel(
     public string AccountName { get; private set; } = "Người dùng";
     public string AccountEmail { get; private set; } = string.Empty;
     public string RoleLabel { get; private set; } = "Thành viên";
+    public string RoleCode { get; private set; } = string.Empty;
+    public bool EmailConfirmed { get; private set; }
+    public bool TwoFactorEnabled { get; private set; }
+    public string? CurrentPhoneNumber { get; private set; }
 
     [TempData]
     public string? StatusMessage { get; set; }
@@ -181,8 +185,12 @@ public class IndexModel(
         Username = user.UserName ?? "";
         AccountName = string.IsNullOrWhiteSpace(user.HoTen) ? user.UserName ?? "Người dùng" : user.HoTen;
         AccountEmail = user.Email ?? user.UserName ?? "";
+        EmailConfirmed = user.EmailConfirmed;
+        TwoFactorEnabled = await _userManager.GetTwoFactorEnabledAsync(user);
+        CurrentPhoneNumber = await _userManager.GetPhoneNumberAsync(user);
         var roles = await _userManager.GetRolesAsync(user);
-        RoleLabel = roles.FirstOrDefault() switch
+        RoleCode = roles.FirstOrDefault() ?? string.Empty;
+        RoleLabel = RoleCode switch
         {
             AppRoles.Admin => "Quản trị viên",
             AppRoles.ChuTrai => "Chủ trang trại",

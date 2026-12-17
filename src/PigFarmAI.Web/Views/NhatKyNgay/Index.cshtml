@@ -16,6 +16,7 @@
     var unclosedYesterdayList = ViewBag.UnclosedYesterdayNhatKys as List<PigFarmAI.Web.Models.Entities.NhatKyNgay> ?? new List<PigFarmAI.Web.Models.Entities.NhatKyNgay>();
     var approvalHistory = ViewBag.ApprovalHistory as LichSuPhieuViewModel;
     bool isHistoryTab = (ViewBag.ActiveTab as string) == "history";
+    int overdue = ViewBag.OverdueCount ?? 0;
 
     int progressPct = tongLoTheoDoi > 0 ? (int)Math.Round(soLoHoanThanh * 100.0 / tongLoTheoDoi) : 0;
     int closedTodayCount = dailyChecklist.Count(c => c.DaChotNgay);
@@ -438,17 +439,17 @@
 
         <article class="report-kpi-card">
             <div class="report-kpi-head">
-                <span class="report-kpi-label">Ca hôm qua chưa chốt</span>
-                <span class="report-kpi-icon @(unclosedYesterdayList.Any() ? "ledger-kpi-icon--danger" : "report-kpi-icon--primary")" aria-hidden="true">
-                    <i class="bi @(unclosedYesterdayList.Any() ? "bi-exclamation-triangle" : "bi-check2-circle")"></i>
+                <span class="report-kpi-label">Ngày quá hạn chưa chốt</span>
+                <span class="report-kpi-icon @(overdue > 0 ? "ledger-kpi-icon--danger" : "report-kpi-icon--primary")" aria-hidden="true">
+                    <i class="bi @(overdue > 0 ? "bi-exclamation-triangle" : "bi-check2-circle")"></i>
                 </span>
             </div>
-            <div class="report-kpi-value @(unclosedYesterdayList.Any() ? "text-danger" : "text-success")">
-                @unclosedYesterdayList.Count
-                <span class="report-kpi-unit">lô</span>
+            <div class="report-kpi-value @(overdue > 0 ? "text-danger" : "text-success")">
+                @overdue
+                <span class="report-kpi-unit">lượt</span>
             </div>
             <div class="report-kpi-meta">
-                <span>@(unclosedYesterdayList.Any() ? "Cần chốt bù trước khi chốt hôm nay" : "Ca hôm qua đã chốt đầy đủ")</span>
+                <a asp-action="LichSuChotNgay" asp-route-state="overdue" asp-route-activeOnly="true">Xem ngày thiếu của lô đang nuôi →</a>
             </div>
         </article>
     </div>
@@ -508,6 +509,9 @@
                 </button>
             </li>
         }
+        <li class="nav-item" role="presentation">
+            <a asp-action="LichSuChotNgay" class="nav-link"><i class="bi bi-calendar2-check"></i> Lịch sử chốt ngày</a>
+        </li>
         @if (isChuTrai)
         {
             <li class="nav-item" role="presentation">

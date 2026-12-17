@@ -8,6 +8,15 @@ static class PasswordPolicyChecks
     {
         var user = new ApplicationUser { UserName = "nguyenvanan", Email = "an.nguyen@pigfarm.vn" };
         var strong = new StrongPasswordValidator();
+        var fake = new RangeClient();
+        var validator = new BreachedPasswordValidator(fake,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<BreachedPasswordValidator>.Instance);
+        var breached = await validator.ValidateAsync(null!, user, "password");
+        Require(breached.Errors.Single().Code == "PasswordBreached", "reject leaked password");
+        fake.Count = 0;
+        Require((await validator.ValidateAsync(null!, user, "password")).Succeeded, "ignore padding");
+        fake.Count = -1;
+        Require((await validator.ValidateAsync(null!, user, "password")).Succeeded, "offline fallback");
 
         static void Require(bool condition, string message)
         {
@@ -46,5 +55,25 @@ static class PasswordPolicyChecks
         }
 
         Console.WriteLine("PASS: Strong password policy validator & Vietnamese error translations");
+    }
+}
+
+sealed class RangeClient : HttpMessageHandler, IHttpClientFactory
+{
+    public int Count { get; set; } = 7;
+    public HttpClient CreateClient(string name) => new(this, false)
+    {
+        BaseAddress = new Uri("https://example.invalid/range/")
+    };
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        if (request.RequestUri?.PathAndQuery != "/range/5BAA6")
+            throw new Exception("Expected only a five-character prefix");
+        if (Count < 0) throw new HttpRequestException();
+        return Task.FromResult(new HttpResponseMessage
+        {
+            Content = new StringContent($"00000000000000000000000000000000000:1\r\n1E4C9B93F3F0682250B6CF8331B7EE68FD8:{Count}")
+        });
     }
 }

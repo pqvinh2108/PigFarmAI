@@ -9,7 +9,7 @@ using PigFarmAI.Web.Services;
 namespace PigFarmAI.Web.Areas.Identity.Pages.Account;
 
 public class LoginModel(SignInManager<ApplicationUser> signInManager, ILogger<LoginModel> logger,
-    AdminTelemetryService telemetry) : PageModel
+    AdminTelemetryService telemetry, LoginEmailOtp emailOtp) : PageModel
 {
     private readonly SignInManager<ApplicationUser> _signInManager = signInManager;
     private readonly ILogger<LoginModel> _logger = logger;
@@ -84,6 +84,8 @@ public class LoginModel(SignInManager<ApplicationUser> signInManager, ILogger<Lo
             }
             if (result.RequiresTwoFactor)
             {
+                if (account != null && await LoginEmailOtp.IsEmailAsync(_signInManager.UserManager, account))
+                    TempData["OtpError"] = await emailOtp.SendAsync(account, "login");
                 return RedirectToPage("./LoginWith2fa", new { ReturnUrl = returnUrl, RememberMe = Input.RememberMe });
             }
             if (result.IsLockedOut)

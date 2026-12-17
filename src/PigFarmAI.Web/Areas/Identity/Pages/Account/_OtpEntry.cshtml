@@ -1,0 +1,24 @@
+@model (bool Email, int Lifetime)
+<div class="otp-field">
+    <label for="code">Mã xác thực 6 số</label>
+    <input id="code" name="code" class="form-control otp-digits" required inputmode="numeric"
+           autocomplete="one-time-code" placeholder="000 000" aria-describedby="otp-hint" />
+    @if (Model.Email)
+    {
+        <small id="otp-hint" class="otp-hint">
+            <i class="bi bi-clock" aria-hidden="true"></i>
+            @if (Model.Lifetime > 0)
+            {
+                <span data-expiry="@Model.Lifetime">Mã có hiệu lực 5 phút kể từ khi gửi.</span>
+            }
+            else
+            {
+                <span>Hãy yêu cầu mã mới để tiếp tục.</span>
+            }
+        </small>
+    }
+    else
+    {
+        <small id="otp-hint">Dùng mã hiện tại trong ứng dụng Authenticator.</small>
+    }
+</div>
