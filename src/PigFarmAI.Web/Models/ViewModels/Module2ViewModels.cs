@@ -17,7 +17,7 @@ public class SoPhatSinhHistoryItemViewModel
     public string NoiDung { get; set; } = string.Empty;
 }
 
-public record MoLoBatchOption(long LoId, string MaLo, string TenChuong, int SucChua);
+public record MoLoBatchOption(long LoId, string MaLo, string TenChuong, int SucChua, int SoChuong = 1, string ChiTietChuong = "");
 
 public class MoLoCreateViewModel
 {

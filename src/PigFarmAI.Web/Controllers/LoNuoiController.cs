@@ -39,16 +39,16 @@ public class LoNuoiController : Controller
     }
 
     // GET: LoNuoi
-    public async Task<IActionResult> Index(string? q = null, string? status = null, int pageNumber = 1)
+    public async Task<IActionResult> Index(string? q = null, string? status = null, int pageNumber = 1, int pageSize = 10)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
 
         var isChuTrai = await _authService.CanManageBarnsAndBatchesAsync(User);
-        var query = _context.LoNuois.AsNoTracking();
+        var baseQuery = _context.LoNuois.AsNoTracking();
         if (!isChuTrai)
         {
             var permittedLoIds = await _authService.GetPermittedLoIdsAsync(User);
-            query = query.Where(l => permittedLoIds.Contains(l.LoId));
+            baseQuery = baseQuery.Where(l => permittedLoIds.Contains(l.LoId));
         }
 
         q = q?.Trim();
@@ -56,26 +56,31 @@ public class LoNuoiController : Controller
         {
             const string searchCollation = "Latin1_General_100_CI_AI";
             var term = q.Replace('đ', 'd').Replace('Đ', 'D');
-            query = query.Where(l =>
+            baseQuery = baseQuery.Where(l =>
                 EF.Functions.Collate(l.MaLo.Replace("đ", "d").Replace("Đ", "D"), searchCollation).Contains(term) ||
                 (l.GhiChu != null && EF.Functions.Collate(l.GhiChu.Replace("đ", "d").Replace("Đ", "D"), searchCollation).Contains(term)) ||
                 l.Chuongs.Any(c =>
                     EF.Functions.Collate(c.MaChuong.Replace("đ", "d").Replace("Đ", "D"), searchCollation).Contains(term) ||
                     EF.Functions.Collate(c.TenChuong.Replace("đ", "d").Replace("Đ", "D"), searchCollation).Contains(term)));
         }
+
+        var activeCount = await baseQuery.CountAsync(l => l.DangHoatDong);
+        var closedCount = await baseQuery.CountAsync(l => !l.DangHoatDong);
+
+        var query = baseQuery;
         if (status == "active") query = query.Where(l => l.DangHoatDong);
         if (status == "closed") query = query.Where(l => !l.DangHoatDong);
 
-        const int pageSize = 10;
+        var normalizedPageSize = pageSize is 10 or 20 or 50 ? pageSize : 10;
         var total = await query.CountAsync();
-        var pageCount = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var pageCount = Math.Max(1, (int)Math.Ceiling(total / (double)normalizedPageSize));
         var page = Math.Clamp(pageNumber, 1, pageCount);
         var now = DateTime.Now;
         var rows = await query
             .OrderByDescending(l => l.NgayTao)
             .ThenByDescending(l => l.LoId)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+            .Skip((page - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
             .Select(l => new
             {
                 l.LoId,
@@ -91,27 +96,46 @@ public class LoNuoiController : Controller
         var pageLoIds = rows.Select(r => r.LoId).ToList();
         var (stocksByLo, barnCounts) = await BarnStock.LoadAsync(_context, _soPhatSinhService, pageLoIds);
 
+        var items = rows.Select(l => new LoNuoiViewModel
+        {
+            LoId = l.LoId,
+            MaLo = l.MaLo,
+            GhiChu = l.GhiChu,
+            NgayTao = l.NgayTao,
+            DangHoatDong = l.DangHoatDong,
+            TenChuong = string.Join(", ", l.Barns.Select(c => c.TenChuong)),
+            MaChuong = string.Join(", ", l.Barns.Select(c => c.MaChuong)),
+            SucChuaChuong = l.Barns.Sum(c => c.SucChua),
+            SoConHienTai = stocksByLo.GetValueOrDefault(l.LoId).Count,
+            BarnStocks = l.Barns.Select(c => new BarnStockRow(
+                c.MaChuong,
+                c.TenChuong,
+                c.SucChua,
+                barnCounts.GetValueOrDefault((l.LoId, c.ChuongId)))).ToList(),
+            SoNhanSuPhanCong = l.StaffCount
+        }).ToList();
+
+        var pageTotalPigs = items.Sum(i => i.SoConHienTai);
+        var pageTotalCapacity = items.Sum(i => i.SucChuaChuong);
+        var pageTotalBarns = items.Sum(i => i.BarnStocks.Count);
+        var pageUnconfirmedSplit = items.Count(i => i.DangHoatDong && i.BarnStocks.Count > 1 && i.BarnStocks.Any(b => !b.Count.HasValue));
+
         ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.IsQuanLy = User.IsInRole(AppRoles.QuanLy);
         return View(new LoNuoiIndexViewModel(
-            rows.Select(l => new LoNuoiViewModel
-            {
-                LoId = l.LoId,
-                MaLo = l.MaLo,
-                GhiChu = l.GhiChu,
-                NgayTao = l.NgayTao,
-                DangHoatDong = l.DangHoatDong,
-                TenChuong = string.Join(", ", l.Barns.Select(c => c.TenChuong)),
-                MaChuong = string.Join(", ", l.Barns.Select(c => c.MaChuong)),
-                SucChuaChuong = l.Barns.Sum(c => c.SucChua),
-                SoConHienTai = stocksByLo.GetValueOrDefault(l.LoId).Count,
-                BarnStocks = l.Barns.Select(c => new BarnStockRow(
-                    c.MaChuong,
-                    c.TenChuong,
-                    c.SucChua,
-                    barnCounts.GetValueOrDefault((l.LoId, c.ChuongId)))).ToList(),
-                SoNhanSuPhanCong = l.StaffCount
-            }).ToList(),
-            q, status, page, pageCount, total));
+            items,
+            q,
+            status,
+            page,
+            pageCount,
+            total,
+            normalizedPageSize,
+            activeCount,
+            closedCount,
+            pageTotalPigs,
+            pageTotalCapacity,
+            pageTotalBarns,
+            pageUnconfirmedSplit));
     }
 
     // GET: LoNuoi/Details/5 (Kiểm tra truy cập trực tiếp bằng URL)
@@ -466,6 +490,7 @@ public class LoNuoiController : Controller
     private async Task LoadBarnOptionsAsync(long? batchId = null, List<long>? selectedIds = null)
     {
         selectedIds ??= [];
+        var selectedSet = selectedIds.ToHashSet();
         var barns = await _context.Chuongs.AsNoTracking()
             .Where(c => (c.DangHoatDong && !c.LoNuois.Any(l => l.LoId != batchId && l.DangHoatDong)) ||
                 c.LoNuois.Any(l => l.LoId == batchId) || selectedIds.Contains(c.ChuongId))
@@ -473,10 +498,16 @@ public class LoNuoiController : Controller
             .Select(c => new
             {
                 c.ChuongId,
+                c.MaChuong,
+                c.TenChuong,
+                c.SucChua,
                 TenHienThi = $"{c.MaChuong} - {c.TenChuong} (Sức chứa: {c.SucChua})"
             })
             .ToListAsync();
         ViewBag.ChuongList = new MultiSelectList(barns, "ChuongId", "TenHienThi", selectedIds);
+        ViewBag.BarnOptionItems = barns
+            .Select(b => new BarnOptionItem(b.ChuongId, b.MaChuong, b.TenChuong, b.SucChua, selectedSet.Contains(b.ChuongId)))
+            .ToList();
     }
 
     // Call inside the transaction so concurrent assignments and barn status changes use the same locks.

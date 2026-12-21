@@ -302,7 +302,7 @@ static class HttpWorkflowChecks
                 var html = await firstPage.Content.ReadAsStringAsync();
                 Check(firstPage.IsSuccessStatusCode && html.Contains("HTTP-PAGE-10") && !html.Contains("HTTP-PAGE-11"),
                     "batch catalog filters and limits the first page to 10 rows");
-                var nextLink = Regex.Match(html, "<a[^>]*href=\"([^\"]+)\"[^>]*>Trang sau</a>");
+                var nextLink = Regex.Match(html, "<a[^>]*href=\"([^\"]+)\"[^>]*>(?:Trang sau|Sau →)</a>");
                 Check(nextLink.Success, "batch catalog renders a next-page link");
                 using var secondPage = await owner.GetAsync(WebUtility.HtmlDecode(nextLink.Groups[1].Value));
                 var nextHtml = await secondPage.Content.ReadAsStringAsync();

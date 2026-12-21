@@ -2,16 +2,6 @@
 
 PigFarmAI là ứng dụng web quản lý trang trại heo thịt theo chuồng và lô nuôi. Hệ thống theo dõi phân công, phiếu nghiệp vụ, số đàn, nhật ký ngày, kế hoạch cám và báo cáo. Trợ lý AI giúp người dùng diễn giải dữ liệu trong phạm vi được cấp quyền.
 
-| Thông tin đồ án      | Nội dung                                                                                      |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| Đề tài               | Xây dựng website quản lý trang trại heo tích hợp trợ lý AI với ASP.NET Core MVC và SQL Server |
-| Giảng viên hướng dẫn | ThS. Phan Đức Trí                                                                             |
-| Sinh viên            | Nguyễn Tấn An (2380600016) và Phạm Quang Vinh (2380602562), lớp 23DTHC6                       |
-| Chuyên ngành         | Hệ thống thông tin ứng dụng, Khoa Công nghệ Thông tin                                         |
-| Nền tảng             | ASP.NET Core 10 MVC, Entity Framework Core, SQL Server, ASP.NET Core Identity và OpenAI API   |
-
-Tài liệu này mô tả hành vi của mã nguồn hiện tại. Mục nghiệm thu nêu các tình huống cần xác minh khi triển khai.
-
 ## 1. Mục tiêu và phạm vi
 
 - Tập trung hồ sơ chăn nuôi theo **chuồng, lô, người phụ trách và thời điểm phát sinh**.

@@ -2,32 +2,159 @@
 
 @{
     ViewData["Title"] = $"Phân đàn lô {Model.MaLo}";
+    int tongSucChua = Model.Chuongs.Sum(c => c.SucChua);
 }
 
-<div class="page-container">
-    <h3 class="fw-bold mb-2">Phân đàn lô @Model.MaLo</h3>
-    <p>Tồn đàn đã ghi sổ: <strong>@Model.TonDan.ToString("N0") con</strong></p>
-    <p class="text-muted">Nhập số heo thực tế trong từng chuồng. Tổng phải bằng tồn đàn của lô.</p>
-    <form asp-action="PhanDan" method="post" class="card-modern">
-        <div class="card-body-modern">
-            <input type="hidden" asp-for="LoId" />
-            <input type="hidden" asp-for="ButToanTonId" />
-            <div asp-validation-summary="All" class="text-danger" role="alert"></div>
-            @for (var i = 0; i < Model.Chuongs.Count; i++)
-            {
-                <div class="mb-3">
-                    <input type="hidden" asp-for="Chuongs[i].ChuongId" />
-                    <label asp-for="Chuongs[i].SoCon" class="form-label fw-semibold">@Model.Chuongs[i].TenChuong</label>
-                    <input asp-for="Chuongs[i].SoCon" type="number" class="form-control" min="0"
-                           max="@Model.Chuongs[i].SucChua" required aria-describedby="capacity-@i" />
-                    <div id="capacity-@i" class="form-text">Sức chứa @Model.Chuongs[i].SucChua.ToString("N0") con</div>
+<div class="page-container py-2">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h3 class="fw-bold mb-1 text-dark">Phân đàn lô @Model.MaLo (@Model.Chuongs.Count chuồng)</h3>
+                    <p class="text-muted small mb-0">Nhập số heo thực tế đang ở từng chuồng. Tổng số con phân bổ phải bằng đúng tồn đàn đã ghi sổ.</p>
                 </div>
-            }
-            <div class="d-flex flex-wrap gap-2">
-                <button type="submit" class="btn btn-farm-primary">Lưu phân đàn</button>
-                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@Model.LoId"
-                   class="btn btn-farm-secondary">Về chi tiết lô</a>
+                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@Model.LoId" class="btn btn-sm btn-farm-outline">
+                    <i class="bi bi-arrow-left me-1"></i>Về chi tiết lô
+                </a>
             </div>
+
+            <div class="card-modern mb-3 p-3 d-flex flex-wrap justify-content-between align-items-center gap-3"
+                 style="font-variant-numeric: tabular-nums;">
+                <div class="d-flex flex-wrap gap-4">
+                    <div>
+                        <div class="small text-muted">Tồn đàn cần phân</div>
+                        <div class="fs-5 fw-bold text-dark">@Model.TonDan.ToString("N0") con</div>
+                    </div>
+                    <div>
+                        <div class="small text-muted">Tổng sức chứa (@Model.Chuongs.Count chuồng)</div>
+                        <div class="fs-5 fw-semibold text-secondary">@tongSucChua.ToString("N0") con</div>
+                    </div>
+                    <div>
+                        <div class="small text-muted">Đã nhập phân bổ</div>
+                        <div class="fs-5 fw-bold" id="allocSumDisplay">0 con</div>
+                    </div>
+                    <div>
+                        <div class="small text-muted">Chênh lệch</div>
+                        <div class="fs-5 fw-bold" id="allocDiffDisplay">—</div>
+                    </div>
+                </div>
+                @if (Model.TonDan > 0 && tongSucChua > 0)
+                {
+                    <button type="button" id="btnAutoSplit" class="btn btn-sm btn-outline-success fw-semibold">
+                        <i class="bi bi-magic me-1"></i>Chia theo tỷ lệ sức chứa
+                    </button>
+                }
+            </div>
+
+            <form asp-action="PhanDan" method="post" class="card-modern" id="phanDanForm" data-target-stock="@Model.TonDan">
+                @Html.AntiForgeryToken()
+                <div class="card-body-modern p-4">
+                    <input type="hidden" asp-for="LoId" />
+                    <input type="hidden" asp-for="ButToanTonId" />
+                    <div asp-validation-summary="All" class="text-danger small mb-3" role="alert"></div>
+
+                    @for (var i = 0; i < Model.Chuongs.Count; i++)
+                    {
+                        <div class="row align-items-center g-2 py-2 border-bottom">
+                            <input type="hidden" asp-for="Chuongs[i].ChuongId" />
+                            <div class="col-md-6">
+                                <label asp-for="Chuongs[i].SoCon" class="form-label fw-semibold text-dark mb-0">@Model.Chuongs[i].TenChuong</label>
+                                <div id="capacity-@i" class="form-text mt-0" style="font-variant-numeric: tabular-nums;">
+                                    Sức chứa tối đa: @Model.Chuongs[i].SucChua.ToString("N0") con
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="input-group">
+                                    <input asp-for="Chuongs[i].SoCon"
+                                           type="number"
+                                           class="form-control text-end fw-semibold"
+                                           style="font-variant-numeric: tabular-nums;"
+                                           min="0"
+                                           max="@Model.Chuongs[i].SucChua"
+                                           data-alloc-input
+                                           data-capacity="@Model.Chuongs[i].SucChua"
+                                           required
+                                           aria-describedby="capacity-@i" />
+                                    <span class="input-group-text">con</span>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 mt-2">
+                        <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@Model.LoId"
+                           class="btn btn-farm-secondary">Về chi tiết lô</a>
+                        <button type="submit" class="btn btn-farm-primary px-4">
+                            <i class="bi bi-check2-circle me-1"></i>Lưu phân đàn
+                        </button>
+                    </div>
+                </div>
+            </form>
         </div>
-    </form>
+    </div>
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const form = document.getElementById('phanDanForm');
+            if (!form) return;
+            const target = Number(form.dataset.targetStock) || 0;
+            const inputs = Array.from(form.querySelectorAll('[data-alloc-input]'));
+            const sumEl = document.getElementById('allocSumDisplay');
+            const diffEl = document.getElementById('allocDiffDisplay');
+            const fmt = new Intl.NumberFormat('vi-VN');
+
+            function updateTotals() {
+                const sum = inputs.reduce((acc, el) => acc + (Number(el.value) || 0), 0);
+                const diff = target - sum;
+                sumEl.textContent = `${fmt.format(sum)} con`;
+                sumEl.classList.remove('text-success', 'text-warning', 'text-danger');
+                diffEl.classList.remove('text-success', 'text-warning', 'text-danger');
+
+                if (diff === 0) {
+                    sumEl.classList.add('text-success');
+                    diffEl.classList.add('text-success');
+                    diffEl.textContent = 'Khớp 100%';
+                } else if (diff > 0) {
+                    sumEl.classList.add('text-warning');
+                    diffEl.classList.add('text-warning');
+                    diffEl.textContent = `Còn thiếu ${fmt.format(diff)} con`;
+                } else {
+                    sumEl.classList.add('text-danger');
+                    diffEl.classList.add('text-danger');
+                    diffEl.textContent = `Vượt ${fmt.format(-diff)} con`;
+                }
+            }
+
+            document.getElementById('btnAutoSplit')?.addEventListener('click', () => {
+                const caps = inputs.map(el => Math.max(0, Number(el.dataset.capacity) || 0));
+                const totalCap = caps.reduce((a, b) => a + b, 0);
+                if (totalCap <= 0) return;
+
+                let assigned = 0;
+                const values = caps.map(cap => {
+                    const share = Math.min(cap, Math.floor((target * cap) / totalCap));
+                    assigned += share;
+                    return share;
+                });
+
+                let remainder = target - assigned;
+                for (let i = 0; i < values.length && remainder > 0; i++) {
+                    const room = caps[i] - values[i];
+                    if (room > 0) {
+                        const add = Math.min(room, remainder);
+                        values[i] += add;
+                        remainder -= add;
+                    }
+                }
+
+                inputs.forEach((el, idx) => { el.value = values[idx]; });
+                updateTotals();
+            });
+
+            inputs.forEach(el => el.addEventListener('input', updateTotals));
+            updateTotals();
+        })();
+    </script>
+}

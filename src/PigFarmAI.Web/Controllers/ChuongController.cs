@@ -65,6 +65,7 @@ public class ChuongController : Controller
         {
             var activeBatchesInBarn = c.LoNuois.Where(l => l.DangHoatDong).ToList();
             var counts = activeBatchesInBarn.Select(l => barnCounts.GetValueOrDefault((l.LoId, c.ChuongId))).ToList();
+            var activeBatch = activeBatchesInBarn.FirstOrDefault();
             viewModels.Add(new ChuongViewModel
             {
                 ChuongId = c.ChuongId,
@@ -73,7 +74,8 @@ public class ChuongController : Controller
                 SucChua = c.SucChua,
                 SoHeoHienTai = counts.Sum(count => count ?? 0),
                 DaXacNhanTonChuong = counts.All(count => count.HasValue),
-                MaLoDangNuoi = string.Join(", ", activeBatchesInBarn.Select(l => l.MaLo).Order()),
+                LoDangNuoiId = activeBatch?.LoId,
+                MaLoDangNuoi = activeBatch?.MaLo,
                 DangHoatDong = c.DangHoatDong,
                 SoLoDangNuoi = activeBatchesInBarn.Count,
                 CoHoSoLo = c.LoNuois.Any()
@@ -85,6 +87,12 @@ public class ChuongController : Controller
         ViewBag.ActiveTotalCapacity = viewModels.Where(c => c.DangHoatDong).Sum(c => c.SucChua);
         ViewBag.TotalCurrentPigs = stocksByLo.Values.Sum(stock => stock.Count);
         ViewBag.IsChuTrai = isChuTrai;
+        ViewBag.ActiveBatchFilters = viewModels
+            .Where(v => !string.IsNullOrWhiteSpace(v.MaLoDangNuoi))
+            .GroupBy(v => v.MaLoDangNuoi!)
+            .OrderBy(g => g.Key)
+            .Select(g => new SelectListItem($"{g.Key} ({g.Count()} chuồng)", g.Key))
+            .ToList();
         return View(viewModels);
     }
 
@@ -264,19 +272,20 @@ public class ChuongController : Controller
     };
 
     // GET: Chuong/Create
-    public async Task<IActionResult> Create()
+    public async Task<IActionResult> Create(long? loId = null, bool returnToBatch = false)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
 
-        await LoadActiveBatchOptionsAsync();
-        return View(new ChuongViewModel { DangHoatDong = true, SucChua = 100 });
+        await LoadActiveBatchOptionsAsync(loId);
+        ViewBag.ReturnToBatch = returnToBatch && loId.HasValue;
+        return View(new ChuongViewModel { DangHoatDong = true, SucChua = 100, LoId = loId });
     }
 
     // POST: Chuong/Create
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(ChuongViewModel model)
+    public async Task<IActionResult> Create(ChuongViewModel model, bool returnToBatch = false)
     {
         if (await _authService.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
         if (!await _authService.CanManageBarnsAndBatchesAsync(User)) return Forbid();
@@ -340,6 +349,10 @@ public class ChuongController : Controller
                         TempData["SuccessMessage"] = batch == null
                             ? $"Đã tạo chuồng {chuong.MaChuong}."
                             : $"Đã tạo chuồng {chuong.MaChuong} và gắn vào lô {batch.MaLo}.";
+                        if (returnToBatch && batch != null)
+                        {
+                            return RedirectToAction("Details", "LoNuoi", new { id = batch.LoId });
+                        }
                         return RedirectToAction(nameof(Index));
                     }
                 }
@@ -350,15 +363,32 @@ public class ChuongController : Controller
             }
         }
 
-        await LoadActiveBatchOptionsAsync();
+        await LoadActiveBatchOptionsAsync(model.LoId);
+        ViewBag.ReturnToBatch = returnToBatch && model.LoId.HasValue;
         return View(model);
     }
 
-    private async Task LoadActiveBatchOptionsAsync()
+    private async Task LoadActiveBatchOptionsAsync(long? selectedLoId = null)
     {
-        var batches = await _context.LoNuois.AsNoTracking().Where(l => l.DangHoatDong)
-            .OrderBy(l => l.MaLo).Select(l => new { l.LoId, l.MaLo }).ToListAsync();
-        ViewBag.BatchOptions = new SelectList(batches, "LoId", "MaLo");
+        var batches = await _context.LoNuois.AsNoTracking()
+            .Where(l => l.DangHoatDong)
+            .OrderBy(l => l.MaLo)
+            .Select(l => new
+            {
+                l.LoId,
+                l.MaLo,
+                SoChuong = l.Chuongs.Count,
+                TongSucChua = l.Chuongs.Sum(c => (int?)c.SucChua) ?? 0
+            })
+            .ToListAsync();
+
+        var items = batches.Select(b => new
+        {
+            b.LoId,
+            Label = $"{b.MaLo} ({b.SoChuong} chuồng · {b.TongSucChua:N0} con)"
+        }).ToList();
+
+        ViewBag.BatchOptions = new SelectList(items, "LoId", "Label", selectedLoId);
     }
 
     // GET: Chuong/Edit/5

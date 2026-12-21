@@ -1,20 +1,164 @@
 @model IReadOnlyList<PigFarmAI.Web.Models.ViewModels.KiemDemItem>
-@{ ViewData["Title"] = "Kiểm đếm và đối chiếu số đàn"; bool canReconcile = User.IsInRole("CHUTRAI") || User.IsInRole("QUANLY"); var activeManagedLoIds = ViewBag.ActiveManagedLoIds as HashSet<long>; }
-<div class="page-container">
-    <h1 class="h3">Kiểm đếm và đối chiếu số đàn</h1>
-    <p>Chênh lệch = số thực tế − số sổ tại thời điểm kiểm đếm. Nếu lệch, bổ sung chứng từ còn thiếu hoặc điều chỉnh phiếu sai rồi đối chiếu lại.</p>
-    <a asp-action="Create" class="btn btn-farm-primary mb-3">Lập phiếu kiểm đếm</a>
-    <div class="table-responsive surface-panel" tabindex="0" role="region" aria-label="Danh sách kiểm đếm"><table class="table align-middle"><caption>Tối đa 100 phiếu gần nhất trong phạm vi được xem</caption><thead><tr><th scope="col">Phiếu / lô</th><th scope="col">Thời điểm</th><th scope="col">Thực tế</th><th scope="col">Số sổ hiện đối chiếu</th><th scope="col">Số sổ khi duyệt</th><th scope="col">Chênh lệch / trạng thái</th><th scope="col">Xử lý</th></tr></thead><tbody>
-    @foreach (var p in Model)
-    {
-        var diff = p.ThucTe - p.SoSachHienTai;
-        <tr><td><a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId">@p.MaPhieu</a><br />@p.MaLo</td><td>@p.PhatSinhLuc.ToString("dd/MM/yyyy HH:mm")</td><td>@p.ThucTe</td><td>@p.SoSachHienTai</td><td>@(p.SoSachTaiDuyet?.ToString() ?? "Chưa duyệt")</td><td>@diff con<br />@(p.TrangThai switch { "CHO_XAC_NHAN" => "Chờ duyệt", "CHINH_THUC" => diff == 0 && p.DoiChieuLuc.HasValue ? "Đã khớp" : "Cần xử lý/đối chiếu", "TRA_LAI" => "Trả lại", "HUY" => "Đã hủy", _ => p.TrangThai })</td><td>
-        @if (canReconcile && p.TrangThai == "CHINH_THUC" && (activeManagedLoIds == null || activeManagedLoIds.Contains(p.LoId)))
-        {
-            <form asp-action="Reconcile" method="post"><input type="hidden" name="id" value="@p.PhieuId" /><button type="submit" class="btn btn-outline-success btn-sm">Đối chiếu lại @p.MaPhieu</button></form>
-        }
-        </td></tr>
-    }
-    @if (Model.Count == 0) { <tr><td colspan="7">Chưa có phiếu kiểm đếm.</td></tr> }
-    </tbody></table></div>
+@{
+    ViewData["Title"] = "Kiểm đếm và đối chiếu số đàn";
+    bool canReconcile = User.IsInRole("CHUTRAI") || User.IsInRole("QUANLY");
+    var activeManagedLoIds = ViewBag.ActiveManagedLoIds as HashSet<long>;
+    int matchedCount = Model.Count(p => p.TrangThai == "CHINH_THUC" && (p.ThucTe - p.SoSachHienTai) == 0 && p.DoiChieuLuc.HasValue);
+    int pendingCount = Model.Count(p => p.TrangThai == "CHO_XAC_NHAN");
+    int mismatchCount = Model.Count(p => p.TrangThai == "CHINH_THUC" && ((p.ThucTe - p.SoSachHienTai) != 0 || !p.DoiChieuLuc.HasValue));
+}
+
+<div class="page-container ops-page">
+    <header class="ops-header">
+        <div>
+            <h1 class="ops-title">Kiểm đếm và đối chiếu số đàn</h1>
+            <p class="ops-subtitle">
+                Chênh lệch = Số thực tế − Số sổ tại thời điểm kiểm đếm. Nếu lệch, bổ sung chứng từ còn thiếu hoặc lập phiếu điều chỉnh rồi đối chiếu lại.
+            </p>
+        </div>
+        <div class="batch-catalog-actions">
+            <a asp-action="Create" class="btn btn-sm btn-farm-primary">
+                <i class="bi bi-clipboard2-plus" aria-hidden="true"></i>
+                <span>Lập phiếu kiểm đếm</span>
+            </a>
+        </div>
+    </header>
+
+    <section class="batch-summary-strip" aria-label="Tóm tắt tình trạng kiểm đếm">
+        <div class="batch-summary-cell">
+            <span class="batch-summary-label">Tổng phiếu hiển thị</span>
+            <div class="batch-summary-value">
+                <strong>@Model.Count.ToString("N0")</strong>
+                <span class="batch-summary-sub">tối đa 100 phiếu gần nhất</span>
+            </div>
+        </div>
+        <div class="batch-summary-cell">
+            <span class="batch-summary-label">Đã khớp sổ</span>
+            <div class="batch-summary-value">
+                <strong class="text-success">@matchedCount.ToString("N0")</strong>
+                <span class="batch-summary-sub">phiếu không chênh lệch</span>
+            </div>
+        </div>
+        <div class="batch-summary-cell">
+            <span class="batch-summary-label">Cần xử lý / đối chiếu</span>
+            <div class="batch-summary-value">
+                <strong class="@(mismatchCount > 0 ? "text-danger" : "text-dark")">@mismatchCount.ToString("N0")</strong>
+                <span class="batch-summary-sub">lệch sổ hoặc chưa đối chiếu</span>
+            </div>
+        </div>
+        <div class="batch-summary-cell">
+            <span class="batch-summary-label">Chờ duyệt</span>
+            <div class="batch-summary-value">
+                <strong class="@(pendingCount > 0 ? "text-warning-emphasis" : "text-dark")">@pendingCount.ToString("N0")</strong>
+                <span class="batch-summary-sub">phiếu chưa chính thức</span>
+            </div>
+        </div>
+    </section>
+
+    <div class="card-modern batch-table-card">
+        <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Danh sách kiểm đếm">
+            <table class="table-farm batch-table mb-0">
+                <caption class="visually-hidden">Tối đa 100 phiếu kiểm đếm gần nhất trong phạm vi được xem</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" style="min-width: 170px;">PHIẾU / LÔ</th>
+                        <th scope="col" style="min-width: 135px;">THỜI ĐIỂM</th>
+                        <th scope="col" class="text-end" style="min-width: 95px;">THỰC TẾ</th>
+                        <th scope="col" class="text-end" style="min-width: 120px;">SỐ SỔ HIỆN TẠI</th>
+                        <th scope="col" class="text-end" style="min-width: 115px;">SỐ SỔ KHI DUYỆT</th>
+                        <th scope="col" style="min-width: 175px;">CHÊNH LỆCH &amp; TRẠNG THÁI</th>
+                        <th scope="col" class="text-end" style="min-width: 170px;">XỬ LÝ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="batch-empty-state">
+                                <div class="batch-empty-inner">
+                                    <i class="bi bi-clipboard2-check batch-empty-icon" aria-hidden="true"></i>
+                                    <div class="fw-semibold text-dark mb-1">Chưa có phiếu kiểm đếm</div>
+                                    <p class="text-muted small mb-3">
+                                        Lập phiếu kiểm đếm thực tế tại chuồng để đối chiếu với số tồn trên sổ phát sinh mà không tự ghi đè tồn đàn.
+                                    </p>
+                                    <a asp-action="Create" class="btn btn-sm btn-farm-primary">Lập phiếu kiểm đếm đầu tiên</a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var p in Model)
+                    {
+                        var diff = p.ThucTe - p.SoSachHienTai;
+                        var isMatched = p.TrangThai == "CHINH_THUC" && diff == 0 && p.DoiChieuLuc.HasValue;
+                        var statusText = p.TrangThai switch
+                        {
+                            "CHO_XAC_NHAN" => "Chờ duyệt",
+                            "CHINH_THUC" => isMatched ? "Đã khớp" : "Cần xử lý/đối chiếu",
+                            "TRA_LAI" => "Trả lại",
+                            "HUY" => "Đã hủy",
+                            _ => p.TrangThai
+                        };
+                        var statusClass = p.TrangThai switch
+                        {
+                            "CHO_XAC_NHAN" => "badge-status pending",
+                            "CHINH_THUC" => isMatched ? "badge-status active" : "badge-status danger",
+                            "TRA_LAI" => "badge-status pending",
+                            _ => "badge-status cancelled"
+                        };
+                        var diffClass = diff == 0 ? "text-success" : "text-danger";
+
+                        <tr>
+                            <td>
+                                <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId" class="batch-code-link fw-bold">
+                                    @p.MaPhieu
+                                </a>
+                                <div class="batch-date-meta">Lô @p.MaLo</div>
+                            </td>
+                            <td class="small text-secondary" style="font-variant-numeric: tabular-nums;">
+                                @p.PhatSinhLuc.ToString("dd/MM/yyyy HH:mm")
+                            </td>
+                            <td class="text-end fw-bold text-dark" style="font-variant-numeric: tabular-nums;">
+                                @p.ThucTe.ToString("N0")
+                            </td>
+                            <td class="text-end fw-semibold text-secondary" style="font-variant-numeric: tabular-nums;">
+                                @p.SoSachHienTai.ToString("N0")
+                            </td>
+                            <td class="text-end small text-muted" style="font-variant-numeric: tabular-nums;">
+                                @(p.SoSachTaiDuyet.HasValue ? p.SoSachTaiDuyet.Value.ToString("N0") : "Chưa duyệt")
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="fw-bold small @diffClass" style="font-variant-numeric: tabular-nums;">
+                                        @(diff > 0 ? $"+{diff}" : diff.ToString()) con
+                                    </span>
+                                    <span class="@statusClass">@statusText</span>
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                @if (canReconcile && p.TrangThai == "CHINH_THUC" && (activeManagedLoIds == null || activeManagedLoIds.Contains(p.LoId)))
+                                {
+                                    <form asp-action="Reconcile" method="post" class="d-inline">
+                                        <input type="hidden" name="id" value="@p.PhieuId" />
+                                        <button type="submit" class="btn btn-outline-success btn-sm fw-semibold">
+                                            Đối chiếu lại @p.MaPhieu
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@p.PhieuId"
+                                       class="btn btn-sm btn-light border text-secondary">Xem phiếu</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <footer class="batch-table-footer">
+            <div class="batch-footer-meta">
+                Hiển thị <strong>@Model.Count</strong> phiếu kiểm đếm (tối đa 100 phiếu gần nhất trong phạm vi được xem).
+            </div>
+        </footer>
+    </div>
 </div>

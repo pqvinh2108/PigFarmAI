@@ -56,11 +56,25 @@
     }
 
     <!-- Filter & Search Toolbar -->
+    @{
+        var activeBatchFilters = ViewBag.ActiveBatchFilters as IReadOnlyList<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? [];
+    }
     <div class="filter-toolbar">
         <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
             <i class="bi bi-search" aria-hidden="true"></i>
             <input type="search" class="form-control" aria-label="Tìm theo mã chuồng hoặc tên chuồng" placeholder="Tìm theo mã chuồng, tên chuồng..." data-table-search="tableChuong">
         </div>
+        @if (activeBatchFilters.Count > 0)
+        {
+            <select id="filterChuongByBatch" class="form-select form-select-sm w-auto" aria-label="Lọc chuồng theo lô đang nuôi">
+                <option value="">Tất cả lô đang nuôi</option>
+                <option value="__EMPTY__">Chuồng trống</option>
+                @foreach (var opt in activeBatchFilters)
+                {
+                    <option value="@opt.Value">@opt.Text</option>
+                }
+            </select>
+        }
         <div class="d-flex align-items-center gap-3">
             <span class="text-muted small">Đang nuôi: <strong class="text-success">@totalCurrentPigs.ToString("N0")</strong> con</span>
             <span class="text-muted small">Tổng số: <strong>@Model.Count()</strong> chuồng</span>
@@ -94,7 +108,7 @@
                     }
                     @foreach (var item in Model)
                     {
-                        <tr data-status="@(item.DangHoatDong ? "Hoạt động" : "Ngừng hoạt động")">
+                        <tr data-status="@(item.DangHoatDong ? "Hoạt động" : "Ngừng hoạt động")" data-batch="@(item.MaLoDangNuoi ?? "")">
                             <td>
                                 <span class="fw-bold text-success">@item.MaChuong</span>
                             </td>
@@ -128,7 +142,14 @@
                                 }
                             </td>
                             <td class="text-center">
-                                @if (item.SoLoDangNuoi > 0)
+                                @if (item.SoLoDangNuoi > 0 && item.LoDangNuoiId.HasValue)
+                                {
+                                    <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@item.LoDangNuoiId"
+                                       class="badge-status pending text-decoration-none" title="Xem chi tiết lô @item.MaLoDangNuoi">
+                                        <i class="bi bi-dot"></i> @item.MaLoDangNuoi
+                                    </a>
+                                }
+                                else if (item.SoLoDangNuoi > 0)
                                 {
                                     <span class="badge-status pending">
                                         <i class="bi bi-dot"></i> @item.MaLoDangNuoi
@@ -196,3 +217,21 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const batchSelect = document.getElementById('filterChuongByBatch');
+            const table = document.getElementById('tableChuong');
+            if (!batchSelect || !table) return;
+            batchSelect.addEventListener('change', () => {
+                const selected = batchSelect.value;
+                table.querySelectorAll('tbody tr[data-batch]').forEach(row => {
+                    const batch = row.dataset.batch || '';
+                    const visible = !selected || (selected === '__EMPTY__' ? batch === '' : batch === selected);
+                    row.style.display = visible ? '' : 'none';
+                });
+            });
+        })();
+    </script>
+}

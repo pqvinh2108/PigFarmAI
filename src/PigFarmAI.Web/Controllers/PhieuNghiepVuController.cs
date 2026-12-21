@@ -509,7 +509,12 @@ public partial class PhieuNghiepVuController : Controller
         }
 
         var orderedBatches = await batches.Include(l => l.Chuongs).OrderBy(l => l.MaLo).ToListAsync();
-        return orderedBatches.Select(l => new MoLoBatchOption(l.LoId, l.MaLo, l.TenCacChuong, l.TongSucChua)).ToList();
+        return orderedBatches.Select(l =>
+        {
+            var orderedBarns = l.Chuongs.OrderBy(c => c.MaChuong).ToList();
+            var breakdown = string.Join(" · ", orderedBarns.Select(c => $"{c.MaChuong} ({c.SucChua:N0} con)"));
+            return new MoLoBatchOption(l.LoId, l.MaLo, l.TenCacChuong, l.TongSucChua, orderedBarns.Count, breakdown);
+        }).ToList();
     }
 
     // POST: PhieuNghiepVu/CreateMoLo

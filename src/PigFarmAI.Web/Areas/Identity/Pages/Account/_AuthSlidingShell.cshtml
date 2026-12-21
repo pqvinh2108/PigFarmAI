@@ -26,7 +26,7 @@
         </div>
 
         <!-- Khung Đăng ký -->
-        <section class="auth-form-panel auth-panel-signup" aria-label="Đăng ký tài khoản mới">
+        <section id="authSignupPanel" class="auth-form-panel auth-panel-signup" aria-label="Đăng ký tài khoản mới" @(!Model.IsRegisterMode ? "inert" : null)>
             <div class="auth-panel-inner">
                 <div class="auth-brand-inline"><span class="auth-brand-icon"><img src="~/images/brand/pigfarmai-emblem.png" class="brand-logo-img" alt="" aria-hidden="true" asp-append-version="true" /></span>PigFarm<span>AI</span></div>
                 <h1 class="auth-panel-title">Tạo tài khoản mới</h1>
@@ -56,7 +56,7 @@
 
                     <div class="mb-2">
                         <label for="Reg_Email" class="form-label">Địa chỉ email</label>
-                        <input id="Reg_Email" name="Input.Email" value="@Model.RegisterEmail" type="email" class="form-control" autocomplete="email" placeholder="ban@trangtrai.vn" required />
+                        <input id="Reg_Email" name="Input.Email" value="@Model.RegisterEmail" type="email" class="form-control" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="ban@trangtrai.vn" required />
                         <span class="auth-field-error" data-field-error="Email">@(Model.IsRegisterMode ? Html.ValidationMessage("Input.Email") : null)</span>
                     </div>
 
@@ -88,20 +88,20 @@
         </section>
 
         <!-- Khung Đăng nhập -->
-        <section class="auth-form-panel auth-panel-signin" aria-label="Đăng nhập hệ thống">
+        <section id="authSigninPanel" class="auth-form-panel auth-panel-signin" aria-label="Đăng nhập hệ thống" @(Model.IsRegisterMode ? "inert" : null)>
             <div class="auth-panel-inner">
                 <div class="auth-brand-inline"><span class="auth-brand-icon"><img src="~/images/brand/pigfarmai-emblem.png" class="brand-logo-img" alt="" aria-hidden="true" asp-append-version="true" /></span>PigFarm<span>AI</span></div>
                 <h1 class="auth-panel-title">Đăng nhập trang trại</h1>
                 <p class="auth-panel-sub">Tiếp tục theo dõi đàn heo, nhật ký chăm sóc và sổ phát sinh.</p>
 
-                <form asp-area="Identity" asp-page="/Account/Login" asp-route-returnUrl="@effectiveReturnUrl" method="post">
+                <form id="loginForm" asp-area="Identity" asp-page="/Account/Login" asp-route-returnUrl="@effectiveReturnUrl" method="post">
                     @if (!Model.IsRegisterMode)
                     {
                         <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
                     }
                     <div class="mb-3">
                         <label for="Login_Email" class="form-label">Địa chỉ email</label>
-                        <input id="Login_Email" name="Input.Email" value="@Model.LoginEmail" type="email" class="form-control" autocomplete="username" placeholder="ban@trangtrai.vn" required />
+                        <input id="Login_Email" name="Input.Email" value="@Model.LoginEmail" type="email" class="form-control" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ban@trangtrai.vn" required />
                         @if (!Model.IsRegisterMode) { <span class="auth-field-error">@Html.ValidationMessage("Input.Email")</span> }
                     </div>
                     <div>
@@ -225,19 +225,39 @@
 <script>
     (() => {
         const slider = document.getElementById('authSlider');
+        const signupPanel = document.getElementById('authSignupPanel');
+        const signinPanel = document.getElementById('authSigninPanel');
         const toSignUp = document.getElementById('switchToSignUp');
         const toSignIn = document.getElementById('switchToSignIn');
         const mobileTabs = document.querySelectorAll('[data-auth-tab]');
         const loginPath = '@Url.Page("/Account/Login", new { area = "Identity", returnUrl = effectiveReturnUrl })';
         const registerPath = '@Url.Page("/Account/Register", new { area = "Identity", returnUrl = effectiveReturnUrl })';
 
+        const syncPanelInteractivity = isSignUp => {
+            if (signupPanel) {
+                signupPanel.inert = !isSignUp;
+                signupPanel.querySelectorAll('input, button, select, textarea').forEach(el => {
+                    if (!el.closest('#otpBackdrop')) el.disabled = !isSignUp;
+                });
+            }
+            if (signinPanel) {
+                signinPanel.inert = isSignUp;
+                signinPanel.querySelectorAll('input, button, select, textarea').forEach(el => {
+                    el.disabled = isSignUp;
+                });
+            }
+        };
+
         const setMode = isSignUp => {
             if (!slider) return;
             slider.classList.toggle('right-panel-active', isSignUp);
+            syncPanelInteractivity(isSignUp);
             mobileTabs.forEach(tab => tab.classList.toggle('active', (tab.dataset.authTab === 'signup') === isSignUp));
             document.title = (isSignUp ? 'Đăng ký tài khoản' : 'Đăng nhập') + ' · PigFarmAI';
             try { window.history.replaceState(null, '', isSignUp ? registerPath : loginPath); } catch { /* ignore */ }
         };
+
+        syncPanelInteractivity(slider?.classList.contains('right-panel-active') ?? false);
 
         toSignUp?.addEventListener('click', () => setMode(true));
         toSignIn?.addEventListener('click', () => setMode(false));

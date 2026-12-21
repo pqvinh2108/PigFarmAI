@@ -23,32 +23,21 @@
         <div id="report-export" data-filter-region class="d-flex flex-wrap align-items-center gap-2">
             @if (ViewData.ModelState.IsValid)
             {
-                <div class="btn-group shadow-sm">
-                    <a asp-action="ExportExcel" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
-                       asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
-                       class="btn btn-farm-primary btn-sm">
-                        <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Xuất Excel
-                    </a>
-                    <button type="button" class="btn btn-farm-primary btn-sm dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Tùy chọn định dạng xuất báo cáo khác">
-                        <span class="visually-hidden">Định dạng khác</span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border">
-                        <li>
-                            <a asp-action="ExportPdf" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
-                               asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
-                               class="dropdown-item small d-flex align-items-center gap-2">
-                                <i class="bi bi-file-earmark-pdf text-danger" aria-hidden="true"></i>Xuất bản in PDF
-                            </a>
-                        </li>
-                        <li>
-                            <a asp-action="ExportCsv" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
-                               asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
-                               class="dropdown-item small d-flex align-items-center gap-2">
-                                <i class="bi bi-filetype-csv text-secondary" aria-hidden="true"></i>Xuất dữ liệu CSV
-                            </a>
-                        </li>
-                    </ul>
-                </div>
+                <a asp-action="ExportExcel" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
+                   asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
+                   class="btn btn-farm-primary btn-sm">
+                    <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Xuất Excel
+                </a>
+                <a asp-action="ExportPdf" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
+                   asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
+                   class="btn btn-farm-outline btn-sm">
+                    <i class="bi bi-file-earmark-pdf text-danger me-1" aria-hidden="true"></i>Xuất PDF
+                </a>
+                <a asp-action="ExportCsv" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loId="@Model.LoIdFilter"
+                   asp-route-tuNgay="@Model.TuNgay?.ToString("yyyy-MM-dd")" asp-route-denNgay="@Model.DenNgay?.ToString("yyyy-MM-dd")"
+                   class="btn btn-farm-outline btn-sm">
+                    <i class="bi bi-filetype-csv text-secondary me-1" aria-hidden="true"></i>Xuất CSV
+                </a>
 
                 var reportAiScope = Model.LoIdFilter.HasValue
                     ? PigFarmAI.Web.Models.Constants.PhamViAIConstants.MotLo
@@ -129,7 +118,7 @@
                 </div>
                 <div class="report-kpi-value @(Model.FcrBinhQuanToanTrai.HasValue && (Model.FcrBinhQuanToanTrai < 1.5m || Model.FcrBinhQuanToanTrai > 3.0m) ? "text-danger" : "")">
                     @(Model.FcrBinhQuanToanTrai.HasValue ? Model.FcrBinhQuanToanTrai.Value.ToString("N2") : "—")
-                    <span class="report-kpi-unit">kg/kg tăng</span>
+                    <span class="report-kpi-unit">kg cám/kg tăng</span>
                 </div>
                 <div class="report-kpi-meta">
                     @if (Model.FcrBinhQuanToanTrai.HasValue && Model.FcrBinhQuanToanTrai < 1.5m)
@@ -482,16 +471,13 @@
                                                     ? "text-success"
                                                     : (item.Fcr.Value <= 3.0m ? "text-warning-emphasis" : "text-danger"));
                                             <strong class="@fcrClass">@item.Fcr.Value.ToString("N2")</strong>
+                                            <small class="d-block text-muted text-nowrap" style="font-size: 0.72rem;">
+                                                @(item.FcrIsFinal ? "Cuối lứa" : "Mốc cân") @item.FcrThrough?.ToString("dd/MM")
+                                            </small>
                                             @if (item.IsFcrAbnormal)
                                             {
                                                 <small class="d-block text-danger-emphasis fw-semibold text-nowrap" style="font-size: 0.72rem;">
                                                     Bất thường · Kiểm tra cân
-                                                </small>
-                                            }
-                                            else
-                                            {
-                                                <small class="d-block text-muted text-nowrap" style="font-size: 0.72rem;">
-                                                    @(item.FcrIsFinal ? "Cuối lứa" : "Mốc cân") @item.FcrThrough?.ToString("dd/MM")
                                                 </small>
                                             }
                                         }
@@ -787,7 +773,7 @@
         <summary>
             <span class="d-inline-flex align-items-center gap-2">
                 <i class="bi bi-info-circle text-success" aria-hidden="true"></i>
-                <span>Cách đọc chỉ số ADG và FCR</span>
+                <span>Cách đọc ADG và FCR</span>
             </span>
             <i class="bi bi-chevron-down ledger-principle-chevron" aria-hidden="true"></i>
         </summary>
@@ -798,7 +784,7 @@
                     <p class="mb-0">So khối lượng bình quân khi mở đàn với lần cân mẫu gần nhất, chia cho số ngày giữa hai mốc. Lô đã kết thúc có thể dùng khối lượng xuất bán bình quân nếu thiếu cân mẫu.</p>
                 </div>
                 <div class="col-md-6">
-                    <strong class="text-dark d-block mb-1">FCR · Hệ số chuyển hóa thức ăn (kg cám / kg tăng)</strong>
+                    <strong class="text-dark d-block mb-1">FCR · Hệ số chuyển hóa thức ăn (kg cám/kg tăng)</strong>
                     <p class="mb-0">Lô đang nuôi tính từ tổng cám, tồn đàn và khối lượng xuất đến mốc cân gần nhất. Khi hết đàn, dùng tổng cám kỳ nuôi chia cho khối lượng tăng thực tế. Dấu <code>—</code> nghĩa là chưa có mốc cân mẫu thứ 2.</p>
                 </div>
             </div>

@@ -1,59 +1,180 @@
 @model PigFarmAI.Web.Models.ViewModels.PeriodLockViewModel
-@{ ViewData["Title"] = "Khóa kỳ theo tháng"; }
-<div class="page-container period-lock-page">
-    <h1 class="h3">Khóa kỳ theo tháng</h1>
-    <p>Khóa từng lô theo tháng đã kết thúc để bảo vệ số liệu. Các phiếu còn dở và nhật ký chưa chốt phải được xử lý trước.</p>
-    <div class="alert alert-info">Kỳ đã khóa không được nhập, sửa, duyệt hay điều chỉnh số liệu. Khi cần sửa sai, Chủ trại mở lại kỳ kèm lý do, xử lý hồ sơ rồi khóa lại. Mọi lần khóa/mở kỳ đều có nhật ký.</div>
+@{
+    ViewData["Title"] = "Khóa kỳ theo tháng";
+    var defaultMonth = DateTime.Today.AddMonths(-1).ToString("yyyy-MM");
+}
+
+<div class="page-container ops-page period-lock-page">
+    <header class="ops-header">
+        <div>
+            <h1 class="ops-title">Khóa kỳ theo tháng</h1>
+            <p class="ops-subtitle">
+                Khóa từng lô theo tháng đã kết thúc để bảo vệ số liệu nghiệm thu. Phiếu dở dang và nhật ký chưa chốt phải được hoàn tất trước khi khóa.
+            </p>
+        </div>
+    </header>
+
+    <div class="ops-policy-note mb-3" role="note">
+        <i class="bi bi-shield-lock text-success mt-1" aria-hidden="true"></i>
+        <div class="small text-secondary">
+            <strong class="text-dark">Nguyên tắc kiểm soát kỳ:</strong> Kỳ đã khóa chặn toàn bộ thao tác nhập, sửa, duyệt và điều chỉnh số liệu phát sinh trong tháng.
+            Khi cần sửa sai, Chủ trại mở lại kỳ kèm lý do, xử lý hồ sơ rồi khóa lại. Mọi lượt khóa và mở kỳ đều lưu nhật ký kiểm toán.
+        </div>
+    </div>
+
     @if (Model.IsOwner && Model.Batches.Count > 0)
     {
-        <form asp-action="SetLock" method="post" class="surface-panel mb-4">
+        <form asp-action="SetLock" method="post" class="card-modern mb-4">
             <input name="locked" value="true" type="hidden" />
-            <h2 class="h5 mb-3">Khóa một kỳ đã đối chiếu</h2>
-            <div class="row g-3">
-                <div class="col-md-4"><label for="lock-batch" class="form-label">Lô nuôi</label><select id="lock-batch" name="loId" class="form-select" required>@foreach (var b in Model.Batches) { <option value="@b.LoId">@b.MaLo</option> }</select></div>
-                <div class="col-md-4"><label for="lock-month" class="form-label">Tháng cần khóa</label><input id="lock-month" name="month" type="month" class="form-control" value="@DateTime.Today.AddMonths(-1).ToString("yyyy-MM")" max="@DateTime.Today.AddMonths(-1).ToString("yyyy-MM")" required /></div>
-                <div class="col-12"><label for="lock-reason" class="form-label">Lý do khóa kỳ</label><textarea id="lock-reason" name="reason" class="form-control" rows="2" maxlength="500" required></textarea></div>
-                <div class="col-12"><button class="btn btn-farm-primary" type="submit">Khóa kỳ đã đối chiếu</button></div>
+            <div class="card-header-modern">
+                <h2 class="card-title-modern mb-0">
+                    <i class="bi bi-lock text-success" aria-hidden="true"></i>
+                    <span>Khóa một kỳ đã đối chiếu</span>
+                </h2>
+            </div>
+            <div class="card-body-modern">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label for="lock-batch" class="form-label fw-semibold small text-secondary">Lô nuôi</label>
+                        <select id="lock-batch" name="loId" class="form-select form-select-sm" required>
+                            @foreach (var b in Model.Batches)
+                            {
+                                <option value="@b.LoId">@b.MaLo</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="lock-month" class="form-label fw-semibold small text-secondary">Tháng cần khóa</label>
+                        <input id="lock-month" name="month" type="month" class="form-control form-control-sm"
+                               value="@defaultMonth" max="@defaultMonth" required />
+                    </div>
+                    <div class="col-md-5">
+                        <label for="lock-reason" class="form-label fw-semibold small text-secondary">Lý do khóa kỳ</label>
+                        <input id="lock-reason" name="reason" type="text" class="form-control form-control-sm"
+                               maxlength="500" placeholder="VD: Đã đối chiếu đủ sổ phát sinh và chốt nhật ký tháng" required />
+                    </div>
+                    <div class="col-12 d-flex justify-content-end pt-1">
+                        <button class="btn btn-sm btn-farm-primary px-3" type="submit">
+                            <i class="bi bi-lock me-1" aria-hidden="true"></i>Khóa kỳ đã đối chiếu
+                        </button>
+                    </div>
+                </div>
             </div>
         </form>
     }
-    <form asp-action="Index" method="get" class="surface-panel d-flex flex-wrap align-items-end gap-2 mb-3 farm-mobile-filter">
-        <div>
-            <label for="filter-lock-batch" class="form-label">Lọc theo lô</label>
-            <select id="filter-lock-batch" name="loId" class="form-select">
-                <option value="">Tất cả lô</option>
-                @foreach (var batch in Model.Batches)
-                {
-                    <option value="@batch.LoId" selected="@(Model.LoId == batch.LoId)">@batch.MaLo</option>
-                }
-            </select>
+
+    <div class="card-modern batch-table-card">
+        <div class="card-header-modern d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h2 class="card-title-modern mb-0">
+                <i class="bi bi-calendar2-check text-success" aria-hidden="true"></i>
+                <span>Danh sách kỳ đang khóa</span>
+            </h2>
+            <form asp-action="Index" method="get" class="d-flex flex-wrap align-items-center gap-2 farm-mobile-filter">
+                <label for="filter-lock-batch" class="small text-muted mb-0">Lọc theo lô:</label>
+                <select id="filter-lock-batch" name="loId" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+                    <option value="">Tất cả lô</option>
+                    @foreach (var batch in Model.Batches)
+                    {
+                        <option value="@batch.LoId" selected="@(Model.LoId == batch.LoId)">@batch.MaLo</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-sm btn-light border text-secondary">Lọc</button>
+            </form>
         </div>
-        <button type="submit" class="btn btn-outline-secondary">Lọc</button>
-    </form>
-    <div class="table-responsive surface-panel" tabindex="0" role="region" aria-label="Danh sách kỳ đang khóa"><table class="table"><caption>Danh sách kỳ đang khóa</caption><thead><tr><th scope="col">Lô / tháng</th><th scope="col">Người khóa</th><th scope="col">Thời điểm / lý do</th>@if (Model.IsOwner) { <th scope="col">Mở lại kỳ</th> }</tr></thead><tbody>
-    @foreach (var k in Model.Locks)
-    {
-        <tr><td>@k.LoNuoi?.MaLo<br />@k.Thang.ToString("MM/yyyy")</td><td>@(k.NguoiKhoa?.HoTen ?? k.NguoiKhoa?.UserName)</td><td>@k.KhoaLuc.ToString("dd/MM/yyyy HH:mm")<br />@k.LyDo</td>
-        @if (Model.IsOwner)
-        {
-            <td><form asp-action="SetLock" method="post"><input name="loId" value="@k.LoId" type="hidden" /><input name="month" value="@k.Thang.ToString("yyyy-MM")" type="hidden" /><input name="locked" value="false" type="hidden" /><label for="unlock-@k.KyId" class="form-label">Lý do mở lại kỳ @k.Thang.ToString("MM/yyyy") / @k.LoNuoi?.MaLo</label><input id="unlock-@k.KyId" name="reason" class="form-control mb-2" maxlength="500" required /><button class="btn btn-outline-warning" type="submit">Mở lại kỳ</button></form></td>
-        }
-        </tr>
-    }
-    @if (Model.Locks.Count == 0) { <tr><td colspan="@(Model.IsOwner ? 4 : 3)">Chưa có kỳ bị khóa trong phạm vi của bạn.</td></tr> }
-    </tbody></table></div>
-    @if (Model.TotalPages > 1)
-    {
-        <nav class="d-flex flex-wrap align-items-center gap-2 mt-3" aria-label="Phân trang kỳ đang khóa">
-            @if (Model.Page > 1)
+
+        <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Danh sách kỳ đang khóa">
+            <table class="table-farm batch-table mb-0">
+                <caption class="visually-hidden">Danh sách kỳ đang khóa</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" style="min-width: 155px;">LÔ / THÁNG</th>
+                        <th scope="col" style="min-width: 155px;">NGƯỜI KHÓA</th>
+                        <th scope="col" style="min-width: 220px;">THỜI ĐIỂM &amp; LÝ DO</th>
+                        @if (Model.IsOwner)
+                        {
+                            <th scope="col" style="min-width: 260px;">MỞ LẠI KỲ</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Locks.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="@(Model.IsOwner ? 4 : 3)" class="batch-empty-state">
+                                <div class="batch-empty-inner">
+                                    <i class="bi bi-unlock batch-empty-icon" aria-hidden="true"></i>
+                                    <div class="fw-semibold text-dark mb-1">Chưa có kỳ bị khóa trong phạm vi của bạn</div>
+                                    <p class="text-muted small mb-0">Các tháng sau khi chốt đủ nhật ký ngày và duyệt hết phiếu có thể được Chủ trại khóa kỳ ở biểu mẫu phía trên.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var k in Model.Locks)
+                    {
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="fw-bold text-success">@k.LoNuoi?.MaLo</span>
+                                    <span class="badge bg-light text-dark border" style="font-variant-numeric: tabular-nums;">
+                                        @k.Thang.ToString("MM/yyyy")
+                                    </span>
+                                </div>
+                            </td>
+                            <td class="small fw-semibold text-dark">
+                                @(k.NguoiKhoa?.HoTen ?? k.NguoiKhoa?.UserName)
+                            </td>
+                            <td>
+                                <div class="small fw-semibold text-dark" style="font-variant-numeric: tabular-nums;">
+                                    @k.KhoaLuc.ToString("dd/MM/yyyy HH:mm")
+                                </div>
+                                <div class="small text-secondary">@k.LyDo</div>
+                            </td>
+                            @if (Model.IsOwner)
+                            {
+                                <td>
+                                    <form asp-action="SetLock" method="post" class="d-flex flex-wrap gap-2 align-items-center">
+                                        <input name="loId" value="@k.LoId" type="hidden" />
+                                        <input name="month" value="@k.Thang.ToString("yyyy-MM")" type="hidden" />
+                                        <input name="locked" value="false" type="hidden" />
+                                        <label for="unlock-@k.KyId" class="visually-hidden">Lý do mở lại kỳ @k.Thang.ToString("MM/yyyy") / @k.LoNuoi?.MaLo</label>
+                                        <input id="unlock-@k.KyId" name="reason" class="form-control form-control-sm flex-grow-1"
+                                               style="min-width: 140px;" maxlength="500" placeholder="Nhập lý do mở lại kỳ..." required />
+                                        <button class="btn btn-sm btn-outline-warning text-dark fw-semibold text-nowrap" type="submit">Mở lại kỳ</button>
+                                    </form>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <footer class="batch-table-footer">
+            <div class="batch-footer-meta">
+                Hiển thị <strong>@Model.Locks.Count</strong> kỳ khóa trên trang này.
+            </div>
+            @if (Model.TotalPages > 1)
             {
-                <a asp-action="Index" asp-route-loId="@Model.LoId" asp-route-page="@(Model.Page - 1)" class="btn btn-outline-secondary">Trang trước</a>
+                <nav class="batch-pagination" aria-label="Phân trang kỳ đang khóa">
+                    @if (Model.Page > 1)
+                    {
+                        <a asp-action="Index" asp-route-loId="@Model.LoId" asp-route-page="@(Model.Page - 1)" class="batch-page-btn">← Trước</a>
+                    }
+                    else
+                    {
+                        <span class="batch-page-btn is-disabled" aria-disabled="true">← Trước</span>
+                    }
+                    <span class="batch-page-indicator" aria-current="page">Trang @Model.Page / @Model.TotalPages</span>
+                    @if (Model.Page < Model.TotalPages)
+                    {
+                        <a asp-action="Index" asp-route-loId="@Model.LoId" asp-route-page="@(Model.Page + 1)" class="batch-page-btn">Sau →</a>
+                    }
+                    else
+                    {
+                        <span class="batch-page-btn is-disabled" aria-disabled="true">Sau →</span>
+                    }
+                </nav>
             }
-            <span>Trang @Model.Page / @Model.TotalPages</span>
-            @if (Model.Page < Model.TotalPages)
-            {
-                <a asp-action="Index" asp-route-loId="@Model.LoId" asp-route-page="@(Model.Page + 1)" class="btn btn-outline-secondary">Trang sau</a>
-            }
-        </nav>
-    }
+        </footer>
+    </div>
 </div>
