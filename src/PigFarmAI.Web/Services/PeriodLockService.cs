@@ -19,7 +19,7 @@ public sealed class PeriodLockService(ApplicationDbContext db, ILivestockAuthori
             throw new InvalidOperationException("Cần lý do từ 1 đến 500 ký tự.");
         var userId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new UnauthorizedAccessException();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}", ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}", ct);
         if (!await db.LoNuois.AnyAsync(l => l.LoId == loId, ct)) throw new InvalidOperationException("Không tìm thấy lô nuôi.");
         var existing = await db.KyKhoas.SingleOrDefaultAsync(k => k.LoId == loId && k.Thang == month, ct);
         if (locked && existing == null)

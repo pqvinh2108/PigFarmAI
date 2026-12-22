@@ -46,9 +46,35 @@
                     </span>
                 }
             </h3>
-            <p class="text-muted small mb-0">
-                Chuồng nuôi: <strong>@Model.MaCacChuong — @Model.TenCacChuong</strong> | Tổng sức chứa: <strong>@Model.TongSucChua con</strong>
+            @{
+                var barnStocks = ViewBag.BarnStocks as IReadOnlyList<PigFarmAI.Web.Services.BarnStockRow> ?? [];
+                bool hasUnconfirmedSplit = barnStocks.Count > 1 && barnStocks.Any(b => !b.Count.HasValue);
+            }
+            <p class="text-muted small mb-1">
+                <strong>@barnStocks.Count chuồng</strong> · Tồn đàn: <strong class="@(soDanHienTai > Model.TongSucChua && Model.TongSucChua > 0 ? "text-danger" : "text-dark")">@soDanHienTai.ToString("N0")/@Model.TongSucChua.ToString("N0") con</strong>
+                @if (hasUnconfirmedSplit && (isChuTrai || isQuanLy) && Model.DangHoatDong)
+                {
+                    <a asp-controller="Chuong" asp-action="PhanDan" asp-route-loId="@Model.LoId" class="ms-2 text-primary fw-semibold text-decoration-none">Phân đàn từng chuồng →</a>
+                }
             </p>
+            @if (barnStocks.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-1">
+                    @foreach (var bs in barnStocks)
+                    {
+                        var chipClass = bs.IsOverCapacity
+                            ? "bg-danger-subtle text-danger border-danger-subtle"
+                            : (bs.Count.HasValue ? "bg-light text-dark border" : "bg-warning-subtle text-dark border-warning-subtle");
+                        <span class="badge @chipClass fw-normal" title="Chuồng @bs.Name · Sức chứa tối đa @bs.Capacity con">
+                            @bs.Name: @(bs.Count.HasValue ? $"{bs.Count.Value}/{bs.Capacity} con" : $"chưa phân/{bs.Capacity} con")
+                            @if (bs.IsOverCapacity)
+                            {
+                                <span class="fw-bold ms-1">(Vượt định mức)</span>
+                            }
+                        </span>
+                    }
+                </div>
+            }
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a asp-action="Index" class="btn btn-farm-secondary">
@@ -73,6 +99,9 @@
                 }
                 <a asp-action="Settlement" asp-route-id="@Model.LoId" class="btn btn-farm-outline">
                     <i class="bi bi-file-earmark-check text-success"></i> Nghiệm thu lô
+                </a>
+                <a asp-controller="TaiChinhLo" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
+                    <i class="bi bi-cash-coin text-success"></i> Tính lời / lỗ
                 </a>
             }
             <a asp-controller="PhieuNghiepVu" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-farm-outline">
@@ -155,6 +184,107 @@
                 Tỷ lệ hao hụt: <strong class="@(tyLeHaoHut > 3m ? "text-danger" : "text-muted")">@(tyLeHaoHut.HasValue ? $"{tyLeHaoHut.Value:N1}%" : "0%")</strong>
             </div>
         </article>
+    </div>
+
+    <!-- Cơ cấu chuồng thuộc lô (hiển thị rõ 1 lô - nhiều chuồng) -->
+    <div class="card-modern mb-4">
+        <div class="card-header-modern d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h6 class="card-title-modern mb-0">
+                    <i class="bi bi-house-door text-success"></i>
+                    <span>Cơ Cấu Chuồng Thuộc Lô (@barnStocks.Count chuồng · Tổng sức chứa @Model.TongSucChua.ToString("N0") con)</span>
+                </h6>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                @if (isChuTrai && Model.DangHoatDong)
+                {
+                    <a asp-controller="Chuong" asp-action="Create" asp-route-loId="@Model.LoId" asp-route-returnToBatch="true"
+                       class="btn btn-sm btn-farm-primary">
+                        <i class="bi bi-plus-lg me-1"></i>Thêm chuồng vào lô
+                    </a>
+                }
+                @if ((isChuTrai || isQuanLy) && canManageLo && Model.DangHoatDong && barnStocks.Count > 1)
+                {
+                    <a asp-controller="Chuong" asp-action="PhanDan" asp-route-loId="@Model.LoId"
+                       class="btn btn-sm btn-farm-outline">
+                        <i class="bi bi-sliders me-1"></i>Phân đàn theo chuồng
+                    </a>
+                }
+            </div>
+        </div>
+        @if (barnStocks.Count == 0)
+        {
+            <div class="card-body-modern text-muted small">
+                Lô này chưa được gắn chuồng nuôi nào.
+            </div>
+        }
+        else
+        {
+            var barnIdByCode = Model.Chuongs.ToDictionary(c => c.MaChuong, c => c.ChuongId);
+            <div class="table-responsive-modern">
+                <table class="table-farm mb-0">
+                    <thead>
+                        <tr>
+                            <th>MÃ CHUỒNG</th>
+                            <th>TÊN CHUỒNG</th>
+                            <th class="text-end">SỨC CHỨA</th>
+                            <th class="text-end">SỐ HEO PHÂN BỔ</th>
+                            <th style="min-width: 180px;">MỨC LẤP ĐẦY</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var bs in barnStocks)
+                        {
+                            var pct = bs.Count.HasValue && bs.Capacity > 0
+                                ? Math.Clamp(100.0 * bs.Count.Value / bs.Capacity, 0, 100)
+                                : 0;
+                            var barClass = bs.IsOverCapacity ? "bg-danger" : (pct >= 85 ? "bg-warning" : "bg-success");
+                            <tr>
+                                <td>
+                                    @if (barnIdByCode.TryGetValue(bs.Code, out var cid))
+                                    {
+                                        <a asp-controller="Chuong" asp-action="Details" asp-route-id="@cid" class="fw-bold text-success text-decoration-none">@bs.Code</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-bold text-success">@bs.Code</span>
+                                    }
+                                </td>
+                                <td class="fw-semibold text-dark">@bs.Name</td>
+                                <td class="text-end" style="font-variant-numeric: tabular-nums;">@bs.Capacity.ToString("N0") con</td>
+                                <td class="text-end fw-semibold @(bs.IsOverCapacity ? "text-danger" : "text-dark")" style="font-variant-numeric: tabular-nums;">
+                                    @if (bs.Count.HasValue)
+                                    {
+                                        @($"{bs.Count.Value:N0} con")
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle fw-normal">Chưa phân đàn</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (bs.Count.HasValue)
+                                    {
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="progress flex-grow-1" style="height: 6px;">
+                                                <div class="progress-bar @barClass" style="width: @pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                                            </div>
+                                            <span class="small @(bs.IsOverCapacity ? "text-danger fw-semibold" : "text-muted")" style="font-variant-numeric: tabular-nums; min-width: 52px;">
+                                                @(bs.IsOverCapacity ? $"Vượt {bs.Count.Value - bs.Capacity}" : $"{pct:0.#}%")
+                                            </span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-muted">Cần xác nhận phân bổ giữa @barnStocks.Count chuồng</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
 
     <!-- Hàng 2: Chi tiết cân mẫu & Thông tin nguồn giống (Mục 12 & Mục 3) -->

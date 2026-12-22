@@ -37,6 +37,9 @@
                     data-ai-prompt="Nhận xét nhanh kết quả nghiệm thu lô @Model.MaLo (tồn đàn, tỷ lệ sống, hao hụt, FCR, ADG, tổng cám) và đề xuất 3 bài học cải thiện cho lứa nuôi sau.">
                 <i class="bi bi-stars me-1"></i>AI nhận xét quyết toán
             </button>
+            <a asp-controller="TaiChinhLo" asp-action="Index" asp-route-loId="@Model.LoId" class="btn btn-outline-success">
+                <i class="bi bi-cash-coin me-1"></i>Tính lời / lỗ lô
+            </a>
             <button type="button" onclick="window.print()" class="btn btn-outline-primary">
                 <i class="bi bi-printer me-1"></i>In Biên Bản / Xuất PDF
             </button>

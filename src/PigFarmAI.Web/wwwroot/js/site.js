@@ -638,4 +638,125 @@ document.addEventListener('DOMContentLoaded', () => {
             navigateAjax(window.location.href, false);
         });
     }
+
+    // ----------------------------------------------------------------------
+    // VND Thousand-Separator Input Formatter (data-vnd-input)
+    // Keeps original input hidden with pure numeric value for MVC binding &
+    // jQuery Validation, while showing formatted "1.800.000" to the user.
+    // ----------------------------------------------------------------------
+    function formatVndDigits(raw) {
+        const digits = String(raw ?? '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '');
+        if (!digits) return '';
+        return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function normalizeRawDigits(val) {
+        if (val === null || val === undefined || val === '') return '';
+        const str = String(val).trim();
+        const num = Number(str.replace(/,/g, '.'));
+        if (Number.isFinite(num) && /^\d+(\.\d+)?$/.test(str.replace(/,/g, '.'))) {
+            return String(Math.round(num));
+        }
+        return str.replace(/\D+/g, '').replace(/^0+(?=\d)/, '');
+    }
+
+    function syncVndDisplay(hiddenInput) {
+        if (!hiddenInput || !hiddenInput._vndDisplay) return;
+        const raw = normalizeRawDigits(hiddenInput.value);
+        hiddenInput.value = raw;
+        hiddenInput._vndDisplay.value = formatVndDigits(raw);
+    }
+
+    function enhanceVndInputs(root) {
+        const scope = root || document;
+        scope.querySelectorAll('input[data-vnd-input]').forEach(input => {
+            if (input.dataset.vndEnhanced === 'true') {
+                syncVndDisplay(input);
+                return;
+            }
+            input.dataset.vndEnhanced = 'true';
+
+            const display = document.createElement('input');
+            display.type = 'text';
+            display.inputMode = 'numeric';
+            display.autocomplete = 'off';
+            display.className = input.className;
+            display.style.fontVariantNumeric = 'tabular-nums';
+            if (input.placeholder) display.placeholder = input.placeholder;
+            if (input.disabled) display.disabled = true;
+            if (input.readOnly) display.readOnly = true;
+            if (input.required) display.required = true;
+            if (input.getAttribute('aria-label')) {
+                display.setAttribute('aria-label', input.getAttribute('aria-label'));
+            }
+
+            if (input.id) {
+                const displayId = input.id + '__vnd';
+                display.id = displayId;
+                const label = document.querySelector(`label[for="${CSS.escape(input.id)}"]`);
+                if (label) label.setAttribute('for', displayId);
+            }
+
+            const initialRaw = normalizeRawDigits(input.value);
+            input.type = 'hidden';
+            input.value = initialRaw;
+            display.value = formatVndDigits(initialRaw);
+
+            input._vndDisplay = display;
+            input.insertAdjacentElement('afterend', display);
+
+            function handleVndInput(event) {
+                if (event && event.isComposing) return;
+
+                const currentVal = display.value;
+                const caret = display.selectionStart ?? currentVal.length;
+                const digitsAfter = currentVal.slice(caret).replace(/\D+/g, '').length;
+                const raw = currentVal.replace(/\D+/g, '').replace(/^0+(?=\d)/, '');
+                const formatted = formatVndDigits(raw);
+
+                if (currentVal !== formatted) {
+                    display.value = formatted;
+                    let pos = formatted.length;
+                    let seen = 0;
+                    while (pos > 0 && seen < digitsAfter) {
+                        pos--;
+                        if (/\d/.test(formatted[pos])) seen++;
+                    }
+                    try { display.setSelectionRange(pos, pos); } catch { }
+                }
+
+                if (input.value !== raw) {
+                    input.value = raw;
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+            }
+
+            display.addEventListener('input', handleVndInput);
+            display.addEventListener('compositionend', handleVndInput);
+            display.addEventListener('focus', () => {
+                if (display.value === '0') {
+                    try { display.select(); } catch { }
+                }
+            });
+        });
+    }
+
+    window.PigFarmVnd = {
+        format: formatVndDigits,
+        init: enhanceVndInputs,
+        sync: syncVndDisplay,
+        setValue(hiddenInput, value) {
+            if (!hiddenInput) return;
+            hiddenInput.value = normalizeRawDigits(value);
+            syncVndDisplay(hiddenInput);
+        }
+    };
+
+    enhanceVndInputs(document);
+
+    const vndMain = document.getElementById('mainContent');
+    if (vndMain) {
+        new MutationObserver(() => enhanceVndInputs(vndMain))
+            .observe(vndMain, { childList: true });
+    }
 });

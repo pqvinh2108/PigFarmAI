@@ -613,7 +613,7 @@ public static class LoNuoiImportValidator
         IReadOnlyDictionary<string, ChuongLookup> chuongs,
         ISet<string> existingMaLo,
         ISet<string> existingMaPhieu,
-        DateTime now)
+        DateTime now, long remainingFarmCapacity = long.MaxValue)
     {
         var seenMaLo = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var seenChuong = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -748,9 +748,14 @@ public static class LoNuoiImportValidator
             if (!string.IsNullOrWhiteSpace(row.MaLo) && existingMaPhieu.Contains(row.MaPhieu))
                 row.Errors.Add($"Mã phiếu {row.MaPhieu} đã tồn tại trong hệ thống.");
 
+            var newCapacity = row.NewBarns.Sum(barn => (long)barn.SucChua);
+            if (row.Errors.Count == 0 && newCapacity > remainingFarmCapacity)
+                row.Errors.Add($"Các chuồng mới cần sức chứa {newCapacity:N0} con, vượt quá {remainingFarmCapacity:N0} con còn lại của toàn trại.");
+
             row.Status = row.Errors.Count > 0 ? LoNuoiImportStatus.Loi : LoNuoiImportStatus.HopLe;
             if (row.Status == LoNuoiImportStatus.HopLe)
             {
+                remainingFarmCapacity -= newCapacity;
                 if (barns.Count == 0)
                     row.Warnings.Add("Sẽ tạo lô chưa gắn chuồng. Có thể ghi sổ ngay và gắn chuồng sau.");
                 foreach (var barn in row.NewBarns)

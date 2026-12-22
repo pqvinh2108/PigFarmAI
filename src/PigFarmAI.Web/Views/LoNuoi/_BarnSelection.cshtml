@@ -1,19 +1,65 @@
 @model PigFarmAI.Web.Models.ViewModels.LoNuoiViewModel
+@using PigFarmAI.Web.Models.ViewModels
 @{
-    var options = (IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>)ViewBag.ChuongList;
+    var barnItems = ViewBag.BarnOptionItems as IReadOnlyList<BarnOptionItem>;
+    var fallbackOptions = ViewBag.ChuongList as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? [];
+    bool hasOptions = barnItems != null ? barnItems.Count > 0 : fallbackOptions.Any();
+    int initialSelectedCount = barnItems?.Count(b => b.Selected) ?? fallbackOptions.Count(o => o.Selected);
+    int initialCapacity = barnItems?.Where(b => b.Selected).Sum(b => b.SucChua) ?? 0;
 }
-<fieldset aria-describedby="batch-barn-help">
-    <legend class="form-label fw-semibold text-secondary small">Chuồng nuôi</legend>
-    <div id="batch-barn-help" class="form-text mb-2">Chọn ít nhất một chuồng cho lô.</div>
-    @foreach (var option in options)
+<fieldset aria-describedby="batch-barn-help" data-barn-picker>
+    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
+        <legend class="form-label fw-semibold text-secondary small mb-0">Chuồng nuôi (1 lô có thể chọn nhiều chuồng)</legend>
+        @if (hasOptions && barnItems != null)
+        {
+            <span id="barnSelectionSummary" class="badge bg-success-subtle text-success border border-success-subtle fw-semibold"
+                  style="font-variant-numeric: tabular-nums;" aria-live="polite">
+                Đã chọn @initialSelectedCount chuồng · Tổng sức chứa: @initialCapacity.ToString("N0") con
+            </span>
+        }
+    </div>
+    <div id="batch-barn-help" class="form-text mb-2">
+        Chọn một hoặc nhiều chuồng trống đang hoạt động để gộp vào cùng lô nuôi này.
+    </div>
+
+    @if (barnItems != null && barnItems.Count > 0)
     {
-        var inputId = $"batch-barn-{option.Value}";
-        <div class="form-check">
-            <input type="checkbox" class="form-check-input" id="@inputId" name="ChuongIds" value="@option.Value" checked="@option.Selected" />
-            <label class="form-check-label" for="@inputId">@option.Text</label>
+        <div class="border rounded-3 bg-white overflow-hidden mb-1">
+            @foreach (var barn in barnItems)
+            {
+                var inputId = $"batch-barn-{barn.ChuongId}";
+                <label class="d-flex align-items-center justify-content-between gap-2 px-3 py-2 border-bottom mb-0"
+                       for="@inputId" style="cursor: pointer;">
+                    <span class="d-flex align-items-center gap-2">
+                        <input type="checkbox"
+                               class="form-check-input mt-0"
+                               id="@inputId"
+                               name="ChuongIds"
+                               value="@barn.ChuongId"
+                               data-capacity="@barn.SucChua"
+                               checked="@barn.Selected" />
+                        <span class="fw-semibold text-success small">@barn.MaChuong</span>
+                        <span class="text-dark small">@barn.TenChuong</span>
+                    </span>
+                    <span class="badge bg-light text-secondary border fw-normal" style="font-variant-numeric: tabular-nums;">
+                        @barn.SucChua.ToString("N0") con
+                    </span>
+                </label>
+            }
         </div>
     }
-    @if (!options.Any())
+    else if (fallbackOptions.Any())
+    {
+        @foreach (var option in fallbackOptions)
+        {
+            var inputId = $"batch-barn-{option.Value}";
+            <div class="form-check">
+                <input type="checkbox" class="form-check-input" id="@inputId" name="ChuongIds" value="@option.Value" checked="@option.Selected" />
+                <label class="form-check-label" for="@inputId">@option.Text</label>
+            </div>
+        }
+    }
+    else
     {
         <div class="alert alert-warning border-warning-subtle bg-warning-subtle bg-opacity-50 small py-2 px-3 mb-2">
             <div class="fw-semibold text-dark mb-1">
@@ -35,3 +81,39 @@
     }
     <span asp-validation-for="ChuongIds" class="text-danger small"></span>
 </fieldset>
+
+@if (barnItems != null && barnItems.Count > 0)
+{
+    <script>
+        (function () {
+            const picker = document.querySelector('[data-barn-picker]');
+            const summary = document.getElementById('barnSelectionSummary');
+            if (!picker || !summary) return;
+            const fmt = new Intl.NumberFormat('vi-VN');
+            const checkboxes = Array.from(picker.querySelectorAll('input[name="ChuongIds"]'));
+
+            function updateSummary() {
+                let count = 0;
+                let totalCap = 0;
+                checkboxes.forEach(cb => {
+                    const row = cb.closest('label');
+                    if (cb.checked) {
+                        count++;
+                        totalCap += Number(cb.dataset.capacity) || 0;
+                        row?.classList.add('bg-success-subtle', 'bg-opacity-25');
+                    } else {
+                        row?.classList.remove('bg-success-subtle', 'bg-opacity-25');
+                    }
+                });
+                summary.textContent = `Đã chọn ${count} chuồng · Tổng sức chứa: ${fmt.format(totalCap)} con`;
+                summary.classList.toggle('bg-warning-subtle', count === 0);
+                summary.classList.toggle('text-dark', count === 0);
+                summary.classList.toggle('bg-success-subtle', count > 0);
+                summary.classList.toggle('text-success', count > 0);
+            }
+
+            checkboxes.forEach(cb => cb.addEventListener('change', updateSummary));
+            updateSummary();
+        })();
+    </script>
+}

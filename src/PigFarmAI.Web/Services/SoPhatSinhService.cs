@@ -153,6 +153,8 @@ public class SoPhatSinhService : ISoPhatSinhService
         foreach (var s in entries)
         {
             string loaiBienDong = "";
+            string loaiGhiNhan = "";
+            bool laButToanDao = false;
             int change = 0;
             string noiDung = "";
             DateTime phatSinhLuc = s.ChiTietNguon?.PhatSinhLuc ?? (s as ButToanDao)?.PhatSinhLuc ?? s.GhiSoLuc;
@@ -161,6 +163,7 @@ public class SoPhatSinhService : ISoPhatSinhService
             {
                 int count = s.ChiTietNguon.SoCon ?? 0;
                 noiDung = s.ChiTietNguon.NoiDung ?? "";
+                loaiGhiNhan = s.ChiTietNguon.LoaiGhiNhan;
                 switch (s.ChiTietNguon.LoaiGhiNhan)
                 {
                     case LoaiGhiNhanConstants.MoDan:
@@ -181,6 +184,8 @@ public class SoPhatSinhService : ISoPhatSinhService
             {
                 int count = s.DaoButToan.ChiTietNguon.SoCon ?? 0;
                 noiDung = $"Đảo bút toán #{s.DaoButToanId}";
+                loaiGhiNhan = s.DaoButToan.ChiTietNguon.LoaiGhiNhan;
+                laButToanDao = true;
                 switch (s.DaoButToan.ChiTietNguon.LoaiGhiNhan)
                 {
                     case LoaiGhiNhanConstants.MoDan:
@@ -203,10 +208,13 @@ public class SoPhatSinhService : ISoPhatSinhService
             history.Add(new SoPhatSinhHistoryItemViewModel
             {
                 ButToanId = s.ButToanId,
+                PhieuCanCuId = s.PhieuCanCuId,
                 GhiSoLuc = s.GhiSoLuc,
                 PhatSinhLuc = phatSinhLuc,
                 MaPhieu = s.PhieuCanCu?.MaPhieu ?? "",
                 LoaiBienDong = loaiBienDong,
+                LoaiGhiNhan = loaiGhiNhan,
+                LaButToanDao = laButToanDao,
                 BienDong = change,
                 SoDanSauBienDong = runningBalance,
                 NoiDung = noiDung
@@ -237,7 +245,7 @@ public class SoPhatSinhService : ISoPhatSinhService
 
         // Khóa hàng Lô nuôi ở mức SQL Server (Row Lock) chống tương tranh đồng thời
         await _context.Database.ExecuteSqlRawAsync(
-            "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+            "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
         var postingDays = phieu.ChiTietGhiNhans.Select(d => d.PhatSinhLuc.Date).Distinct().ToList();
         if (await _context.NhatKyNgays.AnyAsync(n => n.LoId == phieu.LoId && postingDays.Contains(n.Ngay) && n.ChotLuc != null))
@@ -364,7 +372,7 @@ public class SoPhatSinhService : ISoPhatSinhService
 
         // Khóa hàng Lô nuôi ở mức SQL Server (Row Lock)
         await _context.Database.ExecuteSqlRawAsync(
-            "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieuDieuChinh.LoId);
+            "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieuDieuChinh.LoId);
 
         // The source may have been replaced while this request waited for the batch lock.
         // Reload tracked scalars after acquiring the lock; stale RowVersion/state is not authority.

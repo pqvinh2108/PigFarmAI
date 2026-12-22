@@ -119,6 +119,7 @@ dotnet run --project tests/PigFarmAI.Checks
 ## Tài liệu tham khảo
 
 - [Đặc tả hệ thống (DAC_TA_HE_THONG.md)](docs/DAC_TA_HE_THONG.md)
+- [Phân công nhiệm vụ & Kế hoạch kiểm thử (PHAN_CONG_NHIEM_VU.md)](docs/PHAN_CONG_NHIEM_VU.md)
 - [Thiết kế Trợ lý AI (THIET_KE_AI.md)](docs/THIET_KE_AI.md)
 - [Hướng dẫn SQL Server (SQL_SERVER.md)](docs/SQL_SERVER.md)
 - [Định vị sản phẩm (PRODUCT.md)](PRODUCT.md)

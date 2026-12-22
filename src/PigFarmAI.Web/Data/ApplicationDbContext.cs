@@ -29,6 +29,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<KyKhoa> KyKhoas => Set<KyKhoa>();
     public DbSet<KeHoachCam> KeHoachCams => Set<KeHoachCam>();
     public DbSet<DeXuatCamTuan> DeXuatCamTuans => Set<DeXuatCamTuan>();
+    public DbSet<HoSoTaiChinhLo> HoSoTaiChinhLos => Set<HoSoTaiChinhLo>();
+    public DbSet<KhoanChiPhiLo> KhoanChiPhiLos => Set<KhoanChiPhiLo>();
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
@@ -68,6 +70,46 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        // Keep SQL names independent of plural DbSet names and provider DTOs.
+        builder.Entity<CauHinhHeThong>().ToTable("CauHinhHeThong");
+        builder.Entity<ChiTietGhiNhan>().ToTable("ChiTietGhiNhan");
+        builder.Entity<Chuong>().ToTable("Chuong");
+        builder.Entity<DeXuatCamTuan>().ToTable("DeXuatCamTuan");
+        builder.Entity<HoSoTaiChinhLo>().ToTable("HoSoTaiChinhLo");
+        builder.Entity<KeHoachCam>().ToTable("KeHoachCam");
+        builder.Entity<KhoanChiPhiLo>().ToTable("KhoanChiPhiLo");
+        builder.Entity<KyKhoa>().ToTable("KyKhoa");
+        builder.Entity<LichSuHoiDapAI>().ToTable("LichSuHoiDapAI");
+        builder.Entity<LichSuXuLy>().ToTable("LichSuXuLy");
+        builder.Entity<LoNuoi>().ToTable("LoNuoi");
+        builder.Entity<NguonHoiDapAI>().ToTable("NguonHoiDapAI");
+        builder.Entity<NhatKyNgay>().ToTable("NhatKyNgay");
+        builder.Entity<PhanCong>().ToTable("PhanCong");
+        builder.Entity<PhieuNghiepVu>().ToTable("PhieuNghiepVu");
+        builder.Entity<SoPhatSinh>().ToTable("SoPhatSinh");
+        builder.Entity<TepDinhKem>().ToTable("TepDinhKem");
+
+        builder.Entity<TepDinhKem>().Property(x => x.ContentType).HasColumnName("LoaiNoiDung");
+        builder.Entity<PhieuNghiepVu>().Property(x => x.RequestKey).HasColumnName("KhoaYeuCau");
+        builder.Entity<PhieuNghiepVu>().Property(x => x.RowVersion).HasColumnName("PhienBanDong");
+        builder.Entity<DeXuatCamTuan>().Property(x => x.RowVersion).HasColumnName("PhienBanDong");
+        builder.Entity<KeHoachCam>().Property(x => x.QuotaKg).HasColumnName("DinhMucKg");
+        builder.Entity<KeHoachCam>().Property(x => x.WeekBaselineStock).HasColumnName("SoConKhiChiaTuan");
+        builder.Entity<KeHoachCam>().Property(x => x.RowVersion).HasColumnName("PhienBanDong");
+        builder.Entity<LoginAuditEvent>().Property(x => x.UserId).HasColumnName("NguoiDungId");
+        builder.Entity<LoginAuditEvent>().Property(x => x.OccurredUtc).HasColumnName("ThoiDiemUtc");
+        builder.Entity<LoginAuditEvent>().Property(x => x.Result).HasColumnName("KetQua");
+        builder.Entity<LoginAuditEvent>().Property(x => x.Device).HasColumnName("ThietBi");
+        builder.Entity<LoginAuditEvent>().Property(x => x.Browser).HasColumnName("TrinhDuyet");
+        builder.Entity<LoginAuditEvent>().Property(x => x.OperatingSystem).HasColumnName("HeDieuHanh");
+        builder.Entity<AiUsageEvent>().Property(x => x.UserId).HasColumnName("NguoiDungId");
+        builder.Entity<AiUsageEvent>().Property(x => x.OccurredUtc).HasColumnName("ThoiDiemUtc");
+        builder.Entity<AiUsageEvent>().Property(x => x.StatusCode).HasColumnName("MaTrangThai");
+        builder.Entity<AiUsageEvent>().Property(x => x.Model).HasColumnName("MoHinh");
+        builder.Entity<AiUsageEvent>().Property(x => x.InputTokens).HasColumnName("SoTokenDauVao");
+        builder.Entity<AiUsageEvent>().Property(x => x.OutputTokens).HasColumnName("SoTokenDauRa");
+        builder.Entity<AiUsageEvent>().Property(x => x.TotalTokens).HasColumnName("TongSoToken");
 
         builder.Entity<CauHinhHeThong>(entity =>
         {
@@ -124,6 +166,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                     link => link.HasOne<LoNuoi>().WithMany().HasForeignKey("LoId"),
                     link =>
                     {
+                        link.ToTable("LoNuoiChuong");
                         link.HasKey("LoId", "ChuongId");
                         link.IndexerProperty<int?>("SoCon");
                         link.IndexerProperty<long?>("ButToanTonId");
@@ -199,7 +242,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<PhieuDieuChinh>(entity =>
         {
             entity.HasKey(p => p.PhieuId);
-            entity.ToTable("PhieuDieuChinhs", table =>
+            entity.ToTable("PhieuDieuChinh", table =>
             {
                 table.HasCheckConstraint("CK_PhieuDieuChinh_ThuTu", "[PhieuGocId] < [PhieuId]");
                 table.UseSqlOutputClause(false);
@@ -238,14 +281,14 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
         builder.Entity<ButToanGoc>(entity =>
         {
-            entity.ToTable("ButToanGocs");
+            entity.ToTable("ButToanGoc");
             entity.HasOne(s => s.ChiTiet).WithOne(c => c.SoPhatSinh)
                 .HasForeignKey<ButToanGoc>(s => s.ChiTietId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<ButToanDao>(entity =>
         {
-            entity.ToTable("ButToanDaos");
+            entity.ToTable("ButToanDao");
             entity.HasOne(s => s.ButToanGoc).WithOne()
                 .HasForeignKey<ButToanDao>(s => s.ButToanGocId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -279,12 +322,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_KeHoachCam_DauThang", "DAY([Thang]) = 1");
-                t.HasCheckConstraint("CK_KeHoachCam_QuotaDuong", "[QuotaKg] >= 0");
+                t.HasCheckConstraint("CK_KeHoachCam_DinhMucDuong", "[DinhMucKg] >= 0");
             });
         });
         builder.Entity<KeHoachCamTuan>(entity =>
         {
-            entity.ToTable("KeHoachCamTuans", t =>
+            entity.ToTable("KeHoachCamTuan", t =>
             {
                 t.HasCheckConstraint("CK_KeHoachCamTuan_TuanSo", "[TuanSo] BETWEEN 1 AND 4");
                 t.HasCheckConstraint("CK_KeHoachCamTuan_SoKg", "[SoKg] >= 0");
@@ -327,6 +370,58 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .WithMany(p => p.LichSuXuLys)
                 .HasForeignKey(l => l.PhieuId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<HoSoTaiChinhLo>(entity =>
+        {
+            entity.HasKey(h => h.HoSoId);
+            entity.HasIndex(h => h.LoId).IsUnique();
+            entity.Property(h => h.TienGiong).HasPrecision(18, 0);
+            entity.Property(h => h.DonGiaBanKg).HasPrecision(18, 0);
+            entity.Property(h => h.SoKgBanTuyChon).HasPrecision(12, 2);
+            entity.Property(h => h.TienBanHeo).HasPrecision(18, 0);
+            entity.Property(h => h.GhiChu).HasMaxLength(1000);
+            entity.Property(h => h.NguoiCapNhatId).HasMaxLength(450).IsRequired();
+
+            entity.HasOne(h => h.LoNuoi)
+                .WithMany()
+                .HasForeignKey(h => h.LoId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(h => h.NguoiCapNhat)
+                .WithMany()
+                .HasForeignKey(h => h.NguoiCapNhatId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<KhoanChiPhiLo>(entity =>
+        {
+            entity.HasKey(k => k.ChiPhiId);
+            entity.HasIndex(k => new { k.LoId, k.LoaiChiPhi, k.NgayPhatSinh });
+            entity.Property(k => k.LoaiChiPhi).HasMaxLength(30).IsRequired();
+            entity.Property(k => k.NgayPhatSinh).HasColumnType("date");
+            entity.Property(k => k.NoiDung).HasMaxLength(300).IsRequired();
+            entity.Property(k => k.SoLuongBao).HasPrecision(10, 2);
+            entity.Property(k => k.KgMoiBao).HasPrecision(8, 2);
+            entity.Property(k => k.DonGia).HasPrecision(18, 0);
+            entity.Property(k => k.SoTienNhap).HasPrecision(18, 0);
+            // Match decimal.Round (ties to even) for positive amounts. SQL ROUND alone rounds ties up.
+            entity.Property(k => k.ThanhTien).HasPrecision(18, 0).HasComputedColumnSql(
+                "CONVERT(decimal(18,0), CASE WHEN [LoaiChiPhi] = N'CAM' THEN ROUND([SoLuongBao] * [DonGia], 0) - CASE WHEN ([SoLuongBao] * [DonGia]) % 2 = 0.50 THEN 1 ELSE 0 END ELSE [SoTienNhap] END)", stored: false);
+            entity.ToTable(t => t.HasCheckConstraint("CK_KhoanChiPhiLos_SoTien",
+                "([LoaiChiPhi] = N'CAM' AND [SoLuongBao] IS NOT NULL AND [SoLuongBao] > 0 AND [DonGia] IS NOT NULL AND [DonGia] > 0 AND [SoTienNhap] IS NULL) OR ([LoaiChiPhi] <> N'CAM' AND [SoLuongBao] IS NULL AND [KgMoiBao] IS NULL AND [DonGia] IS NULL AND [SoTienNhap] IS NOT NULL AND [SoTienNhap] > 0)"));
+            entity.Property(k => k.GhiChu).HasMaxLength(500);
+            entity.Property(k => k.NguoiTaoId).HasMaxLength(450).IsRequired();
+
+            entity.HasOne(k => k.LoNuoi)
+                .WithMany()
+                .HasForeignKey(k => k.LoId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(k => k.NguoiTao)
+                .WithMany()
+                .HasForeignKey(k => k.NguoiTaoId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -1,14 +1,17 @@
 @model (string AccountName, string AccountEmail, string RoleLabel, string ActivePage)
 
-<div class="card-modern mb-4">
+<div class="card-modern profile-sidebar-card mb-3">
     <div class="card-body-modern">
-        <div class="d-flex align-items-start gap-3 pb-3 mb-3 border-bottom">
-            <partial name="_AccountAvatar" model='((string?)User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, Model.AccountName, "account-avatar-lg")' />
-            <div class="account-summary-meta">
-                <h6 class="fw-bold mb-1 text-dark text-break">@Model.AccountName</h6>
+        <div class="profile-sidebar-identity pb-3 mb-3 border-bottom">
+            <div class="profile-sidebar-avatar-ring">
+                <partial name="_AccountAvatar" model='((string?)User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, Model.AccountName, "account-avatar-lg")' />
+            </div>
+            <div class="profile-sidebar-meta">
+                <h2 class="h6 fw-bold mb-1 text-dark text-break">@Model.AccountName</h2>
                 <div class="small text-muted text-break mb-2">@Model.AccountEmail</div>
-                <span class="badge-status active">
-                    <span class="status-dot me-1"></span>@Model.RoleLabel
+                <span class="profile-role-pill">
+                    <span class="profile-role-dot" aria-hidden="true"></span>
+                    <span>@Model.RoleLabel</span>
                 </span>
             </div>
         </div>
@@ -17,16 +20,23 @@
             <a class="manage-nav-link @(Model.ActivePage == "Index" ? "active" : "")"
                asp-area="Identity" asp-page="/Account/Manage/Index"
                aria-current="@(Model.ActivePage == "Index" ? "page" : null)">
-                <i class="bi bi-person-vcard"></i>
+                <i class="bi bi-person-vcard" aria-hidden="true"></i>
                 <span>Thông tin cá nhân</span>
-                <i class="bi bi-chevron-right ms-auto"></i>
+                <i class="bi bi-chevron-right ms-auto" aria-hidden="true"></i>
             </a>
             <a class="manage-nav-link @(Model.ActivePage == "ChangePassword" ? "active" : "")"
                asp-area="Identity" asp-page="/Account/Manage/ChangePassword"
                aria-current="@(Model.ActivePage == "ChangePassword" ? "page" : null)">
-                <i class="bi bi-key"></i>
+                <i class="bi bi-key" aria-hidden="true"></i>
                 <span>Đổi mật khẩu</span>
-                <i class="bi bi-chevron-right ms-auto"></i>
+                <i class="bi bi-chevron-right ms-auto" aria-hidden="true"></i>
+            </a>
+            <a class="manage-nav-link @(Model.ActivePage == "TwoFactor" ? "active" : "")"
+               asp-area="Identity" asp-page="/Account/Manage/TwoFactorAuthentication"
+               aria-current="@(Model.ActivePage == "TwoFactor" ? "page" : null)">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                <span>Xác thực hai yếu tố (2FA)</span>
+                <i class="bi bi-chevron-right ms-auto" aria-hidden="true"></i>
             </a>
         </nav>
     </div>

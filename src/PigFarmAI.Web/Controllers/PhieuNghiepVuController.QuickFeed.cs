@@ -84,14 +84,14 @@ public partial class PhieuNghiepVuController
                 continue;
             }
 
+            var kgText = kg.ToString("0.#", CultureInfo.InvariantCulture);
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", row.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", row.LoId);
 
                 var maPhieu = $"CS-Q{row.LoId}-{now:yyyyMMddHHmmss}-{createdCount + 1}";
-                var kgText = kg.ToString("0.#", CultureInfo.InvariantCulture);
 
                 if (isChuTrai)
                 {
@@ -169,40 +169,42 @@ public partial class PhieuNghiepVuController
                 await transaction.CommitAsync();
                 createdCount++;
 
-                var qfActor = user.HoTen ?? user.UserName ?? "Nhân sự";
-                if (isChuTrai)
-                {
-                    await NotifyBatchStakeholdersAsync(
-                        row.LoId, user.Id, "QUOTA_UPDATED",
-                        "Chủ trại đã phân cám tháng nhanh",
-                        $"{qfActor} vừa xác nhận quỹ cám tháng ({kgText} kg) cho lô {live.MaLo}.",
-                        Url.Action("Index", "KeHoachCam", new { loId = row.LoId }),
-                        notifyAssignedManagers: true, notifyAssignedStaff: true);
-                }
-                else if (isQuanLy)
-                {
-                    await NotifyBatchStakeholdersAsync(
-                        row.LoId, user.Id, "SUBMITTED",
-                        "Phiếu cấp cám tuần chờ duyệt",
-                        $"{qfActor} vừa gửi cấp cám Tuần {weekNum} ({kgText} kg) cho lô {live.MaLo}.",
-                        Url.Action(nameof(PendingApproval)),
-                        notifyOwners: true);
-                }
-                else
-                {
-                    await NotifyBatchStakeholdersAsync(
-                        row.LoId, user.Id, "SUBMITTED",
-                        "Phiếu cấp cám ngày chờ duyệt",
-                        $"{qfActor} vừa gửi phiếu cấp cám hôm nay ({kgText} kg) cho lô {live.MaLo}.",
-                        Url.Action(nameof(PendingApproval)),
-                        notifyOwners: false, notifyAssignedManagers: true);
-                }
             }
             catch
             {
                 await transaction.RollbackAsync();
                 _context.ChangeTracker.Clear();
                 skippedCount++;
+                continue;
+            }
+
+            var qfActor = user.HoTen ?? user.UserName ?? "Nhân sự";
+            if (isChuTrai)
+            {
+                await NotifyBatchStakeholdersAsync(
+                    row.LoId, user.Id, "QUOTA_UPDATED",
+                    "Chủ trại đã phân cám tháng nhanh",
+                    $"{qfActor} vừa xác nhận quỹ cám tháng ({kgText} kg) cho lô {live.MaLo}.",
+                    Url?.Action("Index", "KeHoachCam", new { loId = row.LoId }),
+                    notifyAssignedManagers: true, notifyAssignedStaff: true);
+            }
+            else if (isQuanLy)
+            {
+                await NotifyBatchStakeholdersAsync(
+                    row.LoId, user.Id, "SUBMITTED",
+                    "Phiếu cấp cám tuần chờ duyệt",
+                    $"{qfActor} vừa gửi cấp cám Tuần {weekNum} ({kgText} kg) cho lô {live.MaLo}.",
+                    Url?.Action(nameof(PendingApproval)),
+                    notifyOwners: true);
+            }
+            else
+            {
+                await NotifyBatchStakeholdersAsync(
+                    row.LoId, user.Id, "SUBMITTED",
+                    "Phiếu cấp cám ngày chờ duyệt",
+                    $"{qfActor} vừa gửi phiếu cấp cám hôm nay ({kgText} kg) cho lô {live.MaLo}.",
+                    Url?.Action(nameof(PendingApproval)),
+                    notifyOwners: true, notifyAssignedManagers: true);
             }
         }
 
@@ -372,7 +374,7 @@ public partial class PhieuNghiepVuController
                 }
                 else
                 {
-                    defaultChecked = !(currentWeekKg > 0);
+                    defaultChecked = !currentWeekKg.HasValue;
                 }
             }
             else
@@ -385,7 +387,7 @@ public partial class PhieuNghiepVuController
                 else if (suggestedKg <= 0)
                 {
                     duDieuKien = false;
-                    blockReason = "Chưa có định mức đề xuất";
+                    blockReason = currentWeekKg == 0m ? "Tuần đã chốt 0 kg cám" : "Chưa có định mức đề xuất";
                 }
                 else
                 {
@@ -404,7 +406,7 @@ public partial class PhieuNghiepVuController
                 LyDoBienDong = coBienDong ? string.Join(" · ", variationReasons) : null,
                 HanMucCamThangKg = mq?.QuotaKg > 0 ? mq.QuotaKg : null,
                 TuanHienTai = weekNum,
-                QuyCamTuanHienTaiKg = currentWeekKg > 0 ? currentWeekKg : null,
+                QuyCamTuanHienTaiKg = currentWeekKg,
                 DaCapHomNayKg = fedToday,
                 DeXuatKg = suggestedKg,
                 DuDieuKien = duDieuKien,

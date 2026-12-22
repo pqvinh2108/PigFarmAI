@@ -272,10 +272,14 @@ static class BrowserWorkflowChecks
                 await Expect(manager.Locator("#mainContent")).ToBeVisibleAsync();
                 Pass("manager dashboard renders with assigned stock");
                 await manager.GotoAsync("/PhieuNghiepVu/Details/" + careId);
+                await Expect(manager.Locator("form[action*='/Reject']")).ToHaveCountAsync(0);
+                await State(db, "BROWSER-CARE", "CHO_XAC_NHAN");
+                owner = await Session("owner");
+                await owner.GotoAsync("/PhieuNghiepVu/Details/" + careId);
                 // Open the actual return modal, rather than bypassing JavaScript with a POST.
-                var rejectForm = manager.Locator("form[action*='/Reject']");
+                var rejectForm = owner.Locator("form[action*='/Reject']");
                 var modalId = await rejectForm.EvaluateAsync<string>("form => form.closest('.modal').id");
-                await manager.Locator($"[data-bs-target='#{modalId}']").ClickAsync();
+                await owner.Locator($"[data-bs-target='#{modalId}']").ClickAsync();
                 await rejectForm.Locator("[name=lyDo]").FillAsync("Verify mortality count");
                 await rejectForm.Locator("button[type=submit]").ClickAsync();
                 await State(db, "BROWSER-CARE", "TRA_LAI");
@@ -390,13 +394,13 @@ static class BrowserWorkflowChecks
                 await owner.GetByLabel("Đến ngày").FillAsync(at.AddDays(4).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
                 await owner.Locator("#reportBatch").SelectOptionAsync(loId.ToString(CultureInfo.InvariantCulture));
                 await Expect(owner.GetByText("Tồn đàn cuối kỳ", new() { Exact = true })).ToBeVisibleAsync();
-                foreach (var (label, name) in new[] { ("Xuất Excel", "bao-cao.xlsx"), ("Xuất PDF", "bao-cao.pdf") })
+                foreach (var (label, name) in new[] { ("Xuất Excel", "bao-cao.xlsx"), ("Xuất PDF", "bao-cao.pdf"), ("Xuất CSV", "bao-cao.csv") })
                 {
                     var download = await owner.RunAndWaitForDownloadAsync(async () =>
                         await owner.GetByRole(AriaRole.Link, new() { Name = label }).ClickAsync());
                     await download.SaveAsAsync(Path.Combine(output, name));
                 }
-                Pass("report filters update results and Excel/PDF download links");
+                Pass("report filters update results and Excel/PDF/CSV download links");
             }
 
             foreach (var role in new[] { "owner", "manager", "staff", "admin" })

@@ -93,6 +93,24 @@ static class SqlRegressionChecks
                 ], "sql-checks"));
             }
             var owner = await AddUser("owner", AppRoles.ChuTrai);
+            await db.GetService<IMigrator>().MigrateAsync("20261214112502_AddBatchProfitLossTracking");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO KhoanChiPhiLos (LoId, LoaiChiPhi, NgayPhatSinh, NoiDung, SoLuongBao, DonGia, ThanhTien, NguoiTaoId, TaoLuc)
+                VALUES ({migrated.LoId}, 'CAM', GETDATE(), 'feed', 2.50, 101, 252, 'owner', GETDATE()),
+                       ({migrated.LoId}, 'KHAC', GETDATE(), 'other', NULL, NULL, 70, 'owner', GETDATE());
+                """);
+            await db.Database.MigrateAsync();
+            var feedExpense = await db.KhoanChiPhiLos.SingleAsync(k => k.LoaiChiPhi == "CAM");
+            Require(feedExpense.SoTienNhap == null && feedExpense.ThanhTien == 252 &&
+                await db.KhoanChiPhiLos.SumAsync(k => k.ThanhTien) == 322, "preserve historical amounts and round ties to even");
+            feedExpense.SoLuongBao = 3.5m;
+            await db.SaveChangesAsync();
+            Require(feedExpense.ThanhTien == 354, "recompute after quantity change");
+            db.Entry(feedExpense).State = EntityState.Detached;
+            await db.GetService<IMigrator>().MigrateAsync("20261214112502_AddBatchProfitLossTracking");
+            await db.Database.MigrateAsync();
+            Require(await db.KhoanChiPhiLos.SumAsync(k => k.ThanhTien) == 424, "expense migration round trip");
+            await db.KhoanChiPhiLos.ExecuteDeleteAsync();
             var manager = await AddUser("manager", AppRoles.QuanLy);
             var staff = await AddUser("staff", AppRoles.NhanVien);
             var unassigned = await AddUser("unassigned", AppRoles.NhanVien);
@@ -568,9 +586,9 @@ static class SqlRegressionChecks
             SELECT (
                 SELECT s.ButToanId, s.PhieuCanCuId, s.GhiSoLuc, g.ChiTietId AS ChiTietNguonId,
                     d.ButToanGocId AS DaoButToanId, d.PhatSinhLuc
-                FROM dbo.SoPhatSinhs AS s
-                LEFT JOIN dbo.ButToanGocs AS g ON g.ButToanId = s.ButToanId
-                LEFT JOIN dbo.ButToanDaos AS d ON d.ButToanId = s.ButToanId
+                FROM dbo.SoPhatSinh AS s
+                LEFT JOIN dbo.ButToanGoc AS g ON g.ButToanId = s.ButToanId
+                LEFT JOIN dbo.ButToanDao AS d ON d.ButToanId = s.ButToanId
                 ORDER BY s.ButToanId FOR JSON PATH, INCLUDE_NULL_VALUES
             ) AS [Value]
             """).SingleAsync();

@@ -1,0 +1,1819 @@
+@model PigFarmAI.Web.Models.ViewModels.TaiChinhLoPageViewModel
+@using PigFarmAI.Web.Models.Constants
+@using System.Globalization
+
+@{
+    ViewData["Title"] = "Tính Lời / Lỗ Lô Heo";
+    bool hasData = Model.HasFinancialData;
+    bool isProfit = Model.LoiNhuan >= 0;
+    string heroStateClass = !hasData
+        ? "finance-hero--neutral"
+        : (isProfit ? "" : "finance-hero--loss");
+
+    string initialExpenseType = string.IsNullOrWhiteSpace(Model.NewExpense.LoaiChiPhi)
+        ? LoaiChiPhiConstants.Cam
+        : Model.NewExpense.LoaiChiPhi;
+
+    decimal avgSellPricePerKg = Model.SoKgBanHienHanh > 0 && Model.DoanhThuBanHeo > 0
+        ? Math.Round(Model.DoanhThuBanHeo / Model.SoKgBanHienHanh, 0)
+        : (Model.HoSo.DonGiaBanKg ?? 0m);
+    decimal? marginPerKg = Model.GiaThanhMoiKg.HasValue && avgSellPricePerKg > 0
+        ? avgSellPricePerKg - Model.GiaThanhMoiKg.Value
+        : null;
+
+    int pigDenominator = Model.TongXuatBanCon > 0 ? Model.TongXuatBanCon : Model.TongMoDan;
+    decimal? profitPerPig = hasData && pigDenominator > 0 ? Math.Round(Model.LoiNhuan / pigDenominator, 0) : null;
+    decimal? costPerPig = pigDenominator > 0 && Model.TongChiPhi > 0 ? Math.Round(Model.TongChiPhi / pigDenominator, 0) : null;
+    decimal? feedCostPerKg = Model.SoKgBanHienHanh > 0 && Model.TongTienCam > 0 ? Math.Round(Model.TongTienCam / Model.SoKgBanHienHanh, 0) : null;
+
+    decimal pctBreed = Model.TongChiPhi > 0 ? Math.Round(Model.HoSo.TienGiong * 100m / Model.TongChiPhi, 1) : 0m;
+    decimal pctFeed = Model.TongChiPhi > 0 ? Math.Round(Model.TongTienCam * 100m / Model.TongChiPhi, 1) : 0m;
+    decimal pctMed = Model.TongChiPhi > 0 ? Math.Round(Model.TongTienChuaBenh * 100m / Model.TongChiPhi, 1) : 0m;
+    decimal pctLabor = Model.TongChiPhi > 0 ? Math.Round(Model.TongTienNhanCong * 100m / Model.TongChiPhi, 1) : 0m;
+    decimal pctOther = Model.TongChiPhi > 0 ? Math.Round(Model.TongChiPhiKhac * 100m / Model.TongChiPhi, 1) : 0m;
+
+    double revenueCoveragePct = Model.TongChiPhi > 0
+        ? Math.Round((double)(Model.DoanhThuBanHeo / Model.TongChiPhi * 100m), 1)
+        : (Model.DoanhThuBanHeo > 0 ? 100d : 0d);
+    double revenueCoverageBar = Math.Clamp(revenueCoveragePct, 0, 100);
+
+    int countAll = Model.ChiPhiItems.Count;
+    int countCam = Model.ChiPhiItems.Count(c => c.LoaiChiPhi == LoaiChiPhiConstants.Cam);
+    int countMed = Model.ChiPhiItems.Count(c => c.LoaiChiPhi == LoaiChiPhiConstants.ChuaBenh);
+    int countLabor = Model.ChiPhiItems.Count(c => c.LoaiChiPhi == LoaiChiPhiConstants.NhanCong);
+    int countOther = Model.ChiPhiItems.Count(c => c.LoaiChiPhi != LoaiChiPhiConstants.Cam && c.LoaiChiPhi != LoaiChiPhiConstants.ChuaBenh && c.LoaiChiPhi != LoaiChiPhiConstants.NhanCong);
+
+    decimal extraExpensesTotal = Model.TongChiPhi - Model.HoSo.TienGiong;
+    decimal suggestedFeedBags = Model.TongCamKgTrenSo > 0 ? Math.Round(Model.TongCamKgTrenSo / 25m, 1) : 0m;
+    decimal feedKgDiff = Model.TongKgCamTheoBao - Model.TongCamKgTrenSo;
+    bool hasFeedMismatch = Model.TongCamKgTrenSo > 0 && Model.TongKgCamTheoBao > 0
+        && Math.Abs(feedKgDiff) / Model.TongCamKgTrenSo > 0.15m;
+    bool hasSoldKgMismatch = Model.HoSo.SoKgBanTuyChon.HasValue && Model.TongKgXuatThucTe > 0
+        && Math.Abs(Model.HoSo.SoKgBanTuyChon.Value - Model.TongKgXuatThucTe) >= 1m;
+    string minExpenseDate = Model.NgayTaoLo.HasValue ? Model.NgayTaoLo.Value.ToString("yyyy-MM-dd") : "";
+    string maxExpenseDate = DateTime.Today.ToString("yyyy-MM-dd");
+    bool isOverviewTab = string.Equals(Model.ActiveTab, "overview", StringComparison.OrdinalIgnoreCase);
+    string overviewTitle = Model.IsChuTrai ? "Tổng hợp toàn trại & Lịch sử tất cả lô" : "Tổng hợp các lô phụ trách & Lịch sử";
+    int auditAll = Model.LichSuThayDoi.Count;
+    int auditHoSo = Model.LichSuThayDoi.Count(x => x.HanhDong == LichSuHanhDongConstants.CapNhatTaiChinhLo);
+    int auditAdd = Model.LichSuThayDoi.Count(x => x.HanhDong == LichSuHanhDongConstants.ThemChiPhiLo);
+    int auditDel = Model.LichSuThayDoi.Count(x => x.HanhDong == LichSuHanhDongConstants.XoaChiPhiLo);
+    int auditExcel = Model.LichSuThayDoi.Count(x => x.HanhDong == LichSuHanhDongConstants.NhapExcel);
+}
+
+<div class="page-container">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start align-items-md-center mb-3 gap-3">
+        <div>
+            <h1 class="h3 fw-bold mb-1 text-dark d-flex align-items-center gap-2">
+                <i class="bi bi-cash-coin text-success" aria-hidden="true"></i>
+                <span>Tính Lời / Lỗ Lô Heo</span>
+            </h1>
+            <p class="text-muted small mb-0">
+                Quyết toán doanh thu bán heo, chi phí giống, từng đợt nhập cám theo giá thực tế, thuốc thú y và nhân công.
+            </p>
+        </div>
+        @if (!isOverviewTab && Model.SelectedLoId.HasValue)
+        {
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @if (Model.CanImportExcel)
+                {
+                    <div class="btn-group">
+                        <a asp-action="DownloadTemplate" asp-route-loId="@Model.SelectedLoId" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-file-earmark-arrow-down me-1" aria-hidden="true"></i>Mẫu Excel
+                        </a>
+                        <button type="button" class="btn btn-outline-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalImportFinanceExcel">
+                            <i class="bi bi-file-earmark-arrow-up me-1" aria-hidden="true"></i>Nhập Excel
+                        </button>
+                    </div>
+                }
+                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@Model.SelectedLoId" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-collection me-1" aria-hidden="true"></i>Hồ sơ lô @Model.MaLo
+                </a>
+                <a asp-controller="LoNuoi" asp-action="Settlement" asp-route-id="@Model.SelectedLoId" class="btn btn-outline-success btn-sm fw-semibold">
+                    <i class="bi bi-file-earmark-check me-1" aria-hidden="true"></i>Biên bản nghiệm thu
+                </a>
+            </div>
+        }
+    </div>
+
+    @if (!Model.LoOptions.Any() || !Model.SelectedLoId.HasValue)
+    {
+        <div class="card-modern p-5 text-center">
+            <i class="bi bi-cash-coin fs-1 text-muted d-block mb-2" aria-hidden="true"></i>
+            <h2 class="h5 fw-bold text-dark">Chưa có lô nuôi nào trong phạm vi quản lý</h2>
+            <p class="text-muted small mb-3">Hãy tạo hoặc được phân công lô nuôi trước khi nhập số liệu tính lời/lỗ.</p>
+            <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-farm-primary btn-sm">Về danh mục lô nuôi</a>
+        </div>
+        return;
+    }
+
+    <!-- Thanh chuyển Tab: Quyết toán từng lô / Tổng hợp toàn trại & Lịch sử tất cả lô -->
+    <div class="mb-3">
+        <nav class="finance-tab-nav" aria-label="Chế độ xem tài chính">
+            <a asp-action="Index" asp-route-loId="@Model.SelectedLoId" asp-route-tab="detail"
+               class="finance-tab-link @(!isOverviewTab ? "is-active" : "")"
+               aria-current="@(!isOverviewTab ? "page" : null)">
+                <i class="bi bi-calculator" aria-hidden="true"></i>
+                <span>Quyết toán từng lô</span>
+            </a>
+            <a asp-action="Index" asp-route-loId="@Model.SelectedLoId" asp-route-tab="overview"
+               class="finance-tab-link @(isOverviewTab ? "is-active" : "")"
+               aria-current="@(isOverviewTab ? "page" : null)">
+                <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
+                <span>@overviewTitle</span>
+                <span class="ledger-segment-count">@Model.AllBatchSummaries.Count</span>
+            </a>
+        </nav>
+    </div>
+
+    @if (isOverviewTab)
+    {
+        var fCost = Model.FarmTongChiPhi;
+        var fPctFeed = fCost > 0 ? Math.Round(Model.FarmTongTienCam / fCost * 100m, 1) : 0m;
+        var fPctSeed = fCost > 0 ? Math.Round(Model.FarmTongTienGiong / fCost * 100m, 1) : 0m;
+        var fPctMed = fCost > 0 ? Math.Round(Model.FarmTongTienChuaBenh / fCost * 100m, 1) : 0m;
+        var fPctLabor = fCost > 0 ? Math.Round(Model.FarmTongTienNhanCong / fCost * 100m, 1) : 0m;
+        var fPctOther = fCost > 0 ? Math.Max(0m, Math.Round(100m - fPctFeed - fPctSeed - fPctMed - fPctLabor, 1)) : 0m;
+        var fIsProfit = Model.FarmLoiNhuan >= 0;
+        var fCellState = !Model.FarmHasData ? "" : (fIsProfit ? "is-profit" : "is-loss");
+
+        var batchTotalCount = Model.AllBatchSummaries.Count;
+        var batchActiveCount = Model.AllBatchSummaries.Count(b => b.DangHoatDong);
+        var batchClosedCount = Model.AllBatchSummaries.Count(b => !b.DangHoatDong);
+        var allAuditCount = Model.AllBatchAudits.Count;
+        var allAuditHoSo = Model.AllBatchAudits.Count(a => a.HanhDong == LichSuHanhDongConstants.CapNhatTaiChinhLo);
+        var allAuditAdd = Model.AllBatchAudits.Count(a => a.HanhDong == LichSuHanhDongConstants.ThemChiPhiLo);
+        var allAuditDel = Model.AllBatchAudits.Count(a => a.HanhDong == LichSuHanhDongConstants.XoaChiPhiLo);
+        var allAuditExcel = Model.AllBatchAudits.Count(a => a.HanhDong == LichSuHanhDongConstants.NhapExcel);
+
+        <!-- 1. KPI Tổng hợp toàn trại -->
+        <section class="dash-finance-panel mb-4" aria-label="Tổng hợp tài chính toàn trại">
+            <div class="dash-finance-head">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                        <i class="bi bi-building-check text-success" aria-hidden="true"></i>
+                        <span>@(Model.IsChuTrai ? "Tổng doanh thu & Lợi nhuận toàn trại" : "Tổng hợp tài chính các lô phụ trách")</span>
+                    </h2>
+                    <span class="badge bg-light text-secondary border" style="font-variant-numeric: tabular-nums;">
+                        @Model.FarmSoLoCoDuLieu / @batchTotalCount lô có dữ liệu
+                    </span>
+                </div>
+                <span class="small text-muted">Cộng dồn từ hồ sơ quyết toán và toàn bộ khoản chi của các lô</span>
+            </div>
+
+            <div class="dash-finance-grid">
+                <div class="dash-finance-cell">
+                    <span class="dash-finance-label">Tổng doanh thu bán heo</span>
+                    <strong class="dash-finance-val text-primary">@Model.FarmTongDoanhThu.ToString("N0") đ</strong>
+                    <span class="dash-finance-sub">Tất cả lô trong phạm vi</span>
+                </div>
+                <div class="dash-finance-cell">
+                    <span class="dash-finance-label">Tổng chi phí toàn trại</span>
+                    <strong class="dash-finance-val">@Model.FarmTongChiPhi.ToString("N0") đ</strong>
+                    <span class="dash-finance-sub">Cám @fPctFeed.ToString("0.#")% · Giống @fPctSeed.ToString("0.#")%</span>
+                </div>
+                <div class="dash-finance-cell @fCellState">
+                    <span class="dash-finance-label">
+                        @(!Model.FarmHasData ? "Lợi nhuận ròng" : (fIsProfit ? "Tổng lợi nhuận ròng (Lời)" : "Chênh lệch tạm tính (Lỗ)"))
+                    </span>
+                    <strong class="dash-finance-val @(!Model.FarmHasData ? "text-secondary" : (fIsProfit ? "text-success" : "text-danger"))">
+                        @(!Model.FarmHasData ? "0 đ" : $"{(fIsProfit ? "+" : "")}{Model.FarmLoiNhuan:N0} đ")
+                    </strong>
+                    <span class="dash-finance-sub">
+                        @(Model.FarmTySuatLoiNhuan.HasValue ? $"Tỷ suất chung: {Model.FarmTySuatLoiNhuan.Value:0.0}%" : "Chưa có dữ liệu quyết toán")
+                    </span>
+                </div>
+                <div class="dash-finance-cell">
+                    <span class="dash-finance-label">Phân bổ kết quả theo lô</span>
+                    <strong class="dash-finance-val">
+                        <span class="text-success">@Model.FarmSoLoLoi</span>
+                        <span class="text-muted fw-normal fs-6">lời</span>
+                        <span class="text-muted fw-normal fs-6 mx-1">·</span>
+                        <span class="@(Model.FarmSoLoLo > 0 ? "text-danger" : "text-secondary")">@Model.FarmSoLoLo</span>
+                        <span class="text-muted fw-normal fs-6">lỗ</span>
+                    </strong>
+                    <span class="dash-finance-sub">@(batchTotalCount - Model.FarmSoLoCoDuLieu) lô chưa nhập tài chính</span>
+                </div>
+            </div>
+
+            <div class="dash-finance-mix">
+                <div class="dash-finance-bar" role="img" aria-label="Cơ cấu chi phí toàn trại">
+                    @if (fCost > 0)
+                    {
+                        <span class="dash-finance-bar-seg is-feed" style="width: @fPctFeed.ToString("0.#", CultureInfo.InvariantCulture)%"></span>
+                        <span class="dash-finance-bar-seg is-seed" style="width: @fPctSeed.ToString("0.#", CultureInfo.InvariantCulture)%"></span>
+                        <span class="dash-finance-bar-seg is-med" style="width: @fPctMed.ToString("0.#", CultureInfo.InvariantCulture)%"></span>
+                        <span class="dash-finance-bar-seg is-labor" style="width: @fPctLabor.ToString("0.#", CultureInfo.InvariantCulture)%"></span>
+                        <span class="dash-finance-bar-seg is-other" style="width: @fPctOther.ToString("0.#", CultureInfo.InvariantCulture)%"></span>
+                    }
+                </div>
+                <div class="dash-finance-legend">
+                    <span class="dash-finance-legend-item"><i class="dash-finance-dot is-feed" aria-hidden="true"></i>Cám: <strong>@Model.FarmTongTienCam.ToString("N0") đ</strong> (@fPctFeed.ToString("0.#")%)</span>
+                    <span class="dash-finance-legend-item"><i class="dash-finance-dot is-seed" aria-hidden="true"></i>Giống: <strong>@Model.FarmTongTienGiong.ToString("N0") đ</strong> (@fPctSeed.ToString("0.#")%)</span>
+                    <span class="dash-finance-legend-item"><i class="dash-finance-dot is-med" aria-hidden="true"></i>Thuốc: <strong>@Model.FarmTongTienChuaBenh.ToString("N0") đ</strong> (@fPctMed.ToString("0.#")%)</span>
+                    <span class="dash-finance-legend-item"><i class="dash-finance-dot is-labor" aria-hidden="true"></i>Công NV: <strong>@Model.FarmTongTienNhanCong.ToString("N0") đ</strong> (@fPctLabor.ToString("0.#")%)</span>
+                    <span class="dash-finance-legend-item"><i class="dash-finance-dot is-other" aria-hidden="true"></i>Khác: <strong>@Model.FarmTongChiPhiKhac.ToString("N0") đ</strong> (@fPctOther.ToString("0.#")%)</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Bảng so sánh Lời / Lỗ tất cả các lô -->
+        <div class="card-modern mb-4" id="farmBatchSummaryCard">
+            <div class="card-header-modern flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <h2 class="h6 card-title-modern mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-table text-success" aria-hidden="true"></i>
+                        <span>Bảng so sánh Lời / Lỗ tất cả các lô</span>
+                    </h2>
+                    <span class="badge bg-light text-secondary border" data-farm-batch-count>@batchTotalCount / @batchTotalCount lô</span>
+                </div>
+            </div>
+
+            <div class="ledger-controls">
+                <div class="ledger-segment" role="group" aria-label="Lọc danh sách lô theo trạng thái">
+                    <button type="button" class="ledger-segment-btn is-active" data-farm-batch-filter="all" aria-pressed="true">
+                        Tất cả <span class="ledger-segment-count">@batchTotalCount</span>
+                    </button>
+                    <button type="button" class="ledger-segment-btn" data-farm-batch-filter="active" aria-pressed="false">
+                        Đang nuôi <span class="ledger-segment-count">@batchActiveCount</span>
+                    </button>
+                    <button type="button" class="ledger-segment-btn" data-farm-batch-filter="closed" aria-pressed="false">
+                        Đã đóng <span class="ledger-segment-count">@batchClosedCount</span>
+                    </button>
+                    <button type="button" class="ledger-segment-btn" data-farm-batch-filter="profit" aria-pressed="false">
+                        Đang lời <span class="ledger-segment-count">@Model.FarmSoLoLoi</span>
+                    </button>
+                    <button type="button" class="ledger-segment-btn" data-farm-batch-filter="loss" aria-pressed="false">
+                        Đang lỗ <span class="ledger-segment-count">@Model.FarmSoLoLo</span>
+                    </button>
+                </div>
+                <div class="ledger-search-wrap">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" class="form-control form-control-sm ledger-search-input" data-farm-batch-search
+                           placeholder="Tìm mã lô, tên chuồng..." aria-label="Tìm mã lô hoặc tên chuồng" />
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table-farm mb-0" style="font-variant-numeric: tabular-nums;">
+                    <thead>
+                        <tr>
+                            <th>Lô nuôi &amp; Chuồng</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Doanh thu</th>
+                            <th class="text-end">Tiền giống</th>
+                            <th class="text-end">Tiền cám</th>
+                            <th class="text-end">Chi khác</th>
+                            <th class="text-end">Tổng chi phí</th>
+                            <th class="text-end">Lời / Lỗ</th>
+                            <th class="text-end" style="width: 110px;">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.AllBatchSummaries)
+                        {
+                            var otherCost = row.TienChuaBenh + row.TienNhanCong + row.ChiPhiKhac;
+                            var rowProfitClass = !row.HasData ? "text-muted" : (row.LoiNhuan >= 0 ? "text-success" : "text-danger");
+                            var rowStatusKey = row.DangHoatDong ? "active" : "closed";
+                            var rowResultKey = !row.HasData ? "empty" : (row.LoiNhuan >= 0 ? "profit" : "loss");
+                            <tr data-farm-batch-row
+                                data-batch-status="@rowStatusKey"
+                                data-batch-result="@rowResultKey"
+                                data-batch-search="@($"{row.MaLo} {row.TenChuong}".ToLowerInvariant())">
+                                <td>
+                                    <div class="fw-bold text-dark">@row.MaLo</div>
+                                    <div class="small text-muted">@row.TenChuong</div>
+                                </td>
+                                <td>
+                                    @if (row.DangHoatDong)
+                                    {
+                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">Đang nuôi</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-secondary border">Đã kết thúc</span>
+                                    }
+                                </td>
+                                <td class="text-end fw-semibold text-primary">@row.DoanhThu.ToString("N0") đ</td>
+                                <td class="text-end text-secondary">@row.TienGiong.ToString("N0") đ</td>
+                                <td class="text-end text-secondary">@row.TienCam.ToString("N0") đ</td>
+                                <td class="text-end text-secondary">@otherCost.ToString("N0") đ</td>
+                                <td class="text-end fw-semibold text-dark">@row.TongChiPhi.ToString("N0") đ</td>
+                                <td class="text-end">
+                                    <div class="fw-bold @rowProfitClass">
+                                        @(!row.HasData ? "—" : $"{(row.LoiNhuan >= 0 ? "+" : "")}{row.LoiNhuan:N0} đ")
+                                    </div>
+                                    @if (row.TySuatLoiNhuan.HasValue)
+                                    {
+                                        <div class="small text-muted">@row.TySuatLoiNhuan.Value.ToString("0.0")%</div>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <a asp-action="Index" asp-route-loId="@row.LoId" asp-route-tab="detail" class="btn btn-sm btn-outline-success">
+                                        Mở lô
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                        <tr data-farm-batch-empty class="d-none">
+                            <td colspan="9" class="text-center text-muted py-4 small">
+                                Không tìm thấy lô nuôi nào khớp bộ lọc hiện tại.
+                            </td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr class="table-light fw-bold">
+                            <td colspan="2">Tổng cộng (@batchTotalCount lô)</td>
+                            <td class="text-end text-primary">@Model.FarmTongDoanhThu.ToString("N0") đ</td>
+                            <td class="text-end">@Model.FarmTongTienGiong.ToString("N0") đ</td>
+                            <td class="text-end">@Model.FarmTongTienCam.ToString("N0") đ</td>
+                            <td class="text-end">@((Model.FarmTongTienChuaBenh + Model.FarmTongTienNhanCong + Model.FarmTongChiPhiKhac).ToString("N0")) đ</td>
+                            <td class="text-end text-dark">@Model.FarmTongChiPhi.ToString("N0") đ</td>
+                            <td class="text-end @(!Model.FarmHasData ? "text-muted" : (fIsProfit ? "text-success" : "text-danger"))">
+                                @(!Model.FarmHasData ? "0 đ" : $"{(fIsProfit ? "+" : "")}{Model.FarmLoiNhuan:N0} đ")
+                            </td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+        <!-- 3. Lịch sử cập nhật tài chính tất cả các lô -->
+        <div class="card-modern" id="farmAllAuditCard">
+            <div class="card-header-modern flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <h2 class="h6 card-title-modern mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-clock-history text-success" aria-hidden="true"></i>
+                        <span>Lịch sử cập nhật tài chính tất cả các lô</span>
+                    </h2>
+                    <span class="badge bg-light text-secondary border" data-all-audit-count>@allAuditCount lượt</span>
+                </div>
+                <span class="small text-muted">Hiển thị tối đa 100 thao tác tài chính gần nhất</span>
+            </div>
+
+            @if (allAuditCount > 0)
+            {
+                <div class="ledger-controls">
+                    <div class="ledger-segment" role="group" aria-label="Lọc lịch sử tài chính tất cả các lô">
+                        <button type="button" class="ledger-segment-btn is-active" data-all-audit-filter="all" aria-pressed="true">
+                            Tất cả <span class="ledger-segment-count">@allAuditCount</span>
+                        </button>
+                        @if (allAuditHoSo > 0)
+                        {
+                            <button type="button" class="ledger-segment-btn" data-all-audit-filter="@LichSuHanhDongConstants.CapNhatTaiChinhLo" aria-pressed="false">
+                                Thu &amp; giống <span class="ledger-segment-count">@allAuditHoSo</span>
+                            </button>
+                        }
+                        @if (allAuditAdd > 0)
+                        {
+                            <button type="button" class="ledger-segment-btn" data-all-audit-filter="@LichSuHanhDongConstants.ThemChiPhiLo" aria-pressed="false">
+                                Thêm chi <span class="ledger-segment-count">@allAuditAdd</span>
+                            </button>
+                        }
+                        @if (allAuditDel > 0)
+                        {
+                            <button type="button" class="ledger-segment-btn" data-all-audit-filter="@LichSuHanhDongConstants.XoaChiPhiLo" aria-pressed="false">
+                                Xóa chi <span class="ledger-segment-count">@allAuditDel</span>
+                            </button>
+                        }
+                        @if (allAuditExcel > 0)
+                        {
+                            <button type="button" class="ledger-segment-btn" data-all-audit-filter="@LichSuHanhDongConstants.NhapExcel" aria-pressed="false">
+                                Nhập Excel <span class="ledger-segment-count">@allAuditExcel</span>
+                            </button>
+                        }
+                    </div>
+                    <div class="ledger-search-wrap">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <input type="search" class="form-control form-control-sm ledger-search-input" data-all-audit-search
+                               placeholder="Tìm mã lô, người thực hiện, nội dung..." aria-label="Tìm lịch sử tài chính" />
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table-farm mb-0">
+                        <thead>
+                            <tr>
+                                <th style="width: 160px;">Thời điểm</th>
+                                <th style="width: 155px;">Lô nuôi</th>
+                                <th style="width: 165px;">Thao tác</th>
+                                <th style="width: 170px;">Người thực hiện</th>
+                                <th>Nội dung thay đổi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var log in Model.AllBatchAudits)
+                            {
+                                <tr data-all-audit-row
+                                    data-all-audit-action="@log.HanhDong"
+                                    data-all-audit-text="@($"{log.MaLo} {log.NguoiThucHien} {log.NoiDung}".ToLowerInvariant())">
+                                    <td class="small text-secondary text-nowrap" style="font-variant-numeric: tabular-nums;">
+                                        @log.ThoiDiem.ToString("dd/MM/yyyy HH:mm:ss")
+                                    </td>
+                                    <td>
+                                        @if (log.LoId.HasValue)
+                                        {
+                                            <a asp-action="Index" asp-route-loId="@log.LoId" asp-route-tab="detail" class="ledger-ticket-link">
+                                                @log.MaLo
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="small text-muted">@log.MaLo</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge @log.BadgeClass">@log.HanhDongLabel</span>
+                                    </td>
+                                    <td class="small fw-semibold text-dark">@log.NguoiThucHien</td>
+                                    <td class="small text-secondary">@log.NoiDung</td>
+                                </tr>
+                            }
+                            <tr data-all-audit-empty class="d-none">
+                                <td colspan="5" class="text-center text-muted py-4 small">
+                                    Không có bản ghi lịch sử nào khớp bộ lọc hiện tại.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="text-center text-muted py-4 px-3">
+                    <i class="bi bi-clock-history fs-3 d-block mb-1" aria-hidden="true"></i>
+                    <div class="fw-semibold text-dark small mb-1">Chưa có lịch sử cập nhật tài chính nào</div>
+                    <div class="small">Mọi thao tác lưu doanh thu/tiền giống, thêm/xóa khoản chi hoặc nhập Excel của tất cả các lô sẽ hiển thị tại đây.</div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+    <!-- Thanh chọn lô & đối chiếu số liệu sổ -->
+    <div class="ledger-toolbar">
+        <form method="get" asp-action="Index" class="d-flex flex-wrap align-items-center justify-content-between gap-3 w-100">
+            <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+                <label for="selectLoId" class="small fw-semibold text-secondary mb-0">
+                    <i class="bi bi-layers me-1" aria-hidden="true"></i>Lô quyết toán:
+                </label>
+                <select id="selectLoId" name="loId" class="form-select form-select-sm ledger-batch-select" onchange="this.form.submit()" aria-label="Chọn lô heo cần tính lời hoặc lỗ">
+                    @foreach (var opt in Model.LoOptions)
+                    {
+                        <option value="@opt.LoId" selected="@(opt.LoId == Model.SelectedLoId)">
+                            @opt.MaLo — @opt.TenChuong (@(opt.DangHoatDong ? "Đang nuôi" : "Đã kết thúc"))
+                        </option>
+                    }
+                </select>
+                @if (Model.LockedMonths.Any())
+                {
+                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle py-1 px-2" title="Các kỳ đã khóa sổ không cho thêm hoặc xóa khoản chi trong tháng đó">
+                        <i class="bi bi-lock me-1" aria-hidden="true"></i>Đã khóa: @string.Join(", ", Model.LockedMonths.Select(m => m.ToString("MM/yyyy")))
+                    </span>
+                }
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 small">
+                <span class="badge bg-light text-dark border py-1 px-2">
+                    Mở đàn: <strong>@Model.TongMoDan.ToString("N0") con</strong>
+                </span>
+                <span class="badge bg-light text-dark border py-1 px-2">
+                    Xuất bán: <strong>@Model.TongXuatBanCon.ToString("N0") con (@Model.TongKgXuatThucTe.ToString("N1") kg)</strong>
+                </span>
+                <span class="badge bg-light text-dark border py-1 px-2">
+                    Cám sổ: <strong>@Model.TongCamKgTrenSo.ToString("N1") kg</strong>
+                </span>
+                <span class="badge bg-light text-dark border py-1 px-2">
+                    Tồn: <strong>@Model.SoDanHienTai.ToString("N0") con</strong>
+                </span>
+            </div>
+        </form>
+    </div>
+
+    <!-- Cảnh báo đối chiếu giữa Sổ kỹ thuật và Sổ tài chính -->
+    @if (hasFeedMismatch || hasSoldKgMismatch)
+    {
+        <div class="alert alert-warning border border-warning-subtle small py-2 px-3 mb-3 d-flex flex-wrap align-items-center gap-2" role="status">
+            <i class="bi bi-exclamation-triangle text-warning-emphasis" aria-hidden="true"></i>
+            <span class="text-dark">
+                <strong>Lưu ý đối chiếu sổ:</strong>
+                @if (hasFeedMismatch)
+                {
+                    <span>Tổng cám nhập tiền (@Model.TongKgCamTheoBao.ToString("N1") kg) đang chênh <strong>@(feedKgDiff >= 0 ? "+" : "")@feedKgDiff.ToString("N1") kg</strong> so với cám thực cấp trên sổ (@Model.TongCamKgTrenSo.ToString("N1") kg).</span>
+                }
+                @if (hasSoldKgMismatch)
+                {
+                    <span class="ms-1">Sản lượng bán nhập tay (@Model.HoSo.SoKgBanTuyChon!.Value.ToString("N1") kg) khác phiếu Xuất bán chính thức (@Model.TongKgXuatThucTe.ToString("N1") kg).</span>
+                }
+            </span>
+        </div>
+    }
+
+    <!-- Executive P&L Hero Banner (Light Editorial Fintech) -->
+    <section id="financeHero"
+             class="finance-hero @heroStateClass"
+             data-ma-lo="@Model.MaLo"
+             data-default-sold-kg="@Model.TongKgXuatThucTe.ToString("0.##", CultureInfo.InvariantCulture)"
+             data-extra-expenses="@extraExpensesTotal.ToString("0", CultureInfo.InvariantCulture)"
+             data-feed-cost="@Model.TongTienCam.ToString("0", CultureInfo.InvariantCulture)"
+             data-pig-denominator="@pigDenominator"
+             aria-label="Tổng kết lời lỗ lô @Model.MaLo">
+        <div class="finance-hero-grid">
+            <div>
+                <div class="finance-hero-eyebrow" id="liveHeroEyebrow">
+                    @if (!hasData)
+                    {
+                        <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+                        <span>Chưa có dữ liệu quyết toán · Lô @Model.MaLo</span>
+                    }
+                    else
+                    {
+                        <i class="bi @(isProfit ? "bi-graph-up-arrow" : "bi-graph-down-arrow")" aria-hidden="true"></i>
+                        <span>@(isProfit ? "Lợi nhuận ròng (Lời)" : "Chênh lệch tạm tính (Lỗ)") · Lô @Model.MaLo</span>
+                    }
+                </div>
+                <div class="finance-hero-profit">
+                    <span id="liveHeroProfit">@(!hasData ? "0" : $"{(isProfit ? "+" : "")}{Model.LoiNhuan:N0}")</span>
+                    <span style="font-size: 0.52em; font-weight: 600; opacity: 0.75;">VNĐ</span>
+                </div>
+                <div class="finance-hero-badges">
+                    <span class="finance-hero-pill" id="liveHeroRoi">
+                        <i class="bi bi-percent" aria-hidden="true"></i>
+                        <span>@(Model.TySuatLoiNhuan.HasValue ? $"Tỷ suất: {Model.TySuatLoiNhuan.Value:0.0}%" : "Chưa có tỷ suất")</span>
+                    </span>
+                    <span class="finance-hero-pill" id="liveHeroProfitPerPig">
+                        <i class="bi bi-piggy-bank" aria-hidden="true"></i>
+                        <span>@(profitPerPig.HasValue ? $"{(profitPerPig.Value >= 0 ? "+" : "")}{profitPerPig.Value:N0} đ/con" : "Chưa có lãi/con")</span>
+                    </span>
+                    <span class="finance-hero-pill @(marginPerKg.HasValue ? "" : "d-none")" id="liveHeroMarginPerKg">
+                        @(marginPerKg.HasValue ? $"Biên lãi: {(marginPerKg.Value >= 0 ? "+" : "")}{marginPerKg.Value:N0} đ/kg" : "")
+                    </span>
+                </div>
+            </div>
+
+            <div class="finance-hero-metrics">
+                <div class="finance-hero-tile">
+                    <span class="finance-hero-tile-label">Doanh thu bán heo</span>
+                    <strong class="finance-hero-tile-val" id="liveHeroRevenue">@Model.DoanhThuBanHeo.ToString("N0") đ</strong>
+                    <span class="finance-hero-tile-sub" id="liveHeroRevenueSub">
+                        @(Model.SoKgBanHienHanh > 0 ? $"{Model.SoKgBanHienHanh:N1} kg · BQ {avgSellPricePerKg:N0} đ/kg" : "Chưa nhập sản lượng bán")
+                    </span>
+                </div>
+                <div class="finance-hero-tile">
+                    <span class="finance-hero-tile-label">Tổng chi phí lô</span>
+                    <strong class="finance-hero-tile-val" id="liveHeroCost">@Model.TongChiPhi.ToString("N0") đ</strong>
+                    <span class="finance-hero-tile-sub" id="liveHeroCostSub">
+                        Cám @pctFeed.ToString("0.#")% · Giống @pctBreed.ToString("0.#")%
+                    </span>
+                </div>
+                <div class="finance-hero-tile">
+                    <span class="finance-hero-tile-label">Giá thành hòa vốn</span>
+                    <strong class="finance-hero-tile-val" id="liveHeroBreakEven">@(Model.GiaThanhMoiKg.HasValue ? $"{Model.GiaThanhMoiKg.Value:N0} đ/kg" : "—")</strong>
+                    <span class="finance-hero-tile-sub" id="liveHeroBreakEvenSub">
+                        @(Model.GiaThanhMoiKg.HasValue ? "Mức giá bán tối thiểu hòa vốn" : "Cần có sản lượng kg xuất bán")
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="finance-ratio-strip">
+            <span>Mức thu hồi vốn (Doanh thu / Chi phí): <strong id="liveHeroCoveragePct">@revenueCoveragePct.ToString("0.#")%</strong></span>
+            <div class="finance-ratio-bar" role="progressbar" aria-valuenow="@revenueCoverageBar" aria-valuemin="0" aria-valuemax="100" aria-label="Tỷ lệ thu hồi vốn">
+                <div class="finance-ratio-fill" id="liveHeroCoverageFill" style="width: @revenueCoverageBar.ToString("0.#", CultureInfo.InvariantCulture)%"></div>
+            </div>
+            <span>@(Model.TongSoBaoCam > 0 ? $"Đã nhập {Model.TongSoBaoCam:0.##} bao cám ({Model.TongKgCamTheoBao:N1} kg)" : "Chưa nhập đợt cám nào")</span>
+        </div>
+    </section>
+
+    <!-- Biểu đồ Donut + Phân tích cơ cấu chi phí -->
+    @if (Model.TongChiPhi > 0)
+    {
+        <section class="finance-mix-card" aria-label="Phân tích cơ cấu chi phí lô @Model.MaLo">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <h2 class="h6 fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-pie-chart text-success" aria-hidden="true"></i>
+                        <span>Phân tích cơ cấu chi phí lô @Model.MaLo</span>
+                    </h2>
+                    <small class="text-muted">Tỷ trọng từng nhóm chi phí trong tổng giá thành sản xuất</small>
+                </div>
+                <span class="badge bg-light text-dark border py-1 px-2">
+                    @(costPerPig.HasValue ? $"Chi phí bình quân: {costPerPig.Value:N0} đ/con" : $"Tổng chi phí: {Model.TongChiPhi:N0} đ")
+                </span>
+            </div>
+
+            <div class="finance-mix-layout">
+                <div class="finance-donut-wrap">
+                    <canvas id="financeCostDonut" role="img" aria-label="Biểu đồ tròn cơ cấu chi phí lô @Model.MaLo"></canvas>
+                    <div class="finance-donut-center">
+                        <span class="finance-donut-label">Tổng chi</span>
+                        <strong class="finance-donut-total">@((Model.TongChiPhi / 1_000_000m).ToString("N1")) tr</strong>
+                    </div>
+                </div>
+
+                <div class="finance-breakdown-list">
+                    <div class="finance-breakdown-row">
+                        <span class="finance-breakdown-name"><i class="finance-mix-dot finance-mix-seg--feed"></i>Tiền cám</span>
+                        <div class="finance-breakdown-track"><div class="finance-breakdown-fill finance-mix-seg--feed" style="width: @pctFeed.ToString("0.#", CultureInfo.InvariantCulture)%"></div></div>
+                        <div class="finance-breakdown-val">@Model.TongTienCam.ToString("N0") đ<span class="finance-breakdown-pct">@pctFeed.ToString("0.#")%</span></div>
+                    </div>
+                    <div class="finance-breakdown-row">
+                        <span class="finance-breakdown-name"><i class="finance-mix-dot finance-mix-seg--breed"></i>Heo giống</span>
+                        <div class="finance-breakdown-track"><div class="finance-breakdown-fill finance-mix-seg--breed" style="width: @pctBreed.ToString("0.#", CultureInfo.InvariantCulture)%"></div></div>
+                        <div class="finance-breakdown-val">@Model.HoSo.TienGiong.ToString("N0") đ<span class="finance-breakdown-pct">@pctBreed.ToString("0.#")%</span></div>
+                    </div>
+                    <div class="finance-breakdown-row">
+                        <span class="finance-breakdown-name"><i class="finance-mix-dot finance-mix-seg--med"></i>Thuốc &amp; thú y</span>
+                        <div class="finance-breakdown-track"><div class="finance-breakdown-fill finance-mix-seg--med" style="width: @pctMed.ToString("0.#", CultureInfo.InvariantCulture)%"></div></div>
+                        <div class="finance-breakdown-val">@Model.TongTienChuaBenh.ToString("N0") đ<span class="finance-breakdown-pct">@pctMed.ToString("0.#")%</span></div>
+                    </div>
+                    <div class="finance-breakdown-row">
+                        <span class="finance-breakdown-name"><i class="finance-mix-dot finance-mix-seg--labor"></i>Công nhân viên</span>
+                        <div class="finance-breakdown-track"><div class="finance-breakdown-fill finance-mix-seg--labor" style="width: @pctLabor.ToString("0.#", CultureInfo.InvariantCulture)%"></div></div>
+                        <div class="finance-breakdown-val">@Model.TongTienNhanCong.ToString("N0") đ<span class="finance-breakdown-pct">@pctLabor.ToString("0.#")%</span></div>
+                    </div>
+                    <div class="finance-breakdown-row">
+                        <span class="finance-breakdown-name"><i class="finance-mix-dot finance-mix-seg--other"></i>Chi phí khác</span>
+                        <div class="finance-breakdown-track"><div class="finance-breakdown-fill finance-mix-seg--other" style="width: @pctOther.ToString("0.#", CultureInfo.InvariantCulture)%"></div></div>
+                        <div class="finance-breakdown-val">@Model.TongChiPhiKhac.ToString("N0") đ<span class="finance-breakdown-pct">@pctOther.ToString("0.#")%</span></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    }
+
+    <!-- Khu vực nhập liệu 2 cột -->
+    <div class="row g-4 mb-4">
+        <!-- Cột trái: Doanh thu bán heo & Chi phí mua giống (Chỉ Chủ trại chỉnh sửa) -->
+        <div class="col-lg-5">
+            <div class="card-modern h-100">
+                <div class="card-header-modern">
+                    <h2 class="h6 card-title-modern mb-0 d-flex align-items-center gap-2">
+                        <span class="finance-step-badge">01</span>
+                        <span>Doanh thu bán heo &amp; chi phí giống</span>
+                    </h2>
+                    @if (!Model.CanEditHoSo)
+                    {
+                        <span class="badge bg-light text-secondary border">Chỉ xem</span>
+                    }
+                </div>
+                <div class="card-body-modern">
+                    @if (Model.CanEditHoSo)
+                    {
+                        <form asp-action="SaveHoSo" method="post" id="hoSoTaiChinhForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" asp-for="HoSo.LoId" />
+                            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0 mb-3" role="alert"></div>
+
+                            <!-- Phần A: Doanh thu bán heo -->
+                            <div class="small fw-bold text-uppercase text-primary mb-2" style="letter-spacing: 0.04em;">
+                                A. Doanh thu bán heo (Tiền thu)
+                            </div>
+
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                                    <label asp-for="HoSo.SoKgBanTuyChon" class="form-label mb-0 fw-semibold small"></label>
+                                    @if (Model.TongKgXuatThucTe > 0)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-success journal-mini-btn"
+                                                id="btnFillSoldKg"
+                                                data-kg="@Model.TongKgXuatThucTe.ToString("0.##", CultureInfo.InvariantCulture)">
+                                            Lấy từ sổ (@Model.TongKgXuatThucTe.ToString("N1") kg)
+                                        </button>
+                                    }
+                                </div>
+                                <div class="input-group input-group-sm">
+                                    <input asp-for="HoSo.SoKgBanTuyChon" id="inputKgBan" type="number" step="0.1" min="0" class="form-control"
+                                           placeholder="@(Model.TongKgXuatThucTe > 0 ? $"Mặc định theo sổ: {Model.TongKgXuatThucTe:N1}" : "Nhập tổng kg heo bán")" />
+                                    <span class="input-group-text">kg</span>
+                                </div>
+                                <span asp-validation-for="HoSo.SoKgBanTuyChon" class="text-danger small"></span>
+                            </div>
+
+                            <div class="mb-3">
+                                <label asp-for="HoSo.DonGiaBanKg" class="form-label fw-semibold small mb-1"></label>
+                                <div class="input-group input-group-sm">
+                                    <input asp-for="HoSo.DonGiaBanKg" id="inputDonGiaBanKg" type="number" step="100" min="0" data-vnd-input class="form-control" placeholder="VD: 65.000" />
+                                    <span class="input-group-text">đ/kg</span>
+                                </div>
+                                <div class="finance-preset-chips" aria-label="Gợi ý đơn giá heo hơi phổ biến">
+                                    <button type="button" class="finance-preset-chip" data-price-preset="58000">58.000</button>
+                                    <button type="button" class="finance-preset-chip" data-price-preset="62000">62.000</button>
+                                    <button type="button" class="finance-preset-chip" data-price-preset="65000">65.000</button>
+                                    <button type="button" class="finance-preset-chip" data-price-preset="68000">68.000 đ/kg</button>
+                                </div>
+                                <span asp-validation-for="HoSo.DonGiaBanKg" class="text-danger small"></span>
+                            </div>
+
+                            <div class="mb-3">
+                                <label asp-for="HoSo.TienBanHeo" class="form-label fw-semibold small mb-1"></label>
+                                <div class="input-group input-group-sm">
+                                    <input asp-for="HoSo.TienBanHeo" id="inputTienBanHeo" type="number" step="1000" min="0" data-vnd-input class="form-control fw-bold text-primary" />
+                                    <span class="input-group-text">VNĐ</span>
+                                </div>
+                                <div class="form-text small">Tự tính khi nhập kg × đơn giá, hoặc nhập trực tiếp tổng tiền thu từ thương lái.</div>
+                                <span asp-validation-for="HoSo.TienBanHeo" class="text-danger small"></span>
+                            </div>
+
+                            <!-- Phần B: Chi phí mua heo giống (Hướng A - tách riêng + tính nhanh theo số con mở đàn) -->
+                            <div class="finance-seed-box">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="small fw-bold text-uppercase text-secondary" style="letter-spacing: 0.04em;">
+                                        B. Chi phí mua heo giống (Đầu vào)
+                                    </span>
+                                    <span class="badge bg-white text-dark border">Mở đàn: @Model.TongMoDan.ToString("N0") con</span>
+                                </div>
+
+                                @if (Model.TongMoDan > 0)
+                                {
+                                    <div class="mb-2">
+                                        <label for="inputDonGiaGiongCon" class="form-label small fw-semibold mb-1">Tính nhanh theo đơn giá / con</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" id="inputDonGiaGiongCon" step="50000" min="0" data-vnd-input class="form-control" placeholder="VD: 1.800.000" data-opening-count="@Model.TongMoDan" />
+                                            <span class="input-group-text">đ/con</span>
+                                        </div>
+                                        <div class="finance-preset-chips" aria-label="Gợi ý đơn giá heo giống phổ biến">
+                                            <button type="button" class="finance-preset-chip" data-seed-price="0">Tự nhân giống (0 đ)</button>
+                                            <button type="button" class="finance-preset-chip" data-seed-price="1500000">1,5 tr/con</button>
+                                            <button type="button" class="finance-preset-chip" data-seed-price="1800000">1,8 tr/con</button>
+                                            <button type="button" class="finance-preset-chip" data-seed-price="2000000">2,0 tr/con</button>
+                                        </div>
+                                    </div>
+                                }
+
+                                <div>
+                                    <label asp-for="HoSo.TienGiong" class="form-label fw-semibold small mb-1"></label>
+                                    <div class="input-group input-group-sm">
+                                        <input asp-for="HoSo.TienGiong" id="inputTienGiong" type="number" step="1000" min="0" data-vnd-input class="form-control fw-semibold" placeholder="0 nếu trại tự nhân giống" />
+                                        <span class="input-group-text">VNĐ</span>
+                                    </div>
+                                    <div class="form-text small mb-0">Để <strong>0 đ</strong> nếu trại tự nhân giống (không mua ngoài).</div>
+                                    <span asp-validation-for="HoSo.TienGiong" class="text-danger small"></span>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label asp-for="HoSo.GhiChu" class="form-label small fw-semibold mb-1"></label>
+                                <textarea asp-for="HoSo.GhiChu" rows="2" class="form-control form-control-sm" placeholder="VD: Bán 2 đợt cho thương lái A, đã chốt sổ công nợ..."></textarea>
+                                <span asp-validation-for="HoSo.GhiChu" class="text-danger small"></span>
+                            </div>
+
+                            <button type="submit" class="btn btn-farm-primary btn-sm w-100 py-2">
+                                <i class="bi bi-save me-1" aria-hidden="true"></i>Lưu doanh thu &amp; chi phí giống
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="alert alert-light border small text-secondary mb-3">
+                            <i class="bi bi-shield-lock text-success me-1" aria-hidden="true"></i>
+                            Chỉ <strong>Chủ trại</strong> được quyền cập nhật doanh thu bán heo và tiền mua heo giống.
+                        </div>
+                        <dl class="row small mb-0">
+                            <dt class="col-6 text-muted">Sản lượng bán áp dụng</dt>
+                            <dd class="col-6 text-end fw-semibold">@Model.SoKgBanHienHanh.ToString("N1") kg</dd>
+                            <dt class="col-6 text-muted">Đơn giá bán heo hơi</dt>
+                            <dd class="col-6 text-end fw-semibold">@(Model.HoSo.DonGiaBanKg.HasValue ? $"{Model.HoSo.DonGiaBanKg.Value:N0} đ/kg" : "—")</dd>
+                            <dt class="col-6 text-muted">Tổng doanh thu bán heo</dt>
+                            <dd class="col-6 text-end fw-bold text-primary">@Model.DoanhThuBanHeo.ToString("N0") đ</dd>
+                            <dt class="col-6 text-muted">Tiền mua heo giống</dt>
+                            <dd class="col-6 text-end fw-semibold">@Model.HoSo.TienGiong.ToString("N0") đ</dd>
+                            @if (!string.IsNullOrWhiteSpace(Model.HoSo.GhiChu))
+                            {
+                                <dt class="col-12 text-muted mt-2">Ghi chú quyết toán</dt>
+                                <dd class="col-12 text-dark mb-0">@Model.HoSo.GhiChu</dd>
+                            }
+                        </dl>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Cột phải: Form thêm từng khoản chi phí -->
+        <div class="col-lg-7">
+            <div class="card-modern h-100">
+                <div class="card-header-modern">
+                    <h2 class="h6 card-title-modern mb-0 d-flex align-items-center gap-2">
+                        <span class="finance-step-badge">02</span>
+                        <span>Nhập khoản chi phí phát sinh</span>
+                    </h2>
+                    @if (!Model.CanAddExpense)
+                    {
+                        <span class="badge bg-light text-secondary border">Chỉ xem</span>
+                    }
+                </div>
+                <div class="card-body-modern">
+                    @if (Model.CanAddExpense)
+                    {
+                        <form asp-action="AddExpense" method="post" id="addExpenseForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" asp-for="NewExpense.LoId" />
+                            <input type="hidden" asp-for="NewExpense.LoaiChiPhi" id="inputLoaiChiPhi" value="@initialExpenseType" />
+
+                            <div class="mb-3">
+                                <span class="form-label fw-semibold small d-block">Chọn nhóm chi phí</span>
+                                <div class="finance-type-grid" id="expenseTypeButtons" role="group" aria-label="Chọn nhóm chi phí">
+                                    <button type="button" class="finance-type-btn expense-type-btn" data-type="@LoaiChiPhiConstants.Cam" aria-pressed="false">
+                                        <i class="bi bi-bag-fill fs-5" aria-hidden="true"></i>
+                                        <span>Tiền cám</span>
+                                    </button>
+                                    <button type="button" class="finance-type-btn expense-type-btn" data-type="@LoaiChiPhiConstants.ChuaBenh" aria-pressed="false">
+                                        <i class="bi bi-capsule fs-5" aria-hidden="true"></i>
+                                        <span>Chữa bệnh</span>
+                                    </button>
+                                    <button type="button" class="finance-type-btn expense-type-btn" data-type="@LoaiChiPhiConstants.NhanCong" aria-pressed="false">
+                                        <i class="bi bi-people-fill fs-5" aria-hidden="true"></i>
+                                        <span>Công NV</span>
+                                    </button>
+                                    <button type="button" class="finance-type-btn expense-type-btn" data-type="@LoaiChiPhiConstants.Khac" aria-pressed="false">
+                                        <i class="bi bi-receipt fs-5" aria-hidden="true"></i>
+                                        <span>Chi phí khác</span>
+                                    </button>
+                                </div>
+                                <span asp-validation-for="NewExpense.LoaiChiPhi" class="text-danger small"></span>
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-4">
+                                    <label asp-for="NewExpense.NgayPhatSinh" class="form-label fw-semibold small"></label>
+                                    <input asp-for="NewExpense.NgayPhatSinh" type="date" min="@minExpenseDate" max="@maxExpenseDate" class="form-control form-control-sm" />
+                                    <span asp-validation-for="NewExpense.NgayPhatSinh" class="text-danger small"></span>
+                                </div>
+                                <div class="col-md-8">
+                                    <label asp-for="NewExpense.NoiDung" class="form-label fw-semibold small"></label>
+                                    <input asp-for="NewExpense.NoiDung" id="inputNoiDungChiPhi" class="form-control form-control-sm"
+                                           placeholder="VD: Cám heo thịt đợt 2 / Thuốc trị tiêu chảy / Công chăm sóc..." />
+                                    <span asp-validation-for="NewExpense.NoiDung" class="text-danger small"></span>
+                                </div>
+                            </div>
+
+                            <!-- Khối nhập riêng cho Tiền Cám -->
+                            <div id="feedFieldsBox" class="finance-feed-box">
+                                @if (suggestedFeedBags > 0)
+                                {
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom border-success-subtle small">
+                                        <span class="text-secondary">
+                                            Cám thực cấp trên sổ: <strong class="text-dark">@Model.TongCamKgTrenSo.ToString("N1") kg</strong>
+                                        </span>
+                                        <button type="button" class="btn btn-sm btn-outline-success journal-mini-btn" id="btnFillFeedFromLedger" data-bags="@suggestedFeedBags.ToString("0.#", CultureInfo.InvariantCulture)">
+                                            Gợi ý @suggestedFeedBags.ToString("0.#") bao (25kg)
+                                        </button>
+                                    </div>
+                                }
+                                <div class="row g-3">
+                                    <div class="col-sm-4">
+                                        <label asp-for="NewExpense.SoLuongBao" class="form-label fw-semibold small"></label>
+                                        <input asp-for="NewExpense.SoLuongBao" id="inputSoLuongBao" type="number" step="0.5" min="0.01" class="form-control form-control-sm" placeholder="VD: 20" />
+                                        <span asp-validation-for="NewExpense.SoLuongBao" class="text-danger small"></span>
+                                    </div>
+                                    <div class="col-sm-4">
+                                        <label asp-for="NewExpense.KgMoiBao" class="form-label fw-semibold small"></label>
+                                        <div class="input-group input-group-sm">
+                                            <input asp-for="NewExpense.KgMoiBao" id="inputKgMoiBao" type="number" step="0.5" min="1" class="form-control" />
+                                            <span class="input-group-text">kg</span>
+                                        </div>
+                                        <div class="finance-preset-chips">
+                                            <button type="button" class="finance-preset-chip" data-bag-kg="25">25 kg</button>
+                                            <button type="button" class="finance-preset-chip" data-bag-kg="40">40 kg</button>
+                                        </div>
+                                        <span asp-validation-for="NewExpense.KgMoiBao" class="text-danger small"></span>
+                                    </div>
+                                    <div class="col-sm-4">
+                                        <label asp-for="NewExpense.DonGia" class="form-label fw-semibold small"></label>
+                                        <div class="input-group input-group-sm">
+                                            <input asp-for="NewExpense.DonGia" id="inputGiaBaoCam" type="number" step="1000" min="1" data-vnd-input class="form-control" placeholder="VD: 345.000" />
+                                            <span class="input-group-text">đ/bao</span>
+                                        </div>
+                                        <span asp-validation-for="NewExpense.DonGia" class="text-danger small"></span>
+                                    </div>
+                                </div>
+                                <div class="mt-2 pt-2 border-top border-success-subtle small d-flex flex-column gap-1" style="font-variant-numeric: tabular-nums;">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <span class="text-secondary">
+                                            Khối lượng: <strong id="previewFeedKgFormula" class="text-dark">0 bao × 25 kg = 0 kg</strong>
+                                        </span>
+                                        <span id="previewFeedPricePerKg" class="text-muted"></span>
+                                    </div>
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <span class="text-secondary">
+                                            Tạm tính: <span id="previewFeedMoneyFormula" class="text-dark fw-semibold">0 bao × 0 đ/bao</span>
+                                        </span>
+                                        <span class="text-success-emphasis fw-bold fs-6">
+                                            Tổng tiền: <span id="previewFeedMoney">0 đ</span>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Khối nhập số tiền trực tiếp -->
+                            <div id="directMoneyBox" class="mb-3" hidden>
+                                <label asp-for="NewExpense.ThanhTien" class="form-label fw-semibold small"></label>
+                                <div class="input-group input-group-sm">
+                                    <input asp-for="NewExpense.ThanhTien" id="inputThanhTienTrucTiep" type="number" step="1000" min="1" data-vnd-input class="form-control" placeholder="Nhập số tiền chi (VNĐ)" />
+                                    <span class="input-group-text">VNĐ</span>
+                                </div>
+                                <span asp-validation-for="NewExpense.ThanhTien" class="text-danger small"></span>
+                            </div>
+
+                            <div class="mb-3">
+                                <label asp-for="NewExpense.GhiChu" class="form-label small fw-semibold"></label>
+                                <input asp-for="NewExpense.GhiChu" class="form-control form-control-sm" placeholder="Thông tin đại lý cám, tên thuốc, ca làm hoặc số hóa đơn..." />
+                                <span asp-validation-for="NewExpense.GhiChu" class="text-danger small"></span>
+                            </div>
+
+                            <button type="submit" class="btn btn-farm-primary btn-sm px-4 py-2">
+                                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Thêm khoản chi vào lô @Model.MaLo
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="text-center text-muted py-5 px-3">
+                            <i class="bi bi-lock fs-2 d-block mb-2" aria-hidden="true"></i>
+                            <div class="fw-semibold text-dark mb-1">Lô đang ở chế độ chỉ xem</div>
+                            <div class="small">Bạn chỉ có thể thêm khoản chi phí cho các lô đang hoạt động trong thời hạn phân công hiện tại.</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bảng chi tiết chi phí & Quyết toán P&L -->
+    <div class="card-modern" id="financeExpenseCard">
+        <div class="card-header-modern flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="finance-step-badge">03</span>
+                <h2 class="h6 card-title-modern mb-0">
+                    <span>Bảng chi tiết chi phí &amp; Quyết toán lô @Model.MaLo</span>
+                </h2>
+                <span class="badge bg-light text-secondary border" data-fin-visible-count>@countAll / @countAll khoản</span>
+            </div>
+        </div>
+
+        @if (countAll > 0)
+        {
+            <div class="ledger-controls">
+                <div class="ledger-segment" role="group" aria-label="Lọc danh sách chi phí theo nhóm">
+                    <button type="button" class="ledger-segment-btn is-active" data-fin-filter="all" aria-pressed="true">
+                        Tất cả <span class="ledger-segment-count">@countAll</span>
+                    </button>
+                    <button type="button" class="ledger-segment-btn" data-fin-filter="@LoaiChiPhiConstants.Cam" aria-pressed="false">
+                        Tiền cám <span class="ledger-segment-count">@countCam</span>
+                    </button>
+                    <button type="button" class="ledger-segment-btn" data-fin-filter="@LoaiChiPhiConstants.ChuaBenh" aria-pressed="false">
+                        Chữa bệnh <span class="ledger-segment-count">@countMed</span>
+                    </button>
+                    <button type="button" class="ledger-segment-btn" data-fin-filter="@LoaiChiPhiConstants.NhanCong" aria-pressed="false">
+                        Công NV <span class="ledger-segment-count">@countLabor</span>
+                    </button>
+                    <button type="button" class="ledger-segment-btn" data-fin-filter="@LoaiChiPhiConstants.Khac" aria-pressed="false">
+                        Khác <span class="ledger-segment-count">@countOther</span>
+                    </button>
+                </div>
+
+                <div class="ledger-search-wrap">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" class="form-control form-control-sm ledger-search-input"
+                           data-fin-search
+                           placeholder="Tìm nội dung, đại lý, người nhập..."
+                           aria-label="Tìm kiếm khoản chi phí" />
+                </div>
+            </div>
+        }
+
+        <div class="table-responsive-modern">
+            @if (!Model.ChiPhiItems.Any())
+            {
+                <div class="text-center text-muted py-5 px-3">
+                    <i class="bi bi-inbox fs-2 d-block mb-2 text-muted" aria-hidden="true"></i>
+                    <div class="fw-semibold text-dark mb-1">Chưa có khoản chi phí nào cho lô @Model.MaLo</div>
+                    <div class="small">Hãy nhập tiền cám, thuốc chữa bệnh, công nhân viên hoặc chi phí khác ở khung phía trên để tính giá thành và lời/lỗ.</div>
+                </div>
+            }
+            else
+            {
+                <table class="table-farm report-table mb-0">
+                    <thead>
+                        <tr>
+                            <th>Ngày</th>
+                            <th>Nhóm chi phí</th>
+                            <th>Nội dung / Chi tiết</th>
+                            <th class="text-end">SL bao cám</th>
+                            <th class="text-end">Đơn giá / bao</th>
+                            <th class="text-end">Thành tiền (VNĐ)</th>
+                            <th>Người nhập</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.ChiPhiItems)
+                        {
+                            var normalizedType = item.LoaiChiPhi is LoaiChiPhiConstants.Cam or LoaiChiPhiConstants.ChuaBenh or LoaiChiPhiConstants.NhanCong
+                                ? item.LoaiChiPhi
+                                : LoaiChiPhiConstants.Khac;
+                            var badgeClass = normalizedType switch
+                            {
+                                LoaiChiPhiConstants.Cam => "bg-success-subtle text-success border-success-subtle",
+                                LoaiChiPhiConstants.ChuaBenh => "bg-danger-subtle text-danger border-danger-subtle",
+                                LoaiChiPhiConstants.NhanCong => "bg-primary-subtle text-primary border-primary-subtle",
+                                _ => "bg-secondary-subtle text-secondary-emphasis border-secondary-subtle"
+                            };
+                            var searchBlob = $"{item.NoiDung} {item.GhiChu} {item.LoaiChiPhiLabel} {item.NguoiTaoTen}".ToLowerInvariant();
+                            <tr data-fin-row data-fin-cat="@normalizedType" data-fin-search-text="@searchBlob">
+                                <td class="text-nowrap fw-semibold text-dark">@item.NgayPhatSinh.ToString("dd/MM/yyyy")</td>
+                                <td><span class="badge border @badgeClass">@item.LoaiChiPhiLabel</span></td>
+                                <td>
+                                    <div class="fw-semibold text-dark">@item.NoiDung</div>
+                                    @if (!string.IsNullOrWhiteSpace(item.GhiChu))
+                                    {
+                                        <div class="small text-muted">@item.GhiChu</div>
+                                    }
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    @if (item.SoLuongBao.HasValue)
+                                    {
+                                        var kgTong = item.SoLuongBao.Value * (item.KgMoiBao ?? 25m);
+                                        <span class="fw-semibold">@item.SoLuongBao.Value.ToString("0.##") bao</span>
+                                        <div class="small text-muted">@kgTong.ToString("N1") kg</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    @(item.DonGia.HasValue ? $"{item.DonGia.Value:N0} đ" : "—")
+                                </td>
+                                <td class="text-end fw-bold text-dark text-nowrap">@item.ThanhTien.ToString("N0") đ</td>
+                                <td class="small text-muted">@item.NguoiTaoTen</td>
+                                <td class="text-end">
+                                    @if (item.CanDelete)
+                                    {
+                                        <form asp-action="DeleteExpense" asp-route-id="@item.ChiPhiId" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-light border text-danger"
+                                                    title="Xóa khoản chi này"
+                                                    aria-label="Xóa khoản chi @item.NoiDung"
+                                                    onclick="return confirm('Xóa khoản chi này?');">
+                                                <i class="bi bi-trash" aria-hidden="true"></i>
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small" title="Không đủ quyền hoặc kỳ đã khóa sổ">—</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        <tr class="d-none" data-fin-empty>
+                            <td colspan="8" class="text-center py-4 text-muted">
+                                <i class="bi bi-funnel fs-4 d-block mb-1" aria-hidden="true"></i>
+                                Không có khoản chi nào khớp bộ lọc hiện tại.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        <!-- Bảng quyết toán tài chính 2 cột -->
+        <div class="finance-summary-panel">
+            <div class="finance-unit-metrics">
+                <div class="finance-unit-box">
+                    <div class="small text-muted">Tổng cám đã nhập</div>
+                    <div class="fw-bold text-dark">@Model.TongSoBaoCam.ToString("0.##") bao</div>
+                    <div class="small text-muted">@Model.TongKgCamTheoBao.ToString("N1") kg</div>
+                </div>
+                <div class="finance-unit-box">
+                    <div class="small text-muted">Chi phí cám / kg bán</div>
+                    <div class="fw-bold text-dark">@(feedCostPerKg.HasValue ? $"{feedCostPerKg.Value:N0} đ/kg" : "—")</div>
+                    <div class="small text-muted">Trên sản lượng xuất bán</div>
+                </div>
+                <div class="finance-unit-box">
+                    <div class="small text-muted">Chi phí / con</div>
+                    <div class="fw-bold text-dark">@(costPerPig.HasValue ? $"{costPerPig.Value:N0} đ" : "—")</div>
+                    <div class="small text-muted">Theo @pigDenominator.ToString("N0") con</div>
+                </div>
+                <div class="finance-unit-box">
+                    <div class="small text-muted">Lời / lỗ bình quân</div>
+                    <div class="fw-bold @(!hasData ? "text-muted" : (isProfit ? "text-success" : "text-danger"))">
+                        @(profitPerPig.HasValue ? $"{(profitPerPig.Value >= 0 ? "+" : "")}{profitPerPig.Value:N0} đ/con" : "—")
+                    </div>
+                    <div class="small text-muted">@(Model.TySuatLoiNhuan.HasValue ? $"Tỷ suất {Model.TySuatLoiNhuan.Value:0.0}%" : "Chưa có tỷ suất")</div>
+                </div>
+            </div>
+
+            <div class="finance-waterfall">
+                <div class="finance-waterfall-row">
+                    <span class="text-secondary">Tiền mua heo giống</span>
+                    <strong class="text-dark" id="liveWfSeed">@Model.HoSo.TienGiong.ToString("N0") đ</strong>
+                </div>
+                <div class="finance-waterfall-row">
+                    <span class="text-secondary">Tổng chi phí phát sinh (Cám, thuốc, công, khác)</span>
+                    <strong class="text-dark" id="liveWfExtra">@extraExpensesTotal.ToString("N0") đ</strong>
+                </div>
+                <div class="finance-waterfall-row pt-1 border-top">
+                    <span class="fw-semibold text-dark">Tổng chi phí lô</span>
+                    <strong class="text-dark" id="liveWfCost">@Model.TongChiPhi.ToString("N0") đ</strong>
+                </div>
+                <div class="finance-waterfall-row">
+                    <span class="fw-semibold text-primary">Tổng doanh thu bán heo</span>
+                    <strong class="text-primary" id="liveWfRevenue">@Model.DoanhThuBanHeo.ToString("N0") đ</strong>
+                </div>
+                <div class="finance-waterfall-row finance-waterfall-total @(!hasData ? "text-dark" : (isProfit ? "text-success" : "text-danger"))" id="liveWfTotalRow">
+                    <span id="liveWfTotalLabel">@(!hasData ? "CHƯA CÓ DỮ LIỆU QUYẾT TOÁN" : (isProfit ? "LỢI NHUẬN RÒNG (LỜI)" : "CHÊNH LỆCH TẠM TÍNH (LỖ)"))</span>
+                    <span id="liveWfTotalVal">@(!hasData ? "0 đ" : $"{(isProfit ? "+" : "")}{Model.LoiNhuan:N0} đ")</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lịch sử cập nhật tài chính lô -->
+    <div class="card-modern mt-4" id="financeAuditCard">
+        <div class="card-header-modern flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="finance-step-badge">04</span>
+                <h2 class="h6 card-title-modern mb-0">
+                    <span>Lịch sử cập nhật tài chính lô @Model.MaLo</span>
+                </h2>
+                <span class="badge bg-light text-secondary border" data-audit-visible-count>@auditAll lượt</span>
+            </div>
+            <span class="small text-muted">Hiển thị tối đa 50 thao tác gần nhất của lô</span>
+        </div>
+
+        @if (auditAll > 0)
+        {
+            <div class="ledger-controls">
+                <div class="ledger-segment" role="group" aria-label="Lọc lịch sử theo thao tác">
+                    <button type="button" class="ledger-segment-btn is-active" data-audit-filter="all" aria-pressed="true">
+                        Tất cả <span class="ledger-segment-count">@auditAll</span>
+                    </button>
+                    @if (auditHoSo > 0)
+                    {
+                        <button type="button" class="ledger-segment-btn" data-audit-filter="@LichSuHanhDongConstants.CapNhatTaiChinhLo" aria-pressed="false">
+                            Thu &amp; giống <span class="ledger-segment-count">@auditHoSo</span>
+                        </button>
+                    }
+                    @if (auditAdd > 0)
+                    {
+                        <button type="button" class="ledger-segment-btn" data-audit-filter="@LichSuHanhDongConstants.ThemChiPhiLo" aria-pressed="false">
+                            Thêm chi <span class="ledger-segment-count">@auditAdd</span>
+                        </button>
+                    }
+                    @if (auditDel > 0)
+                    {
+                        <button type="button" class="ledger-segment-btn" data-audit-filter="@LichSuHanhDongConstants.XoaChiPhiLo" aria-pressed="false">
+                            Xóa chi <span class="ledger-segment-count">@auditDel</span>
+                        </button>
+                    }
+                    @if (auditExcel > 0)
+                    {
+                        <button type="button" class="ledger-segment-btn" data-audit-filter="@LichSuHanhDongConstants.NhapExcel" aria-pressed="false">
+                            Nhập Excel <span class="ledger-segment-count">@auditExcel</span>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table-farm mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width: 165px;">Thời điểm</th>
+                            <th style="width: 170px;">Thao tác</th>
+                            <th style="width: 180px;">Người thực hiện</th>
+                            <th>Nội dung thay đổi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in Model.LichSuThayDoi)
+                        {
+                            <tr data-audit-row data-audit-action="@log.HanhDong">
+                                <td class="small text-secondary text-nowrap" style="font-variant-numeric: tabular-nums;">
+                                    @log.ThoiDiem.ToString("dd/MM/yyyy HH:mm:ss")
+                                </td>
+                                <td>
+                                    <span class="badge @log.BadgeClass">@log.HanhDongLabel</span>
+                                </td>
+                                <td class="small fw-semibold text-dark">@log.NguoiThucHien</td>
+                                <td class="small text-secondary">@log.NoiDung</td>
+                            </tr>
+                        }
+                        <tr data-audit-empty class="d-none">
+                            <td colspan="4" class="text-center text-muted py-4 small">
+                                Không có bản ghi lịch sử nào thuộc nhóm thao tác đang chọn.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="text-center text-muted py-4 px-3">
+                <i class="bi bi-clock-history fs-3 d-block mb-1" aria-hidden="true"></i>
+                <div class="fw-semibold text-dark small mb-1">Chưa có lịch sử cập nhật tài chính cho lô @Model.MaLo</div>
+                <div class="small">Mọi thao tác lưu doanh thu/tiền giống, thêm/xóa khoản chi hoặc nhập Excel sẽ tự động được ghi nhận tại đây.</div>
+            </div>
+        }
+    </div>
+    }
+</div>
+
+@if (Model.CanImportExcel && Model.SelectedLoId.HasValue)
+{
+    <div class="modal fade" id="modalImportFinanceExcel" tabindex="-1" aria-labelledby="modalImportFinanceExcelTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <form asp-action="ImportExcel" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="loId" value="@Model.SelectedLoId" />
+                    <div class="modal-header bg-light">
+                        <h2 class="modal-title h6 fw-bold mb-0" id="modalImportFinanceExcelTitle">
+                            <i class="bi bi-file-earmark-spreadsheet text-success me-2" aria-hidden="true"></i>Nhập Excel tài chính lô @Model.MaLo
+                        </h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="financeExcelFile" class="form-label small fw-semibold">Chọn tệp Excel (.xlsx, tối đa 5 MB)</label>
+                            <input id="financeExcelFile" name="file" type="file" accept=".xlsx" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="alert alert-light border small text-muted mb-0">
+                            Hãy tải <strong>Mẫu Excel</strong> có sẵn 3 sheet (<code>ChiPhiLo</code>, <code>DoanhThuVaGiong</code>, <code>HuongDan</code>). Hệ thống tự kiểm tra ngày hợp lệ, đơn giá cám &gt; 0 và chặn các kỳ đã khóa sổ.
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-0">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-farm-primary btn-sm">Nhập dữ liệu Excel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            const defaultSoldKg = parseFloat('@Model.TongKgXuatThucTe.ToString("0.##", CultureInfo.InvariantCulture)') || 0;
+            const placeholders = {
+                'CAM': 'VD: Cám heo tăng trọng đợt 2 (giá mới)...',
+                'CHUA_BENH': 'VD: Thuốc kháng sinh trị tiêu chảy / tiêm bổ...',
+                'NHAN_CONG': 'VD: Công thuê nhân viên chăm sóc tháng 12...',
+                'KHAC': 'VD: Tiền điện, nước, trấu lót chuồng, sát trùng...'
+            };
+
+            function renderCostDonut() {
+                const canvas = document.getElementById('financeCostDonut');
+                if (!canvas || typeof Chart === 'undefined') return;
+                const existing = Chart.getChart(canvas);
+                if (existing) existing.destroy();
+
+                const values = [
+                    @Model.TongTienCam.ToString("0", CultureInfo.InvariantCulture),
+                    @Model.HoSo.TienGiong.ToString("0", CultureInfo.InvariantCulture),
+                    @Model.TongTienChuaBenh.ToString("0", CultureInfo.InvariantCulture),
+                    @Model.TongTienNhanCong.ToString("0", CultureInfo.InvariantCulture),
+                    @Model.TongChiPhiKhac.ToString("0", CultureInfo.InvariantCulture)
+                ];
+                const total = values.reduce((a, b) => a + b, 0);
+                if (total <= 0) return;
+
+                new Chart(canvas, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Tiền cám', 'Heo giống', 'Thuốc & thú y', 'Công nhân viên', 'Chi phí khác'],
+                        datasets: [{
+                            data: values,
+                            backgroundColor: ['#16a34a', '#6366f1', '#dc2626', '#0284c7', '#94a3b8'],
+                            borderWidth: 2,
+                            borderColor: '#ffffff',
+                            hoverOffset: 5
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '70%',
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.94)',
+                                padding: 10,
+                                cornerRadius: 8,
+                                callbacks: {
+                                    label(ctx) {
+                                        const val = ctx.parsed || 0;
+                                        const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+                                        return ` ${ctx.label}: ${val.toLocaleString('vi-VN')} đ (${pct}%)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            function getDraftExpense() {
+                const type = document.getElementById('inputLoaiChiPhi')?.value || 'CAM';
+                if (type === 'CAM') {
+                    const bao = parseFloat(document.getElementById('inputSoLuongBao')?.value || '0') || 0;
+                    const gia = parseFloat(document.getElementById('inputGiaBaoCam')?.value || '0') || 0;
+                    const amount = (bao > 0 && gia > 0) ? Math.round(bao * gia) : 0;
+                    return { type, amount, feedAmount: amount };
+                }
+                const direct = parseFloat(document.getElementById('inputThanhTienTrucTiep')?.value || '0') || 0;
+                const amount = direct > 0 ? Math.round(direct) : 0;
+                return { type, amount, feedAmount: 0 };
+            }
+
+            function syncPricePerKgFromBagPrice() {
+                const kgBao = parseFloat(document.getElementById('inputKgMoiBao')?.value || '0') || 0;
+                const giaEl = document.getElementById('inputGiaBaoCam');
+                const gia = parseFloat(giaEl?.value || '0') || 0;
+                if (giaEl && kgBao > 0 && gia > 0) {
+                    giaEl.dataset.pricePerKg = String(gia / kgBao);
+                } else if (giaEl && gia <= 0) {
+                    delete giaEl.dataset.pricePerKg;
+                }
+            }
+
+            function scaleBagPriceByKg() {
+                const kgBao = parseFloat(document.getElementById('inputKgMoiBao')?.value || '0') || 0;
+                const giaEl = document.getElementById('inputGiaBaoCam');
+                if (!giaEl || kgBao <= 0) return;
+
+                const savedPerKg = parseFloat(giaEl.dataset.pricePerKg || '0') || 0;
+                if (savedPerKg > 0) {
+                    const scaledBagPrice = Math.round(savedPerKg * kgBao);
+                    if (window.PigFarmVnd) window.PigFarmVnd.setValue(giaEl, scaledBagPrice);
+                    else giaEl.value = scaledBagPrice;
+                }
+            }
+
+            function updateFeedPreview() {
+                const bao = parseFloat(document.getElementById('inputSoLuongBao')?.value || '0') || 0;
+                const kgBao = parseFloat(document.getElementById('inputKgMoiBao')?.value || '25') || 25;
+                const gia = parseFloat(document.getElementById('inputGiaBaoCam')?.value || '0') || 0;
+                const totalKg = bao * kgBao;
+                const totalMoney = Math.round(bao * gia);
+                const baoTxt = bao.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+                const kgBaoTxt = kgBao.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+                const totalKgTxt = totalKg.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+                const giaTxt = Math.round(gia).toLocaleString('vi-VN');
+
+                const previewKgFormula = document.getElementById('previewFeedKgFormula');
+                const previewPerKg = document.getElementById('previewFeedPricePerKg');
+                const previewMoneyFormula = document.getElementById('previewFeedMoneyFormula');
+                const previewMoney = document.getElementById('previewFeedMoney');
+
+                if (previewKgFormula) {
+                    previewKgFormula.textContent = `${baoTxt} bao × ${kgBaoTxt} kg = ${totalKgTxt} kg`;
+                }
+                if (previewPerKg) {
+                    previewPerKg.textContent = (kgBao > 0 && gia > 0)
+                        ? `Đơn giá quy đổi: ~${Math.round(gia / kgBao).toLocaleString('vi-VN')} đ/kg`
+                        : '';
+                }
+                if (previewMoneyFormula) {
+                    previewMoneyFormula.textContent = `${baoTxt} bao × ${giaTxt} đ/bao`;
+                }
+                if (previewMoney) {
+                    previewMoney.textContent = `${totalMoney.toLocaleString('vi-VN')} đ`;
+                }
+                updateLivePnl();
+            }
+
+            function setExpenseType(type) {
+                const typeInput = document.getElementById('inputLoaiChiPhi');
+                const buttons = document.querySelectorAll('.expense-type-btn');
+                const feedBox = document.getElementById('feedFieldsBox');
+                const directBox = document.getElementById('directMoneyBox');
+                const noiDungInput = document.getElementById('inputNoiDungChiPhi');
+                if (!typeInput) return;
+
+                typeInput.value = type;
+                buttons.forEach(btn => {
+                    const active = btn.dataset.type === type;
+                    btn.classList.toggle('is-active', active);
+                    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                });
+                const isFeed = type === 'CAM';
+                if (feedBox) feedBox.hidden = !isFeed;
+                if (directBox) directBox.hidden = isFeed;
+                if (noiDungInput && placeholders[type]) {
+                    noiDungInput.placeholder = placeholders[type];
+                }
+                updateLivePnl();
+            }
+
+            function fmtVnd(n) {
+                return Math.round(n || 0).toLocaleString('vi-VN');
+            }
+
+            function readHeroMeta() {
+                const hero = document.getElementById('financeHero');
+                return {
+                    hero,
+                    maLo: hero?.dataset.maLo || '',
+                    defaultSoldKg: parseFloat(hero?.dataset.defaultSoldKg || '0') || 0,
+                    extraExpenses: parseFloat(hero?.dataset.extraExpenses || '0') || 0,
+                    feedCost: parseFloat(hero?.dataset.feedCost || '0') || 0,
+                    pigDenominator: parseInt(hero?.dataset.pigDenominator || '0', 10) || 0
+                };
+            }
+
+            function updateLivePnl() {
+                const meta = readHeroMeta();
+                if (!meta.hero) return;
+
+                const kgRaw = parseFloat(document.getElementById('inputKgBan')?.value || '');
+                const kgEffective = Number.isFinite(kgRaw) && kgRaw > 0 ? kgRaw : meta.defaultSoldKg;
+                const unitSell = parseFloat(document.getElementById('inputDonGiaBanKg')?.value || '0') || 0;
+                const revenue = parseFloat(document.getElementById('inputTienBanHeo')?.value || '0') || 0;
+                const seedCost = parseFloat(document.getElementById('inputTienGiong')?.value || '0') || 0;
+                const draft = getDraftExpense();
+
+                const extraTotal = Math.round(meta.extraExpenses + draft.amount);
+                const feedTotal = Math.round(meta.feedCost + draft.feedAmount);
+                const totalCost = Math.round(seedCost + extraTotal);
+                const profit = Math.round(revenue - totalCost);
+                const hasData = revenue > 0 || totalCost > 0;
+                const isProfit = profit >= 0;
+
+                meta.hero.classList.toggle('finance-hero--neutral', !hasData);
+                meta.hero.classList.toggle('finance-hero--loss', hasData && !isProfit);
+
+                const eyebrow = document.getElementById('liveHeroEyebrow');
+                if (eyebrow) {
+                    if (!hasData) {
+                        eyebrow.innerHTML = `<i class="bi bi-hourglass-split" aria-hidden="true"></i><span>Chưa có dữ liệu quyết toán · Lô ${meta.maLo}</span>`;
+                    } else {
+                        const icon = isProfit ? 'bi-graph-up-arrow' : 'bi-graph-down-arrow';
+                        const lbl = isProfit ? 'Lợi nhuận ròng (Lời)' : 'Chênh lệch tạm tính (Lỗ)';
+                        eyebrow.innerHTML = `<i class="bi ${icon}" aria-hidden="true"></i><span>${lbl} · Lô ${meta.maLo}</span>`;
+                    }
+                }
+
+                const profitEl = document.getElementById('liveHeroProfit');
+                if (profitEl) {
+                    profitEl.textContent = !hasData ? '0' : `${isProfit ? '+' : ''}${fmtVnd(profit)}`;
+                }
+
+                const roiEl = document.getElementById('liveHeroRoi');
+                if (roiEl) {
+                    const roiText = totalCost > 0 ? `Tỷ suất: ${((profit / totalCost) * 100).toFixed(1)}%` : 'Chưa có tỷ suất';
+                    roiEl.innerHTML = `<i class="bi bi-percent" aria-hidden="true"></i><span>${roiText}</span>`;
+                }
+
+                const pppEl = document.getElementById('liveHeroProfitPerPig');
+                if (pppEl) {
+                    const pppText = hasData && meta.pigDenominator > 0
+                        ? `${profit >= 0 ? '+' : ''}${fmtVnd(profit / meta.pigDenominator)} đ/con`
+                        : 'Chưa có lãi/con';
+                    pppEl.innerHTML = `<i class="bi bi-piggy-bank" aria-hidden="true"></i><span>${pppText}</span>`;
+                }
+
+                const breakEven = kgEffective > 0 ? Math.round(totalCost / kgEffective) : null;
+                const avgPrice = kgEffective > 0 && revenue > 0 ? Math.round(revenue / kgEffective) : unitSell;
+                const marginEl = document.getElementById('liveHeroMarginPerKg');
+                if (marginEl) {
+                    if (breakEven !== null && avgPrice > 0) {
+                        const margin = avgPrice - breakEven;
+                        marginEl.textContent = `Biên lãi: ${margin >= 0 ? '+' : ''}${fmtVnd(margin)} đ/kg`;
+                        marginEl.classList.remove('d-none');
+                    } else {
+                        marginEl.classList.add('d-none');
+                    }
+                }
+
+                const revEl = document.getElementById('liveHeroRevenue');
+                if (revEl) revEl.textContent = `${fmtVnd(revenue)} đ`;
+                const revSub = document.getElementById('liveHeroRevenueSub');
+                if (revSub) {
+                    revSub.textContent = kgEffective > 0
+                        ? `${kgEffective.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} kg · BQ ${fmtVnd(avgPrice)} đ/kg`
+                        : 'Chưa nhập sản lượng bán';
+                }
+
+                const costEl = document.getElementById('liveHeroCost');
+                if (costEl) costEl.textContent = `${fmtVnd(totalCost)} đ`;
+                const costSub = document.getElementById('liveHeroCostSub');
+                if (costSub) {
+                    const pFeed = totalCost > 0 ? ((feedTotal / totalCost) * 100).toFixed(1) : '0';
+                    const pBreed = totalCost > 0 ? ((seedCost / totalCost) * 100).toFixed(1) : '0';
+                    costSub.textContent = draft.amount > 0
+                        ? `Cám ${pFeed}% · Giống ${pBreed}% (gồm +${fmtVnd(draft.amount)} đ đang nhập)`
+                        : `Cám ${pFeed}% · Giống ${pBreed}%`;
+                }
+
+                const beEl = document.getElementById('liveHeroBreakEven');
+                if (beEl) beEl.textContent = breakEven !== null ? `${fmtVnd(breakEven)} đ/kg` : '—';
+                const beSub = document.getElementById('liveHeroBreakEvenSub');
+                if (beSub) beSub.textContent = breakEven !== null ? 'Mức giá bán tối thiểu hòa vốn' : 'Cần có sản lượng kg xuất bán';
+
+                const covPct = totalCost > 0 ? ((revenue / totalCost) * 100) : (revenue > 0 ? 100 : 0);
+                const covText = document.getElementById('liveHeroCoveragePct');
+                if (covText) covText.textContent = `${covPct.toFixed(1)}%`;
+                const covFill = document.getElementById('liveHeroCoverageFill');
+                if (covFill) covFill.style.width = `${Math.max(0, Math.min(100, covPct)).toFixed(1)}%`;
+
+                // Sync P&L Waterfall
+                const wfSeed = document.getElementById('liveWfSeed');
+                if (wfSeed) wfSeed.textContent = `${fmtVnd(seedCost)} đ`;
+                const wfExtra = document.getElementById('liveWfExtra');
+                if (wfExtra) wfExtra.textContent = `${fmtVnd(extraTotal)} đ`;
+                const wfCost = document.getElementById('liveWfCost');
+                if (wfCost) wfCost.textContent = `${fmtVnd(totalCost)} đ`;
+                const wfRev = document.getElementById('liveWfRevenue');
+                if (wfRev) wfRev.textContent = `${fmtVnd(revenue)} đ`;
+                const wfRow = document.getElementById('liveWfTotalRow');
+                if (wfRow) {
+                    wfRow.classList.remove('text-dark', 'text-success', 'text-danger');
+                    wfRow.classList.add(!hasData ? 'text-dark' : (isProfit ? 'text-success' : 'text-danger'));
+                }
+                const wfLbl = document.getElementById('liveWfTotalLabel');
+                if (wfLbl) wfLbl.textContent = !hasData ? 'CHƯA CÓ DỮ LIỆU QUYẾT TOÁN' : (isProfit ? 'LỢI NHUẬN RÒNG (LỜI)' : 'CHÊNH LỆCH TẠM TÍNH (LỖ)');
+                const wfVal = document.getElementById('liveWfTotalVal');
+                if (wfVal) wfVal.textContent = !hasData ? '0 đ' : `${isProfit ? '+' : ''}${fmtVnd(profit)} đ`;
+            }
+
+            function recalcSaleMoney() {
+                const meta = readHeroMeta();
+                const kgBanInput = document.getElementById('inputKgBan');
+                const giaBanInput = document.getElementById('inputDonGiaBanKg');
+                const tienBanInput = document.getElementById('inputTienBanHeo');
+                const kgRaw = parseFloat(kgBanInput?.value || '');
+                const kg = Number.isFinite(kgRaw) && kgRaw > 0 ? kgRaw : meta.defaultSoldKg;
+                const gia = parseFloat(giaBanInput?.value || '0') || 0;
+                if (tienBanInput) {
+                    const total = (kg > 0 && gia > 0) ? Math.round(kg * gia) : 0;
+                    if (window.PigFarmVnd) window.PigFarmVnd.setValue(tienBanInput, total);
+                    else tienBanInput.value = total;
+                }
+                updateLivePnl();
+            }
+
+            function recalcSeedMoney() {
+                const unitInput = document.getElementById('inputDonGiaGiongCon');
+                const totalInput = document.getElementById('inputTienGiong');
+                if (!unitInput || !totalInput) return;
+                const openingCount = parseInt(unitInput.dataset.openingCount || '0', 10) || 0;
+                const unitPrice = parseFloat(unitInput.value || '0') || 0;
+                if (openingCount > 0 && unitPrice >= 0) {
+                    const total = Math.round(openingCount * unitPrice);
+                    if (window.PigFarmVnd) window.PigFarmVnd.setValue(totalInput, total);
+                    else totalInput.value = total;
+                }
+                updateLivePnl();
+            }
+
+            function applyExpenseFilter() {
+                const card = document.getElementById('financeExpenseCard');
+                if (!card) return;
+                const activeBtn = card.querySelector('[data-fin-filter].is-active');
+                const cat = activeBtn ? activeBtn.getAttribute('data-fin-filter') : 'all';
+                const input = card.querySelector('[data-fin-search]');
+                const keyword = input ? input.value.trim().toLowerCase() : '';
+                const rows = card.querySelectorAll('tr[data-fin-row]');
+                let visible = 0;
+
+                rows.forEach(row => {
+                    const matchCat = cat === 'all' || row.getAttribute('data-fin-cat') === cat;
+                    const matchText = !keyword || (row.getAttribute('data-fin-search-text') || '').indexOf(keyword) !== -1;
+                    const show = matchCat && matchText;
+                    row.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+
+                const emptyRow = card.querySelector('[data-fin-empty]');
+                if (emptyRow) emptyRow.classList.toggle('d-none', visible > 0 || rows.length === 0);
+
+                const counter = card.querySelector('[data-fin-visible-count]');
+                if (counter) counter.textContent = visible + ' / ' + rows.length + ' khoản';
+            }
+
+            setExpenseType(document.getElementById('inputLoaiChiPhi')?.value || 'CAM');
+            updateFeedPreview();
+            renderCostDonut();
+
+            if (window.__pigFarmFinanceBound) return;
+            window.__pigFarmFinanceBound = true;
+
+            document.addEventListener('click', function (e) {
+                const typeBtn = e.target.closest('.expense-type-btn');
+                if (typeBtn) {
+                    setExpenseType(typeBtn.dataset.type);
+                    return;
+                }
+
+                const pricePreset = e.target.closest('[data-price-preset]');
+                if (pricePreset) {
+                    const giaInput = document.getElementById('inputDonGiaBanKg');
+                    if (giaInput) {
+                        const v = pricePreset.getAttribute('data-price-preset');
+                        if (window.PigFarmVnd) window.PigFarmVnd.setValue(giaInput, v);
+                        else giaInput.value = v;
+                        recalcSaleMoney();
+                    }
+                    return;
+                }
+
+                const seedPreset = e.target.closest('[data-seed-price]');
+                if (seedPreset) {
+                    const unitInput = document.getElementById('inputDonGiaGiongCon');
+                    if (unitInput) {
+                        const v = seedPreset.getAttribute('data-seed-price');
+                        if (window.PigFarmVnd) window.PigFarmVnd.setValue(unitInput, v);
+                        else unitInput.value = v;
+                        recalcSeedMoney();
+                    }
+                    return;
+                }
+
+                const bagKgPreset = e.target.closest('[data-bag-kg]');
+                if (bagKgPreset) {
+                    const kgBaoInput = document.getElementById('inputKgMoiBao');
+                    if (kgBaoInput) {
+                        kgBaoInput.value = bagKgPreset.getAttribute('data-bag-kg');
+                        scaleBagPriceByKg();
+                        updateFeedPreview();
+                    }
+                    return;
+                }
+
+                const fillFeedBtn = e.target.closest('#btnFillFeedFromLedger');
+                if (fillFeedBtn) {
+                    const baoInput = document.getElementById('inputSoLuongBao');
+                    const kgBaoInput = document.getElementById('inputKgMoiBao');
+                    if (baoInput && fillFeedBtn.dataset.bags) {
+                        baoInput.value = fillFeedBtn.dataset.bags;
+                        if (kgBaoInput) {
+                            kgBaoInput.value = '25';
+                            scaleBagPriceByKg();
+                        }
+                        updateFeedPreview();
+                    }
+                    return;
+                }
+
+                const fillBtn = e.target.closest('#btnFillSoldKg');
+                if (fillBtn) {
+                    const kgBanInput = document.getElementById('inputKgBan');
+                    if (kgBanInput && fillBtn.dataset.kg) {
+                        kgBanInput.value = fillBtn.dataset.kg;
+                        recalcSaleMoney();
+                    }
+                    return;
+                }
+
+                const filterBtn = e.target.closest('[data-fin-filter]');
+                if (filterBtn) {
+                    const card = document.getElementById('financeExpenseCard');
+                    if (!card) return;
+                    card.querySelectorAll('[data-fin-filter]').forEach(btn => {
+                        const cur = btn === filterBtn;
+                        btn.classList.toggle('is-active', cur);
+                        btn.setAttribute('aria-pressed', cur ? 'true' : 'false');
+                    });
+                    applyExpenseFilter();
+                    return;
+                }
+
+                const auditFilterBtn = e.target.closest('[data-audit-filter]');
+                if (auditFilterBtn) {
+                    const auditCard = document.getElementById('financeAuditCard');
+                    if (!auditCard) return;
+                    auditCard.querySelectorAll('[data-audit-filter]').forEach(btn => {
+                        const cur = btn === auditFilterBtn;
+                        btn.classList.toggle('is-active', cur);
+                        btn.setAttribute('aria-pressed', cur ? 'true' : 'false');
+                    });
+                    const selectedAction = auditFilterBtn.getAttribute('data-audit-filter') || 'all';
+                    const rows = auditCard.querySelectorAll('[data-audit-row]');
+                    let visible = 0;
+                    rows.forEach(row => {
+                        const show = selectedAction === 'all' || row.getAttribute('data-audit-action') === selectedAction;
+                        row.classList.toggle('d-none', !show);
+                        if (show) visible++;
+                    });
+                    const emptyRow = auditCard.querySelector('[data-audit-empty]');
+                    if (emptyRow) emptyRow.classList.toggle('d-none', visible > 0 || rows.length === 0);
+                    const counter = auditCard.querySelector('[data-audit-visible-count]');
+                    if (counter) counter.textContent = visible + ' / ' + rows.length + ' lượt';
+                    return;
+                }
+
+                const farmBatchFilterBtn = e.target.closest('[data-farm-batch-filter]');
+                if (farmBatchFilterBtn) {
+                    const card = document.getElementById('farmBatchSummaryCard');
+                    if (!card) return;
+                    card.querySelectorAll('[data-farm-batch-filter]').forEach(btn => {
+                        const cur = btn === farmBatchFilterBtn;
+                        btn.classList.toggle('is-active', cur);
+                        btn.setAttribute('aria-pressed', cur ? 'true' : 'false');
+                    });
+                    applyFarmBatchFilter();
+                    return;
+                }
+
+                const allAuditFilterBtn = e.target.closest('[data-all-audit-filter]');
+                if (allAuditFilterBtn) {
+                    const card = document.getElementById('farmAllAuditCard');
+                    if (!card) return;
+                    card.querySelectorAll('[data-all-audit-filter]').forEach(btn => {
+                        const cur = btn === allAuditFilterBtn;
+                        btn.classList.toggle('is-active', cur);
+                        btn.setAttribute('aria-pressed', cur ? 'true' : 'false');
+                    });
+                    applyAllAuditFilter();
+                }
+            });
+
+            function applyFarmBatchFilter() {
+                const card = document.getElementById('farmBatchSummaryCard');
+                if (!card) return;
+                const activeBtn = card.querySelector('[data-farm-batch-filter].is-active');
+                const mode = activeBtn?.getAttribute('data-farm-batch-filter') || 'all';
+                const q = (card.querySelector('[data-farm-batch-search]')?.value || '').trim().toLowerCase();
+                const rows = card.querySelectorAll('[data-farm-batch-row]');
+                let visible = 0;
+                rows.forEach(row => {
+                    const st = row.getAttribute('data-batch-status');
+                    const res = row.getAttribute('data-batch-result');
+                    const txt = row.getAttribute('data-batch-search') || '';
+                    const matchMode = mode === 'all'
+                        || (mode === 'active' && st === 'active')
+                        || (mode === 'closed' && st === 'closed')
+                        || (mode === 'profit' && res === 'profit')
+                        || (mode === 'loss' && res === 'loss');
+                    const matchText = !q || txt.includes(q);
+                    const show = matchMode && matchText;
+                    row.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+                const emptyRow = card.querySelector('[data-farm-batch-empty]');
+                if (emptyRow) emptyRow.classList.toggle('d-none', visible > 0 || rows.length === 0);
+                const counter = card.querySelector('[data-farm-batch-count]');
+                if (counter) counter.textContent = visible + ' / ' + rows.length + ' lô';
+            }
+
+            function applyAllAuditFilter() {
+                const card = document.getElementById('farmAllAuditCard');
+                if (!card) return;
+                const activeBtn = card.querySelector('[data-all-audit-filter].is-active');
+                const action = activeBtn?.getAttribute('data-all-audit-filter') || 'all';
+                const q = (card.querySelector('[data-all-audit-search]')?.value || '').trim().toLowerCase();
+                const rows = card.querySelectorAll('[data-all-audit-row]');
+                let visible = 0;
+                rows.forEach(row => {
+                    const rowAction = row.getAttribute('data-all-audit-action');
+                    const txt = row.getAttribute('data-all-audit-text') || '';
+                    const show = (action === 'all' || rowAction === action) && (!q || txt.includes(q));
+                    row.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+                const emptyRow = card.querySelector('[data-all-audit-empty]');
+                if (emptyRow) emptyRow.classList.toggle('d-none', visible > 0 || rows.length === 0);
+                const counter = card.querySelector('[data-all-audit-count]');
+                if (counter) counter.textContent = visible + ' / ' + rows.length + ' lượt';
+            }
+
+            function handleLiveInput(e) {
+                const id = e.target?.id;
+                if (id === 'inputGiaBaoCam') {
+                    syncPricePerKgFromBagPrice();
+                    updateFeedPreview();
+                } else if (id === 'inputKgMoiBao') {
+                    scaleBagPriceByKg();
+                    updateFeedPreview();
+                } else if (id === 'inputSoLuongBao') {
+                    updateFeedPreview();
+                } else if (id === 'inputKgBan' || id === 'inputDonGiaBanKg') {
+                    recalcSaleMoney();
+                } else if (id === 'inputTienBanHeo' || id === 'inputTienGiong' || id === 'inputThanhTienTrucTiep') {
+                    updateLivePnl();
+                } else if (id === 'inputDonGiaGiongCon') {
+                    recalcSeedMoney();
+                } else if (e.target.closest('[data-fin-search]')) {
+                    applyExpenseFilter();
+                } else if (e.target.closest('[data-farm-batch-search]')) {
+                    applyFarmBatchFilter();
+                } else if (e.target.closest('[data-all-audit-search]')) {
+                    applyAllAuditFilter();
+                }
+            }
+
+            document.addEventListener('input', handleLiveInput);
+            document.addEventListener('change', handleLiveInput);
+        })();
+    </script>
+}

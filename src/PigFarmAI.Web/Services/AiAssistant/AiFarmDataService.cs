@@ -61,6 +61,12 @@ public sealed partial class AiFarmDataService(
             return new AiContextBundle(null, []);
         }
 
+        if (intent.Topics.HasFlag(AiTopic.Finance) && scope.Role == AiRole.NhanVien)
+        {
+            return new AiContextBundle(null, [],
+                "Thông tin tài chính (doanh thu, chi phí, lợi nhuận) chỉ thuộc thẩm quyền tra cứu của Chủ trại và Quản lý theo phạm vi phân công.");
+        }
+
         await using var snapshot = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
@@ -92,15 +98,32 @@ public sealed partial class AiFarmDataService(
             }
 
             var targeted = await TryBuildTargetedContextAsync(scope, question, intent, ct);
-            var bundle = targeted ?? (scope.Mode switch
+            AiContextBundle bundle;
+            if (targeted != null)
             {
-                PhamViAIConstants.MotLo => await BuildSingleLotAsync(scope, intent, ct),
-                PhamViAIConstants.LoPhuTrach => await BuildManagerAssignedLotsAsync(scope, intent, ct),
-                PhamViAIConstants.ViecCuaToi => await BuildStaffWorkAsync(scope, intent, ct),
-                PhamViAIConstants.HeThong => await BuildOwnerSystemAsync(scope, intent, ct),
-                PhamViAIConstants.ToanTrai => await BuildLegacyFarmSummaryAsync(scope, ct),
-                _ => new AiContextBundle(null, [], "Phạm vi phân tích không được hỗ trợ.")
-            });
+                bundle = targeted;
+            }
+            else if (scope.Role is AiRole.ChuTrai or AiRole.QuanLy
+                     && intent.Topics.HasFlag(AiTopic.Finance)
+                     && (intent.Topics & ~(AiTopic.Finance | AiTopic.Report)) == AiTopic.None)
+            {
+                var targetLoIds = scope.Mode == PhamViAIConstants.MotLo && scope.LoId.HasValue
+                    ? new List<long> { scope.LoId.Value }
+                    : scope.LoIds.ToList();
+                bundle = await BuildDirectFinanceAnswerAsync(scope, targetLoIds, ct);
+            }
+            else
+            {
+                bundle = scope.Mode switch
+                {
+                    PhamViAIConstants.MotLo => await BuildSingleLotAsync(scope, intent, ct),
+                    PhamViAIConstants.LoPhuTrach => await BuildManagerAssignedLotsAsync(scope, intent, ct),
+                    PhamViAIConstants.ViecCuaToi => await BuildStaffWorkAsync(scope, intent, ct),
+                    PhamViAIConstants.HeThong => await BuildOwnerSystemAsync(scope, intent, ct),
+                    PhamViAIConstants.ToanTrai => await BuildLegacyFarmSummaryAsync(scope, ct),
+                    _ => new AiContextBundle(null, [], "Phạm vi phân tích không được hỗ trợ.")
+                };
+            }
 
             await snapshot.CommitAsync(ct);
             return bundle;
@@ -361,6 +384,11 @@ public sealed partial class AiFarmDataService(
                     TrangThaiPhieuKhiTraLoi = "Đã khóa kỳ", TrangThaiNhatKyKhiTraLoi = "Đã khóa kỳ"
                 });
             }
+        }
+
+        if (scope.Role is AiRole.ChuTrai or AiRole.QuanLy)
+        {
+            await AppendFinanceContextAsync(sb, scope, [batch.LoId], ct);
         }
 
         if (sources.Count == 0)
@@ -777,6 +805,11 @@ public sealed partial class AiFarmDataService(
             await AppendOwnerAccountSummaryAsync(sb, sources, assignments, today, ct);
         }
 
+        if (scope.Role is AiRole.ChuTrai or AiRole.QuanLy && loIds.Count > 0)
+        {
+            await AppendFinanceContextAsync(sb, scope, loIds, ct);
+        }
+
         // Đính kèm thêm nguồn phiếu chính thức tiêu biểu nếu còn chỗ
         if (sources.Count < 8 && loIds.Count > 0)
         {
@@ -846,11 +879,159 @@ public sealed partial class AiFarmDataService(
             foreach (var a in alerts) sb.AppendLine($"  * {a}");
         }
 
+        if (scope.Role is AiRole.ChuTrai or AiRole.QuanLy && batches.Count > 0)
+        {
+            await AppendFinanceContextAsync(sb, scope, batches.Select(b => b.LoId).ToList(), ct);
+        }
+
         var sources = await BuildOfficialTicketSourcesAsync(scope, includeWeighing: false, ct);
         if (sources.Count == 0)
             return new AiContextBundle(null, [], "Chưa có nguồn số liệu chính thức trong phạm vi đã chọn.");
 
         return new AiContextBundle(sb.ToString(), sources);
+    }
+
+    // =========================================================================
+    // TRUY VẤN TÀI CHÍNH LÔ & TOÀN TRẠI (CHỈ DÀNH CHO CHỦ TRẠI & QUẢN LÝ)
+    // =========================================================================
+    private sealed record BatchFinanceSnap(
+        long LoId, string MaLo, bool DangHoatDong,
+        decimal DoanhThu, decimal TienGiong, decimal TienCam,
+        decimal TienThuoc, decimal TienCong, decimal ChiKhac)
+    {
+        public decimal TongChiPhi => TienGiong + TienCam + TienThuoc + TienCong + ChiKhac;
+        public decimal LoiNhuan => DoanhThu - TongChiPhi;
+        public bool HasData => DoanhThu > 0 || TongChiPhi > 0;
+    }
+
+    private async Task<List<BatchFinanceSnap>> LoadFinanceSnapshotsAsync(IReadOnlyCollection<long> loIds, CancellationToken ct)
+    {
+        if (loIds.Count == 0) return [];
+        var idList = loIds.Distinct().ToList();
+
+        var lots = await context.LoNuois.AsNoTracking()
+            .Where(l => idList.Contains(l.LoId))
+            .OrderByDescending(l => l.DangHoatDong)
+            .ThenByDescending(l => l.NgayTao)
+            .Select(l => new { l.LoId, l.MaLo, l.DangHoatDong })
+            .ToListAsync(ct);
+
+        var hoSos = await context.HoSoTaiChinhLos.AsNoTracking()
+            .Where(h => idList.Contains(h.LoId))
+            .Select(h => new { h.LoId, h.TienBanHeo, h.TienGiong })
+            .ToListAsync(ct);
+        var hoSoMap = hoSos.ToDictionary(x => x.LoId);
+
+        var exps = await context.KhoanChiPhiLos.AsNoTracking()
+            .Where(k => idList.Contains(k.LoId))
+            .GroupBy(k => new { k.LoId, k.LoaiChiPhi })
+            .Select(g => new { g.Key.LoId, g.Key.LoaiChiPhi, Tong = g.Sum(x => x.ThanhTien) })
+            .ToListAsync(ct);
+        var expMap = exps.GroupBy(x => x.LoId).ToDictionary(g => g.Key, g => g.ToList());
+
+        return lots.Select(l =>
+        {
+            hoSoMap.TryGetValue(l.LoId, out var hs);
+            expMap.TryGetValue(l.LoId, out var list);
+            return new BatchFinanceSnap(
+                l.LoId,
+                l.MaLo,
+                l.DangHoatDong,
+                hs?.TienBanHeo ?? 0m,
+                hs?.TienGiong ?? 0m,
+                list?.Where(x => x.LoaiChiPhi == LoaiChiPhiConstants.Cam).Sum(x => x.Tong) ?? 0m,
+                list?.Where(x => x.LoaiChiPhi == LoaiChiPhiConstants.ChuaBenh).Sum(x => x.Tong) ?? 0m,
+                list?.Where(x => x.LoaiChiPhi == LoaiChiPhiConstants.NhanCong).Sum(x => x.Tong) ?? 0m,
+                list?.Where(x => x.LoaiChiPhi == LoaiChiPhiConstants.Khac).Sum(x => x.Tong) ?? 0m);
+        }).ToList();
+    }
+
+    private async Task AppendFinanceContextAsync(StringBuilder sb, AiScope scope, IReadOnlyCollection<long> loIds, CancellationToken ct)
+    {
+        var snaps = await LoadFinanceSnapshotsAsync(loIds, ct);
+        if (snaps.Count == 0) return;
+
+        var tongDoanhThu = snaps.Sum(x => x.DoanhThu);
+        var tongGiong = snaps.Sum(x => x.TienGiong);
+        var tongCam = snaps.Sum(x => x.TienCam);
+        var tongThuoc = snaps.Sum(x => x.TienThuoc);
+        var tongCong = snaps.Sum(x => x.TienCong);
+        var tongKhac = snaps.Sum(x => x.ChiKhac);
+        var tongChi = snaps.Sum(x => x.TongChiPhi);
+        var loiNhuan = tongDoanhThu - tongChi;
+        var soLoCoDuLieu = snaps.Count(x => x.HasData);
+
+        sb.AppendLine();
+        sb.AppendLine($"[TÀI CHÍNH {(scope.Role == AiRole.ChuTrai ? "TOÀN TRẠI" : "CÁC LÔ PHỤ TRÁCH")} — TỪ MODULE /TaiChinhLo]");
+        sb.AppendLine($"- Phạm vi: {snaps.Count} lô ({soLoCoDuLieu} lô đã có dữ liệu tài chính)");
+        sb.AppendLine($"- Tổng doanh thu bán heo: {tongDoanhThu:N0} đ");
+        sb.AppendLine($"- Tổng chi phí: {tongChi:N0} đ (Giống: {tongGiong:N0} đ | Cám: {tongCam:N0} đ | Thuốc: {tongThuoc:N0} đ | Công NV: {tongCong:N0} đ | Khác: {tongKhac:N0} đ)");
+        sb.AppendLine($"- Lợi nhuận ròng: {(loiNhuan >= 0 ? "+" : "")}{loiNhuan:N0} đ" + (tongChi > 0 ? $" (Tỷ suất: {Math.Round(loiNhuan / tongChi * 100m, 1):0.0}%)" : ""));
+
+        var withData = snaps.Where(x => x.HasData).Take(MaxLotsInTable).ToList();
+        if (withData.Count > 0)
+        {
+            sb.AppendLine("- Chi tiết các lô có số liệu tài chính:");
+            foreach (var s in withData)
+            {
+                sb.AppendLine($"  * Lô {s.MaLo} ({(s.DangHoatDong ? "Đang nuôi" : "Đã kết thúc")}): Doanh thu {s.DoanhThu:N0} đ | Chi phí {s.TongChiPhi:N0} đ (Giống {s.TienGiong:N0}, Cám {s.TienCam:N0}) | Lời/Lỗ {(s.LoiNhuan >= 0 ? "+" : "")}{s.LoiNhuan:N0} đ");
+            }
+        }
+    }
+
+    private async Task<AiContextBundle> BuildDirectFinanceAnswerAsync(AiScope scope, IReadOnlyCollection<long> loIds, CancellationToken ct)
+    {
+        var snaps = await LoadFinanceSnapshotsAsync(loIds, ct);
+        var scopeTitle = scope.Mode == PhamViAIConstants.MotLo && snaps.Count == 1
+            ? $"Lô {snaps[0].MaLo}"
+            : (scope.Role == AiRole.ChuTrai ? "toàn trại" : "các lô bạn phụ trách");
+
+        if (snaps.Count == 0)
+        {
+            return new AiContextBundle(null, [], $"Hiện chưa có lô nuôi nào trong phạm vi **{scopeTitle}** để tổng hợp tài chính.");
+        }
+
+        var tongDoanhThu = snaps.Sum(x => x.DoanhThu);
+        var tongGiong = snaps.Sum(x => x.TienGiong);
+        var tongCam = snaps.Sum(x => x.TienCam);
+        var tongThuoc = snaps.Sum(x => x.TienThuoc);
+        var tongCong = snaps.Sum(x => x.TienCong);
+        var tongKhac = snaps.Sum(x => x.ChiKhac);
+        var tongChi = snaps.Sum(x => x.TongChiPhi);
+        var loiNhuan = tongDoanhThu - tongChi;
+        var soLoCoDuLieu = snaps.Count(x => x.HasData);
+        var soLoLoi = snaps.Count(x => x.HasData && x.LoiNhuan >= 0);
+        var soLoLo = snaps.Count(x => x.HasData && x.LoiNhuan < 0);
+
+        var md = new StringBuilder();
+        md.AppendLine($"**Tổng hợp tài chính {scopeTitle}** *(tính đến {scope.ResolvedAt:dd/MM/yyyy HH:mm}, gồm {soLoCoDuLieu}/{snaps.Count} lô đã ghi nhận số liệu tài chính)*:");
+        md.AppendLine();
+        md.AppendLine($"- **Tổng doanh thu bán heo:** **{tongDoanhThu:N0} đ**");
+        md.AppendLine($"- **Tổng chi phí:** **{tongChi:N0} đ** *(Cám: {tongCam:N0} đ · Giống: {tongGiong:N0} đ · Thuốc: {tongThuoc:N0} đ · Công NV: {tongCong:N0} đ · Khác: {tongKhac:N0} đ)*");
+        md.AppendLine($"- **Lợi nhuận ròng:** **{(loiNhuan >= 0 ? "+" : "")}{loiNhuan:N0} đ**" + (tongChi > 0 ? $" *(Tỷ suất: {Math.Round(loiNhuan / tongChi * 100m, 1):0.0}%)*" : ""));
+        if (snaps.Count > 1)
+        {
+            md.AppendLine($"- **Phân bổ theo lô:** {soLoLoi} lô đang lời · {soLoLo} lô đang lỗ · {snaps.Count - soLoCoDuLieu} lô chưa nhập tài chính.");
+        }
+
+        var withData = snaps.Where(x => x.HasData).Take(15).ToList();
+        if (withData.Count > 0)
+        {
+            md.AppendLine();
+            md.AppendLine("| Lô nuôi | Trạng thái | Doanh thu | Tổng chi phí | Lời / Lỗ |");
+            md.AppendLine("|---|---|---:|---:|---:|");
+            foreach (var s in withData)
+            {
+                md.AppendLine($"| {s.MaLo} | {(s.DangHoatDong ? "Đang nuôi" : "Đã kết thúc")} | {s.DoanhThu:N0} đ | {s.TongChiPhi:N0} đ | {(s.LoiNhuan >= 0 ? "+" : "")}{s.LoiNhuan:N0} đ |");
+            }
+        }
+        else
+        {
+            md.AppendLine();
+            md.AppendLine("Hiện chưa có lô nào được nhập doanh thu hoặc chi phí. Bạn có thể vào mục **Tính Lời / Lỗ Lô Heo** (`/TaiChinhLo`) để cập nhật số liệu.");
+        }
+
+        return new AiContextBundle(null, [], md.ToString().TrimEnd());
     }
 
     // =========================================================================

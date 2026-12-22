@@ -4,118 +4,297 @@
     ViewData["Title"] = "Quản lý Lô Nuôi";
     bool isChuTrai = ViewBag.IsChuTrai == true;
     bool isQuanLy = ViewBag.IsQuanLy == true;
+    int allCount = Model.ActiveCount + Model.ClosedCount;
+    int startIndex = Model.Total == 0 ? 0 : ((Model.Page - 1) * Model.PageSize) + 1;
+    int endIndex = Math.Min(Model.Total, Model.Page * Model.PageSize);
+    double pageFillPct = Model.PageTotalCapacity > 0
+        ? Math.Clamp(100.0 * Model.PageTotalPigs / Model.PageTotalCapacity, 0, 100)
+        : 0;
+    int multiBarnCount = Model.Items.Count(i => i.BarnStocks.Count > 1);
 }
 
-<div class="page-container">
-    <!-- Header Page Toolbar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-        <div>
-            <h3 class="fw-bold mb-1 text-dark">
-                <i class="bi bi-collection text-success me-2"></i>Quản Lý Lô Heo Nuôi
-            </h3>
-            <p class="text-muted small mb-0">Theo dõi các đợt nuôi thịt theo chuồng, nhân sự phụ trách và vòng đời lô nuôi</p>
+<div class="page-container batch-catalog">
+    <header class="batch-catalog-header">
+        <div class="batch-catalog-title-group">
+            <h1 class="batch-catalog-title">Quản lý lô nuôi</h1>
+            <p class="batch-catalog-subtitle">
+                Theo dõi cơ cấu chuồng, tồn đàn thực tế, nhân sự phụ trách và vòng đời từng lô heo thịt.
+            </p>
         </div>
         @if (isChuTrai)
         {
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-outline-success bg-white shadow-sm fw-semibold">
-                    <i class="bi bi-lightning-charge text-success"></i> Phân Cám Nhanh
+            <div class="batch-catalog-actions">
+                <a asp-controller="PhieuNghiepVu" asp-action="QuickFeed" class="btn btn-farm-outline btn-sm">
+                    <i class="bi bi-lightning-charge text-success" aria-hidden="true"></i>
+                    <span>Phân cám nhanh</span>
                 </a>
-                <a asp-action="NhapExcel" class="btn btn-outline-success bg-white shadow-sm fw-semibold">
-                    <i class="bi bi-file-earmark-excel text-success"></i> Nhập Lô Từ Excel
+                <a asp-action="NhapExcel" class="btn btn-farm-outline btn-sm">
+                    <i class="bi bi-file-earmark-excel text-success" aria-hidden="true"></i>
+                    <span>Nhập Excel</span>
                 </a>
-                <a asp-action="Create" class="btn btn-farm-primary shadow-sm">
-                    <i class="bi bi-plus-lg"></i> Khởi Tạo Hồ Sơ Lô Mới
+                <a asp-action="Create" class="btn btn-farm-primary btn-sm">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Khởi tạo lô mới</span>
                 </a>
             </div>
         }
+    </header>
+
+    <section class="batch-summary-strip" aria-label="Tóm tắt danh mục lô nuôi">
+        <div class="batch-summary-cell">
+            <span class="batch-summary-label">Lô đang nuôi</span>
+            <div class="batch-summary-value">
+                <strong class="text-success">@Model.ActiveCount.ToString("N0")</strong>
+                <span class="batch-summary-sub">/ @allCount.ToString("N0") tổng lô</span>
+            </div>
+        </div>
+        <div class="batch-summary-cell">
+            <span class="batch-summary-label">Tồn đàn (trang này)</span>
+            <div class="batch-summary-value">
+                <strong>@Model.PageTotalPigs.ToString("N0")</strong>
+                <span class="batch-summary-sub">/ @Model.PageTotalCapacity.ToString("N0") con (@pageFillPct.ToString("0.#")%)</span>
+            </div>
+        </div>
+        <div class="batch-summary-cell">
+            <span class="batch-summary-label">Cơ cấu chuồng</span>
+            <div class="batch-summary-value">
+                <strong>@Model.PageTotalBarns.ToString("N0")</strong>
+                <span class="batch-summary-sub">chuồng · @multiBarnCount lô nhiều chuồng</span>
+            </div>
+        </div>
+        <div class="batch-summary-cell">
+            <span class="batch-summary-label">Phân đàn từng chuồng</span>
+            <div class="batch-summary-value">
+                @if (Model.PageUnconfirmedSplitCount > 0)
+                {
+                    <strong class="text-warning-emphasis">@Model.PageUnconfirmedSplitCount lô</strong>
+                    <span class="batch-summary-sub">chưa xác nhận chia đàn</span>
+                }
+                else
+                {
+                    <strong class="text-success">Đầy đủ</strong>
+                    <span class="batch-summary-sub">không có lô thiếu phân đàn</span>
+                }
+            </div>
+        </div>
+    </section>
+
+    <div class="batch-toolbar">
+        <nav class="batch-status-tabs" aria-label="Lọc nhanh trạng thái lô">
+            <a asp-action="Index"
+               asp-route-q="@Model.Query"
+               asp-route-pageSize="@Model.PageSize"
+               class="batch-status-tab @(string.IsNullOrEmpty(Model.Status) ? "is-active" : "")">
+                <span>Tất cả</span>
+                <span class="batch-tab-count">@allCount</span>
+            </a>
+            <a asp-action="Index"
+               asp-route-q="@Model.Query"
+               asp-route-status="active"
+               asp-route-pageSize="@Model.PageSize"
+               class="batch-status-tab @(Model.Status == "active" ? "is-active" : "")">
+                <span>Đang nuôi</span>
+                <span class="batch-tab-count">@Model.ActiveCount</span>
+            </a>
+            <a asp-action="Index"
+               asp-route-q="@Model.Query"
+               asp-route-status="closed"
+               asp-route-pageSize="@Model.PageSize"
+               class="batch-status-tab @(Model.Status == "closed" ? "is-active" : "")">
+                <span>Đã kết thúc</span>
+                <span class="batch-tab-count">@Model.ClosedCount</span>
+            </a>
+        </nav>
+
+        <form asp-action="Index" method="get" class="batch-search-form" id="batchFilterForm">
+            @if (!string.IsNullOrEmpty(Model.Status))
+            {
+                <input type="hidden" name="status" value="@Model.Status" />
+            }
+            <div class="batch-search-box">
+                <i class="bi bi-search batch-search-icon" aria-hidden="true"></i>
+                <input type="search"
+                       name="q"
+                       value="@Model.Query"
+                       class="form-control form-control-sm batch-search-input"
+                       aria-label="Tìm lô nuôi"
+                       placeholder="Tìm mã lô, mã chuồng, tên chuồng…" />
+            </div>
+            <select name="pageSize"
+                    class="form-select form-select-sm batch-pagesize-select"
+                    aria-label="Số lô hiển thị mỗi trang"
+                    onchange="this.form.submit()">
+                <option value="10" selected="@(Model.PageSize == 10)">10 lô / trang</option>
+                <option value="20" selected="@(Model.PageSize == 20)">20 lô / trang</option>
+                <option value="50" selected="@(Model.PageSize == 50)">50 lô / trang</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-success fw-semibold">Tìm</button>
+            @if (!string.IsNullOrWhiteSpace(Model.Query) || !string.IsNullOrEmpty(Model.Status))
+            {
+                <a asp-action="Index" asp-route-pageSize="@Model.PageSize" class="btn btn-sm btn-light border text-secondary" title="Xóa bộ lọc">
+                    Đặt lại
+                </a>
+            }
+        </form>
     </div>
 
-    <form asp-action="Index" method="get" class="filter-toolbar farm-mobile-filter d-flex flex-wrap align-items-center gap-2">
-        <input type="search" name="q" value="@Model.Query" class="form-control flex-grow-1"
-               style="max-width: 360px;" aria-label="Tìm lô nuôi" placeholder="Tìm mã lô, mã hoặc tên chuồng…" />
-        <select name="status" class="form-select w-auto" aria-label="Trạng thái lô nuôi">
-            <option value="">Tất cả trạng thái</option>
-            <option value="active" selected="@(Model.Status == "active")">Đang nuôi</option>
-            <option value="closed" selected="@(Model.Status == "closed")">Đã kết thúc</option>
-        </select>
-        <button type="submit" class="btn btn-outline-success">Tìm kiếm</button>
-        <span class="text-muted small ms-md-auto">Tổng số <strong>@Model.Total</strong> lô</span>
-    </form>
-
-    <!-- Modern Data Table -->
-    <div class="card-modern">
+    <div class="card-modern batch-table-card">
         <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Danh sách lô nuôi">
-            <table class="table-farm" id="tableLoNuoi" data-server-pagination>
+            <table class="table-farm batch-table mb-0" id="tableLoNuoi" data-server-pagination>
                 <thead>
                     <tr>
-                        <th>MÃ LÔ</th>
-                        <th>CHUỒNG NUÔI</th>
-                        <th>NGÀY MỞ LÔ</th>
-                        <th class="text-center">NHÂN SỰ PHÂN CÔNG</th>
-                        <th class="text-center">TRẠNG THÁI</th>
-                        <th>GHI CHÚ</th>
-                        <th class="text-end">THAO TÁC</th>
+                        <th style="min-width: 195px;">LÔ NUÔI</th>
+                        <th style="min-width: 265px;">CHUỒNG &amp; TỒN ĐÀN</th>
+                        <th class="text-center" style="min-width: 110px;">NHÂN SỰ</th>
+                        <th style="min-width: 170px;">GHI CHÚ</th>
+                        <th class="text-end" style="min-width: 220px;">THAO TÁC</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (Model.Items.Count == 0)
                     {
                         <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
-                                <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
-                                Không tìm thấy lô nuôi phù hợp.
+                            <td colspan="5" class="batch-empty-state">
+                                <div class="batch-empty-inner">
+                                    <i class="bi bi-collection batch-empty-icon" aria-hidden="true"></i>
+                                    <div class="fw-semibold text-dark mb-1">Không có lô nuôi nào khớp bộ lọc</div>
+                                    <p class="text-muted small mb-3">
+                                        @if (!string.IsNullOrWhiteSpace(Model.Query) || !string.IsNullOrEmpty(Model.Status))
+                                        {
+                                            <span>Thử đổi từ khóa tìm kiếm hoặc chuyển sang tab Tất cả để xem toàn bộ hồ sơ lô.</span>
+                                        }
+                                        else
+                                        {
+                                            <span>Bắt đầu bằng cách khởi tạo hồ sơ lô mới hoặc nhập danh sách lô từ tệp Excel mẫu.</span>
+                                        }
+                                    </p>
+                                    <div class="d-flex flex-wrap justify-content-center gap-2">
+                                        @if (!string.IsNullOrWhiteSpace(Model.Query) || !string.IsNullOrEmpty(Model.Status))
+                                        {
+                                            <a asp-action="Index" class="btn btn-sm btn-farm-outline">Xem tất cả lô</a>
+                                        }
+                                        @if (isChuTrai)
+                                        {
+                                            <a asp-action="Create" class="btn btn-sm btn-farm-primary">
+                                                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Khởi tạo lô mới
+                                            </a>
+                                        }
+                                    </div>
+                                </div>
                             </td>
                         </tr>
                     }
                     @foreach (var item in Model.Items)
                     {
+                        bool isOver = item.SucChuaChuong > 0 && item.SoConHienTai > item.SucChuaChuong;
+                        double fillPct = item.SucChuaChuong > 0
+                            ? Math.Clamp(100.0 * item.SoConHienTai / item.SucChuaChuong, 0, 100)
+                            : 0;
+                        string barClass = isOver ? "bg-danger" : (fillPct >= 85 ? "bg-warning" : "bg-success");
+                        bool needsSplit = item.DangHoatDong && item.BarnStocks.Count > 1 && item.BarnStocks.Any(b => !b.Count.HasValue);
+
                         <tr data-status="@(item.DangHoatDong ? "Hoạt động" : "Ngừng hoạt động")">
                             <td>
-                                <span class="fw-bold text-success">@item.MaLo</span>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <a asp-action="Details" asp-route-id="@item.LoId" class="batch-code-link fw-bold">
+                                        @item.MaLo
+                                    </a>
+                                    @if (item.DangHoatDong)
+                                    {
+                                        <span class="badge-status active">Đang nuôi</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-status cancelled">Đã kết thúc</span>
+                                    }
+                                </div>
+                                <div class="batch-date-meta">
+                                    Mở hồ sơ @item.NgayTao.ToString("dd/MM/yyyy HH:mm")
+                                </div>
                             </td>
                             <td>
-                                <div class="fw-semibold text-dark">@item.TenChuong</div>
-                                <small class="text-muted">Mã: @item.MaChuong</small>
-                            </td>
-                            <td>@item.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td class="text-center">
-                                <span class="badge bg-light text-primary border">
-                                    <i class="bi bi-people me-1"></i>@item.SoNhanSuPhanCong người
-                                </span>
-                            </td>
-                            <td class="text-center">
-                                @if (item.DangHoatDong)
-                                {
-                                    <span class="badge-status active">
-                                        <i class="bi bi-check-circle"></i> Đang nuôi
+                                <div class="batch-stock-head">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <span class="batch-barn-count-pill">
+                                            @item.BarnStocks.Count chuồng
+                                        </span>
+                                        <span class="batch-stock-numbers @(isOver ? "text-danger" : "text-dark")">
+                                            @item.SoConHienTai.ToString("N0")<span class="text-muted fw-normal">/@item.SucChuaChuong.ToString("N0") con</span>
+                                        </span>
+                                    </div>
+                                    <span class="batch-fill-pct @(isOver ? "text-danger fw-semibold" : "text-muted")">
+                                        @(isOver ? $"Vượt {item.SoConHienTai - item.SucChuaChuong}" : $"{fillPct:0.#}%")
                                     </span>
+                                </div>
+                                @if (item.SucChuaChuong > 0)
+                                {
+                                    <div class="progress batch-fill-bar" role="progressbar"
+                                         aria-label="Mức lấp đầy lô @item.MaLo"
+                                         aria-valuenow="@fillPct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                                         aria-valuemin="0" aria-valuemax="100">
+                                        <div class="progress-bar @barClass"
+                                             style="width: @fillPct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                                    </div>
+                                }
+                                @if (item.BarnStocks.Count > 0)
+                                {
+                                    <div class="batch-barn-chips">
+                                        @foreach (var bs in item.BarnStocks)
+                                        {
+                                            var chipClass = bs.IsOverCapacity
+                                                ? "is-danger"
+                                                : (bs.Count.HasValue ? "is-ok" : "is-warn");
+                                            <span class="batch-barn-chip @chipClass" title="@bs.Name · Sức chứa tối đa @bs.Capacity con">
+                                                @bs.Name: @(bs.Count.HasValue ? $"{bs.Count.Value:N0}/{bs.Capacity:N0}" : $"chưa phân/{bs.Capacity:N0}")
+                                            </span>
+                                        }
+                                        @if (needsSplit && (isChuTrai || isQuanLy))
+                                        {
+                                            <a asp-controller="Chuong" asp-action="PhanDan" asp-route-loId="@item.LoId"
+                                               class="batch-split-link">
+                                                Phân đàn →
+                                            </a>
+                                        }
+                                    </div>
                                 }
                                 else
                                 {
-                                    <span class="badge-status cancelled">
-                                        Đã kết thúc
-                                    </span>
+                                    <small class="text-muted">Chưa gắn chuồng</small>
                                 }
                             </td>
-                            <td class="text-muted small" style="max-width: 250px;">
-                                @(string.IsNullOrWhiteSpace(item.GhiChu) ? "—" : item.GhiChu)
+                            <td class="text-center">
+                                <a asp-controller="PhanCong" asp-action="Index" asp-route-loId="@item.LoId"
+                                   class="batch-staff-pill" title="Xem và điều chỉnh phân công nhân sự">
+                                    <i class="bi bi-people" aria-hidden="true"></i>
+                                    <span>@item.SoNhanSuPhanCong người</span>
+                                </a>
+                            </td>
+                            <td>
+                                <div class="batch-note-cell" title="@item.GhiChu">
+                                    @(string.IsNullOrWhiteSpace(item.GhiChu) ? "—" : item.GhiChu)
+                                </div>
                             </td>
                             <td class="text-end">
-                                <div class="btn-group">
-                                    <a asp-action="Details" asp-route-id="@item.LoId" class="btn btn-sm btn-light border" title="Xem chi tiết">
-                                        <i class="bi bi-eye"></i> Chi tiết
+                                <div class="batch-row-actions">
+                                    <a asp-action="Details" asp-route-id="@item.LoId" class="btn btn-sm btn-farm-outline">
+                                        Chi tiết
                                     </a>
-                                    <a asp-controller="PhanCong" asp-action="Index" asp-route-loId="@item.LoId" class="btn btn-sm btn-light border text-secondary" title="Phân công nhân sự">
-                                        <i class="bi bi-person-badge"></i> Phân công
+                                    <a asp-controller="SoPhatSinh" asp-action="Index" asp-route-loId="@item.LoId"
+                                       class="btn btn-sm btn-light border text-success" title="Sổ phát sinh đàn">
+                                        <i class="bi bi-journal-bookmark" aria-hidden="true"></i>
+                                        <span class="d-none d-xl-inline">Sổ đàn</span>
                                     </a>
-                                    <a asp-controller="SoPhatSinh" asp-action="Index" asp-route-loId="@item.LoId" class="btn btn-sm btn-light border text-success" title="Sổ biến động đàn">
-                                        <i class="bi bi-journal-bookmark"></i> Sổ đàn
+                                    <a asp-controller="PhanCong" asp-action="Index" asp-route-loId="@item.LoId"
+                                       class="btn btn-sm btn-light border text-secondary" title="Phân công nhân sự" aria-label="Phân công nhân sự lô @item.MaLo">
+                                        <i class="bi bi-person-badge" aria-hidden="true"></i>
+                                        <span class="d-none d-xxl-inline">Phân công</span>
                                     </a>
                                     @if (isChuTrai)
                                     {
-                                        <a asp-action="Edit" asp-route-id="@item.LoId" class="btn btn-sm btn-light border text-primary" title="Sửa thông tin">
-                                            <i class="bi bi-pencil"></i>
+                                        <a asp-action="Edit" asp-route-id="@item.LoId"
+                                           class="btn btn-sm btn-light border text-primary" title="Sửa hồ sơ lô" aria-label="Sửa hồ sơ lô @item.MaLo">
+                                            <i class="bi bi-pencil" aria-hidden="true"></i>
+                                            <span>Sửa</span>
                                         </a>
                                     }
                                 </div>
@@ -125,21 +304,50 @@
                 </tbody>
             </table>
         </div>
+
+        <footer class="batch-table-footer">
+            <div class="batch-footer-meta">
+                @if (Model.Total > 0)
+                {
+                    <span>Hiển thị <strong>@startIndex–@endIndex</strong> trong tổng <strong>@Model.Total.ToString("N0")</strong> lô</span>
+                }
+                else
+                {
+                    <span>Tổng số <strong>0</strong> lô</span>
+                }
+            </div>
+            @if (Model.PageCount > 1)
+            {
+                <nav class="batch-pagination" aria-label="Phân trang lô nuôi">
+                    @if (Model.Page > 1)
+                    {
+                        <a asp-action="Index"
+                           asp-route-q="@Model.Query"
+                           asp-route-status="@Model.Status"
+                           asp-route-pageSize="@Model.PageSize"
+                           asp-route-pageNumber="@(Model.Page - 1)"
+                           class="batch-page-btn">← Trước</a>
+                    }
+                    else
+                    {
+                        <span class="batch-page-btn is-disabled" aria-disabled="true">← Trước</span>
+                    }
+                    <span class="batch-page-indicator" aria-current="page">Trang @Model.Page / @Model.PageCount</span>
+                    @if (Model.Page < Model.PageCount)
+                    {
+                        <a asp-action="Index"
+                           asp-route-q="@Model.Query"
+                           asp-route-status="@Model.Status"
+                           asp-route-pageSize="@Model.PageSize"
+                           asp-route-pageNumber="@(Model.Page + 1)"
+                           class="batch-page-btn">Sau →</a>
+                    }
+                    else
+                    {
+                        <span class="batch-page-btn is-disabled" aria-disabled="true">Sau →</span>
+                    }
+                </nav>
+            }
+        </footer>
     </div>
-    @if (Model.PageCount > 1)
-    {
-        <nav class="d-flex flex-wrap justify-content-end align-items-center gap-2 my-3" aria-label="Phân trang lô nuôi">
-            @if (Model.Page > 1)
-            {
-                <a asp-action="Index" asp-route-q="@Model.Query" asp-route-status="@Model.Status"
-                   asp-route-pageNumber="@(Model.Page - 1)" class="btn btn-sm btn-outline-secondary">Trang trước</a>
-            }
-            <span class="text-muted small" aria-current="page">Trang @Model.Page / @Model.PageCount</span>
-            @if (Model.Page < Model.PageCount)
-            {
-                <a asp-action="Index" asp-route-q="@Model.Query" asp-route-status="@Model.Status"
-                   asp-route-pageNumber="@(Model.Page + 1)" class="btn btn-sm btn-outline-secondary">Trang sau</a>
-            }
-        </nav>
-    }
 </div>

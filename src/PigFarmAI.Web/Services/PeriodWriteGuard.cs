@@ -87,7 +87,7 @@ public static class PeriodWriteGuard
         foreach (var loId in touches.Select(t => t.LoId).Distinct().Order())
         {
             // Same lock as posting, closing a day and closing/reopening a batch.
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}", ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId}", ct);
             var months = touches.Where(t => t.LoId == loId).Select(t => new DateTime(t.Date.Year, t.Date.Month, 1)).Distinct().ToList();
             var locked = await db.KyKhoas.AsNoTracking().Where(k => k.LoId == loId && months.Contains(k.Thang)).Select(k => (DateTime?)k.Thang).FirstOrDefaultAsync(ct);
             if (locked.HasValue) throw new PeriodLockedException($"Kỳ {locked:MM/yyyy} của lô #{loId} đã khóa. Chủ trại cần mở lại kỳ kèm lý do trước khi thay đổi.");

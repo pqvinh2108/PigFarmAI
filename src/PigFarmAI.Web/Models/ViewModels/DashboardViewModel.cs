@@ -41,8 +41,30 @@ public class DashboardViewModel
     // Hoạt động gần đây
     public List<RecentActivityViewModel> RecentActivities { get; set; } = [];
 
+    // Tổng quan tài chính toàn trại (chỉ dành cho Chủ trại)
+    public DashboardFinanceSummaryViewModel? FinanceSummary { get; set; }
+
     // Nhãn cờ dữ liệu
     public bool HasRealData { get; set; } = true;
+}
+
+public class DashboardFinanceSummaryViewModel
+{
+    public int TongSoLo { get; set; }
+    public int SoLoCoDuLieu { get; set; }
+    public int SoLoDangLoi { get; set; }
+    public int SoLoDangLo { get; set; }
+    public decimal TongDoanhThu { get; set; }
+    public decimal TongTienGiong { get; set; }
+    public decimal TongTienCam { get; set; }
+    public decimal TongTienChuaBenh { get; set; }
+    public decimal TongTienNhanCong { get; set; }
+    public decimal TongChiPhiKhac { get; set; }
+
+    public decimal TongChiPhi => TongTienGiong + TongTienCam + TongTienChuaBenh + TongTienNhanCong + TongChiPhiKhac;
+    public decimal LoiNhuanRong => TongDoanhThu - TongChiPhi;
+    public bool HasData => TongDoanhThu > 0 || TongChiPhi > 0;
+    public decimal? TySuatLoiNhuan => TongChiPhi > 0 ? Math.Round(LoiNhuanRong / TongChiPhi * 100m, 1) : null;
 }
 
 public class DashboardAlertViewModel
@@ -62,6 +84,7 @@ public class DashboardAlertViewModel
 
 public class ActiveBatchItemViewModel
 {
+    public IReadOnlyList<PigFarmAI.Web.Services.BarnStockRow> BarnStocks { get; set; } = [];
     public long LoId { get; set; }
     public string MaLo { get; set; } = string.Empty;
     public string TenChuong { get; set; } = string.Empty;

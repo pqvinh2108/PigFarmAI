@@ -6,6 +6,7 @@ public class ChuongViewModel
 {
     public long ChuongId { get; set; }
     public bool DaXacNhanTonChuong { get; set; } = true;
+    public long? LoDangNuoiId { get; set; }
     public string? MaLoDangNuoi { get; set; }
 
     [Display(Name = "Mã lô (không bắt buộc)")]
@@ -39,8 +40,22 @@ public class ChuongViewModel
     public double TyLeLapDay => SucChua > 0 ? Math.Clamp(100.0 * SoHeoHienTai / SucChua, 0, 100) : 0;
 }
 
+public sealed record BarnOptionItem(long ChuongId, string MaChuong, string TenChuong, int SucChua, bool Selected);
+
 public sealed record LoNuoiIndexViewModel(
-    IReadOnlyList<LoNuoiViewModel> Items, string? Query, string? Status, int Page, int PageCount, int Total);
+    IReadOnlyList<LoNuoiViewModel> Items,
+    string? Query,
+    string? Status,
+    int Page,
+    int PageCount,
+    int Total,
+    int PageSize = 10,
+    int ActiveCount = 0,
+    int ClosedCount = 0,
+    int PageTotalPigs = 0,
+    int PageTotalCapacity = 0,
+    int PageTotalBarns = 0,
+    int PageUnconfirmedSplitCount = 0);
 
 public sealed class PhanDanViewModel
 {
@@ -70,6 +85,8 @@ public class LoNuoiViewModel
     public string? TenChuong { get; set; }
     public string? MaChuong { get; set; }
     public int SucChuaChuong { get; set; }
+    public int SoConHienTai { get; set; }
+    public IReadOnlyList<PigFarmAI.Web.Services.BarnStockRow> BarnStocks { get; set; } = [];
 
     [Required(ErrorMessage = "Mã lô là bắt buộc")]
     [MaxLength(50, ErrorMessage = "Mã lô tối đa 50 ký tự")]

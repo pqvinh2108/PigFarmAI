@@ -7,64 +7,193 @@
     bool isQuanLy = ViewBag.IsQuanLy == true;
     long? loId = ViewBag.LoId;
     var availableUsers = ViewBag.AvailableUsers as List<SelectListItem> ?? new List<SelectListItem>();
+
     var totalAssignments = Model.DanhSachPhanCong.Count;
     var activeCount = Model.DanhSachPhanCong.Count(p => p.DangHieuLuc);
     var historyCount = totalAssignments - activeCount;
+
+    var totalBatches = Model.SoDoPhanCong.Count;
+    var coveredBatches = Model.SoDoPhanCong.Count(b => b.QuanLyPhuTrach != null && b.NhanVienPhuTrach.Any());
+    var gapBatches = totalBatches - coveredBatches;
+
+    var totalStaff = Model.TaiCongViecNhanSu.Count;
+    var activeStaff = Model.TaiCongViecNhanSu.Count(s => s.SoLoDangPhuTrach > 0);
+    var highLoadStaff = Model.TaiCongViecNhanSu.Count(s => s.SoLoDangPhuTrach > 3);
+
+    string FormatRoleLabel(string? rawRole)
+    {
+        if (string.IsNullOrWhiteSpace(rawRole)) return "Nhân sự";
+        if (rawRole.Contains("CHUTRAI", StringComparison.OrdinalIgnoreCase) || rawRole.Contains("Chủ trại", StringComparison.OrdinalIgnoreCase)) return "Chủ trại";
+        if (rawRole.Contains("QUANLY", StringComparison.OrdinalIgnoreCase) || rawRole.Contains("Quản lý", StringComparison.OrdinalIgnoreCase)) return "Quản lý";
+        if (rawRole.Contains("NHANVIEN", StringComparison.OrdinalIgnoreCase) || rawRole.Contains("Nhân viên", StringComparison.OrdinalIgnoreCase)) return "Nhân viên";
+        return rawRole;
+    }
 }
 
 <div class="page-container">
     <!-- Header Page Toolbar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-start align-items-md-center mb-3 gap-3">
         <div>
             <h1 class="h3 fw-bold mb-1 text-dark">
                 <i class="bi bi-people text-success me-2" aria-hidden="true"></i>Phân Công &amp; Giám Sát Ca Trực
             </h1>
-            <p class="text-muted small mb-0">Theo dõi sơ đồ phụ trách theo chuồng - lô nuôi, kiểm soát tải công việc và lịch sử bàn giao trách nhiệm.</p>
+            <p class="text-muted small mb-0">
+                Theo dõi sơ đồ phụ trách theo chuồng – lô nuôi, kiểm soát tải công việc và lịch sử bàn giao trách nhiệm.
+            </p>
         </div>
         @if (isChuTrai || isQuanLy)
         {
-            <div class="d-flex gap-2">
-                <a asp-action="Create" asp-route-loId="@loId" class="btn btn-farm-primary shadow-sm">
-                    <i class="bi bi-plus-lg"></i> Thêm Phân Công Mới
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-action="Create" asp-route-loId="@loId" class="btn btn-farm-primary btn-sm shadow-sm">
+                    <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Thêm phân công mới
                 </a>
             </div>
         }
     </div>
 
-    <!-- Navigation Tabs -->
-    <ul class="nav nav-pills mb-4 gap-2 border-bottom pb-3" id="phanCongTab" role="tablist">
+    <!-- 4 KPI Cards tổng quan nhân sự & ca trực -->
+    <div class="report-kpi-grid mb-3">
+        <article class="report-kpi-card report-kpi-card--featured">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Lô đang trực</span>
+                <span class="report-kpi-icon report-kpi-icon--primary" aria-hidden="true">
+                    <i class="bi bi-diagram-3"></i>
+                </span>
+            </div>
+            <div class="report-kpi-value">
+                @coveredBatches/@totalBatches
+                <span class="report-kpi-unit">lô đủ người</span>
+            </div>
+            <div class="report-kpi-meta">
+                <span>@(gapBatches == 0 ? "Đủ Quản lý & Nhân viên" : $"Còn {gapBatches} lô thiếu vị trí")</span>
+                <span class="badge bg-white text-success border border-success-subtle">@totalBatches lô</span>
+            </div>
+        </article>
+
+        <article class="report-kpi-card">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Phân công hiệu lực</span>
+                <span class="report-kpi-icon report-kpi-icon--info" aria-hidden="true">
+                    <i class="bi bi-person-check"></i>
+                </span>
+            </div>
+            <div class="report-kpi-value">
+                @activeCount
+                <span class="report-kpi-unit">lượt</span>
+            </div>
+            <div class="report-kpi-meta">
+                <span>Tổng lịch sử: @totalAssignments lượt</span>
+                <span>@historyCount đã kết thúc</span>
+            </div>
+        </article>
+
+        @if (isChuTrai || isQuanLy)
+        {
+            <article class="report-kpi-card">
+                <div class="report-kpi-head">
+                    <span class="report-kpi-label">Nhân sự đang trực</span>
+                    <span class="report-kpi-icon" aria-hidden="true">
+                        <i class="bi bi-person-vcard text-primary"></i>
+                    </span>
+                </div>
+                <div class="report-kpi-value">
+                    @activeStaff/@totalStaff
+                    <span class="report-kpi-unit">người</span>
+                </div>
+                <div class="report-kpi-meta">
+                    <span>Đang rảnh: @(Math.Max(0, totalStaff - activeStaff)) người</span>
+                </div>
+            </article>
+
+            <article class="report-kpi-card">
+                <div class="report-kpi-head">
+                    <span class="report-kpi-label">Cảnh báo tải cao (&gt;3 lô)</span>
+                    <span class="report-kpi-icon @(highLoadStaff > 0 ? "report-kpi-icon--warning" : "report-kpi-icon--primary")" aria-hidden="true">
+                        <i class="bi @(highLoadStaff > 0 ? "bi-exclamation-triangle" : "bi-check2-circle")"></i>
+                    </span>
+                </div>
+                <div class="report-kpi-value @(highLoadStaff > 0 ? "text-warning-emphasis" : "text-success")">
+                    @highLoadStaff
+                    <span class="report-kpi-unit">người</span>
+                </div>
+                <div class="report-kpi-meta">
+                    <span>@(highLoadStaff > 0 ? "Nên cân đối bàn giao bớt lô" : "Tải công việc đang cân bằng")</span>
+                </div>
+            </article>
+        }
+        else
+        {
+            <article class="report-kpi-card">
+                <div class="report-kpi-head">
+                    <span class="report-kpi-label">Lô đang trực của tôi</span>
+                    <span class="report-kpi-icon report-kpi-icon--primary" aria-hidden="true">
+                        <i class="bi bi-house-check"></i>
+                    </span>
+                </div>
+                <div class="report-kpi-value">
+                    @totalBatches
+                    <span class="report-kpi-unit">lô</span>
+                </div>
+                <div class="report-kpi-meta">
+                    <span>Đang trong thời hạn phân công</span>
+                </div>
+            </article>
+
+            <article class="report-kpi-card">
+                <div class="report-kpi-head">
+                    <span class="report-kpi-label">Lịch sử bàn giao</span>
+                    <span class="report-kpi-icon" aria-hidden="true">
+                        <i class="bi bi-clock-history text-secondary"></i>
+                    </span>
+                </div>
+                <div class="report-kpi-value">
+                    @historyCount
+                    <span class="report-kpi-unit">ca cũ</span>
+                </div>
+                <div class="report-kpi-meta">
+                    <span>Lưu vết đầy đủ thời điểm bàn giao</span>
+                </div>
+            </article>
+        }
+    </div>
+
+    <!-- Segmented Navigation Tabs -->
+    <ul class="nav journal-tabs" id="phanCongTab" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link active fw-semibold d-flex align-items-center gap-2" id="diagram-tab" data-bs-toggle="pill" data-bs-target="#tabDiagram" type="button" role="tab" aria-controls="tabDiagram" aria-selected="true">
-                <i class="bi bi-diagram-3 text-success"></i> Sơ đồ phân công trực quan
-                <span class="badge bg-success-subtle text-success">@Model.SoDoPhanCong.Count lô</span>
+            <button class="nav-link active" id="diagram-tab" data-bs-toggle="pill" data-bs-target="#tabDiagram" type="button" role="tab" aria-controls="tabDiagram" aria-selected="true">
+                <i class="bi bi-diagram-3" aria-hidden="true"></i>
+                <span>Sơ đồ phân công</span>
+                <span class="journal-tab-count">@totalBatches</span>
             </button>
         </li>
         @if (isChuTrai || isQuanLy)
         {
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold d-flex align-items-center gap-2" id="workload-tab" data-bs-toggle="pill" data-bs-target="#tabWorkload" type="button" role="tab" aria-controls="tabWorkload" aria-selected="false">
-                    <i class="bi bi-person-vcard text-primary"></i> Danh sách & Tải công việc
-                    <span class="badge bg-light text-muted border">@Model.TaiCongViecNhanSu.Count người</span>
+                <button class="nav-link" id="workload-tab" data-bs-toggle="pill" data-bs-target="#tabWorkload" type="button" role="tab" aria-controls="tabWorkload" aria-selected="false">
+                    <i class="bi bi-person-vcard" aria-hidden="true"></i>
+                    <span>Tải công việc</span>
+                    <span class="journal-tab-count">@totalStaff</span>
                 </button>
             </li>
         }
         <li class="nav-item" role="presentation">
-            <button class="nav-link fw-semibold d-flex align-items-center gap-2" id="table-tab" data-bs-toggle="pill" data-bs-target="#tabTable" type="button" role="tab" aria-controls="tabTable" aria-selected="false">
-                <i class="bi bi-journal-text text-warning"></i> Bảng phân công & Lịch sử
-                <span class="badge bg-light text-muted border">@totalAssignments lượt</span>
+            <button class="nav-link" id="table-tab" data-bs-toggle="pill" data-bs-target="#tabTable" type="button" role="tab" aria-controls="tabTable" aria-selected="false">
+                <i class="bi bi-journal-text" aria-hidden="true"></i>
+                <span>Bảng &amp; Lịch sử</span>
+                <span class="journal-tab-count">@totalAssignments</span>
             </button>
         </li>
     </ul>
 
     <!-- Tab Contents -->
     <div class="tab-content" id="phanCongTabContent">
-        <!-- TAB 1: SƠ ĐỒ PHÂN CÔNG TRỰC QUAN (Mục 7) -->
+        <!-- TAB 1: SƠ ĐỒ PHÂN CÔNG TRỰC QUAN -->
         <div class="tab-pane fade show active" id="tabDiagram" role="tabpanel" aria-labelledby="diagram-tab">
             @if (!Model.SoDoPhanCong.Any())
             {
                 <div class="card-modern p-5 text-center text-muted">
-                    <i class="bi bi-diagram-3 fs-1 text-muted d-block mb-2"></i>
-                    <h5 class="fw-bold">Chưa có lô nuôi đang hoạt động</h5>
+                    <i class="bi bi-diagram-3 fs-1 text-muted d-block mb-2" aria-hidden="true"></i>
+                    <h2 class="h5 fw-bold text-dark">Chưa có lô nuôi đang hoạt động</h2>
                     <p class="small text-muted mb-3">Tạo lô nuôi và phân công Quản lý/Nhân viên để xem sơ đồ trực quan.</p>
                     @if (isChuTrai)
                     {
@@ -74,158 +203,218 @@
             }
             else
             {
-                <div class="row g-3">
+                <div class="ledger-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2" id="rosterFilterBar">
+                    <div class="ledger-segment" role="group" aria-label="Lọc sơ đồ phân công theo tình trạng nhân sự">
+                        <button type="button" class="ledger-segment-btn is-active" data-roster-filter="all" aria-pressed="true">
+                            Tất cả <span class="ledger-segment-count">@totalBatches</span>
+                        </button>
+                        <button type="button" class="ledger-segment-btn" data-roster-filter="covered" aria-pressed="false">
+                            Đủ nhân sự <span class="ledger-segment-count">@coveredBatches</span>
+                        </button>
+                        <button type="button" class="ledger-segment-btn" data-roster-filter="gap" aria-pressed="false">
+                            Thiếu vị trí <span class="ledger-segment-count">@gapBatches</span>
+                        </button>
+                    </div>
+
+                    <div class="ledger-search-wrap">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <input type="search" class="form-control form-control-sm ledger-search-input"
+                               data-roster-search
+                               placeholder="Tìm mã lô, chuồng, người phụ trách..."
+                               aria-label="Tìm kiếm trong sơ đồ phân công" />
+                    </div>
+                </div>
+
+                <div class="roster-grid" id="rosterGrid">
                     @foreach (var batch in Model.SoDoPhanCong)
                     {
-                        <div class="col-md-6 col-xl-4">
-                            <div class="card-modern h-100 shadow-sm border">
-                                <div class="card-header-modern bg-light bg-opacity-50">
-                                    <div>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <span class="badge bg-success-subtle text-success fs-6 fw-bold">@batch.MaLo</span>
-                                            <span class="badge bg-light text-muted border">@batch.TenChuong</span>
-                                        </div>
-                                        <small class="text-muted d-block mt-1">
-                                            Tồn đàn: <strong class="text-dark">@batch.SoHeoHienTai con</strong> / Sức chứa: @batch.SucChuaChuong con
-                                        </small>
-                                    </div>
-                                    @if (isChuTrai || isQuanLy)
-                                    {
-                                        <a asp-action="Create" asp-route-loId="@batch.LoId" class="btn btn-sm btn-light border text-success" title="Thêm phân công vào lô này">
-                                            <i class="bi bi-person-plus"></i>
+                        bool hasGap = batch.QuanLyPhuTrach == null || !batch.NhanVienPhuTrach.Any();
+                        double fillPct = batch.SucChuaChuong > 0 ? Math.Clamp(batch.SoHeoHienTai * 100.0 / batch.SucChuaChuong, 0, 100) : 0;
+                        string fillClass = batch.SucChuaChuong > 0 && batch.SoHeoHienTai > batch.SucChuaChuong
+                            ? "ledger-capacity-fill--danger"
+                            : fillPct >= 90 ? "ledger-capacity-fill--warn" : "";
+                        var staffNames = string.Join(" ", batch.NhanVienPhuTrach.Select(s => s.TenNguoiDung));
+                        var searchText = $"{batch.MaLo} {batch.TenChuong} {batch.QuanLyPhuTrach?.TenNguoiDung} {staffNames}".ToLowerInvariant();
+
+                        <article class="roster-card @(hasGap ? "roster-card--gap" : "")"
+                                 data-roster-card
+                                 data-roster-state="@(hasGap ? "gap" : "covered")"
+                                 data-roster-search-text="@searchText">
+                            <div class="roster-card-head">
+                                <div class="min-w-0 flex-grow-1">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@batch.LoId" class="fw-bold text-success text-decoration-none">
+                                            @batch.MaLo
                                         </a>
+                                        <span class="badge bg-white text-secondary border" style="font-size: 0.72rem;">@batch.TenChuong</span>
+                                    </div>
+                                    <div class="small text-muted mt-1 d-flex align-items-center justify-content-between gap-2">
+                                        <span>Tồn đàn: <strong class="text-dark">@batch.SoHeoHienTai.ToString("N0")</strong> / @batch.SucChuaChuong.ToString("N0") con</span>
+                                        <span class="small">@fillPct.ToString("0")%</span>
+                                    </div>
+                                    @if (batch.SucChuaChuong > 0)
+                                    {
+                                        <div class="ledger-capacity-bar" role="progressbar" aria-valuenow="@fillPct" aria-valuemin="0" aria-valuemax="100" aria-label="Tỷ lệ lấp đầy lô @batch.MaLo">
+                                            <div class="ledger-capacity-fill @fillClass" style="width: @fillPct.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                                        </div>
                                     }
                                 </div>
-                                <div class="card-body-modern p-3">
-                                    <!-- Quản lý phụ trách -->
-                                    <div class="mb-3 p-2 rounded-3 bg-light border">
-                                        <div class="d-flex align-items-center justify-content-between mb-1">
-                                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.7rem;">
-                                                <i class="bi bi-person-badge text-primary me-1"></i>Quản lý phụ trách:
-                                            </span>
-                                            @if (batch.QuanLyPhuTrach != null)
-                                            {
-                                                <span class="badge bg-primary-subtle text-primary" style="font-size: 0.65rem;">QUẢN LÝ CHÍNH</span>
-                                            }
-                                        </div>
+                                @if (isChuTrai || isQuanLy)
+                                {
+                                    <a asp-action="Create" asp-route-loId="@batch.LoId"
+                                       class="btn btn-sm btn-light border text-success flex-shrink-0"
+                                       title="Thêm phân công vào lô @batch.MaLo"
+                                       aria-label="Thêm phân công vào lô @batch.MaLo">
+                                        <i class="bi bi-person-plus" aria-hidden="true"></i>
+                                    </a>
+                                }
+                            </div>
+
+                            <div class="roster-card-body">
+                                <!-- Quản lý phụ trách -->
+                                <div>
+                                    <div class="roster-section-title">
+                                        <span><i class="bi bi-person-badge text-primary me-1" aria-hidden="true"></i>Quản lý phụ trách</span>
                                         @if (batch.QuanLyPhuTrach != null)
                                         {
-                                            var managerAvatarVer = AvatarStore.GetVersion(batch.QuanLyPhuTrach.NguoiDungId);
-                                            <div class="d-flex align-items-center gap-2 mt-1">
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.65rem;">Quản lý chính</span>
+                                        }
+                                    </div>
+                                    @if (batch.QuanLyPhuTrach != null)
+                                    {
+                                        var managerAvatarVer = AvatarStore.GetVersion(batch.QuanLyPhuTrach.NguoiDungId);
+                                        <div class="roster-person roster-person--manager">
+                                            <div class="d-flex align-items-center gap-2 min-w-0">
                                                 @if (managerAvatarVer.HasValue)
                                                 {
                                                     <img src="@Url.Action("Avatar", "Home", new { userId = batch.QuanLyPhuTrach.NguoiDungId, v = managerAvatarVer.Value })"
                                                          alt="@batch.QuanLyPhuTrach.TenNguoiDung"
-                                                         class="rounded-circle object-fit-cover flex-shrink-0 border"
-                                                         style="width: 28px; height: 28px;" />
+                                                         class="roster-avatar" />
                                                 }
                                                 else
                                                 {
-                                                    <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 28px; height: 28px; font-size: 0.8rem;">
+                                                    <div class="roster-avatar-fallback roster-avatar-fallback--manager">
                                                         @(batch.QuanLyPhuTrach.TenNguoiDung?.Length > 0 ? batch.QuanLyPhuTrach.TenNguoiDung[..1].ToUpper() : "Q")
                                                     </div>
                                                 }
-                                                <div class="flex-grow-1 min-w-0">
-                                                    <div class="fw-bold text-dark text-truncate small">@batch.QuanLyPhuTrach.TenNguoiDung</div>
-                                                    <small class="text-muted" style="font-size: 0.7rem;">Từ: @batch.QuanLyPhuTrach.TuLuc.ToString("dd/MM/yyyy")</small>
+                                                <div class="min-w-0">
+                                                    <div class="fw-bold text-dark small text-truncate">@batch.QuanLyPhuTrach.TenNguoiDung</div>
+                                                    <small class="text-muted d-block" style="font-size: 0.72rem;">Từ @batch.QuanLyPhuTrach.TuLuc.ToString("dd/MM/yyyy")</small>
                                                 </div>
                                             </div>
-                                        }
-                                        else
-                                        {
-                                            <div class="text-muted small fst-italic py-1">
-                                                <i class="bi bi-exclamation-circle me-1 text-warning"></i>Chưa phân công quản lý
-                                            </div>
-                                        }
-                                    </div>
-
-                                    <!-- Nhân viên trực tiếp -->
-                                    <div>
-                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                            <span class="small text-muted fw-bold text-uppercase" style="font-size: 0.7rem;">
-                                                <i class="bi bi-people text-success me-1"></i>Nhân viên chăm sóc (@batch.NhanVienPhuTrach.Count):
-                                            </span>
+                                            @if (isChuTrai)
+                                            {
+                                                <button type="button" class="btn btn-sm btn-light border text-primary flex-shrink-0"
+                                                        data-bs-toggle="modal" data-bs-target="#handoverModal"
+                                                        data-id="@batch.QuanLyPhuTrach.PhanCongId"
+                                                        data-user="@batch.QuanLyPhuTrach.TenNguoiDung"
+                                                        data-lo="@batch.MaLo"
+                                                        title="Bàn giao quản lý phụ trách lô @batch.MaLo"
+                                                        aria-label="Bàn giao quản lý @batch.QuanLyPhuTrach.TenNguoiDung tại lô @batch.MaLo">
+                                                    <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                                                </button>
+                                            }
                                         </div>
-                                        @if (!batch.NhanVienPhuTrach.Any())
-                                        {
-                                            <div class="text-muted small fst-italic p-2 rounded-2 bg-light bg-opacity-50">
-                                                Chưa có nhân viên trong ca trực hiện tại.
-                                            </div>
-                                        }
-                                        else
-                                        {
-                                            <div class="d-flex flex-column gap-2">
-                                                @foreach (var staff in batch.NhanVienPhuTrach)
-                                                {
-                                                    var staffAvatarVer = AvatarStore.GetVersion(staff.NguoiDungId);
-                                                    <div class="d-flex align-items-center justify-content-between p-2 rounded-2 border bg-white">
-                                                        <div class="d-flex align-items-center gap-2 min-w-0">
-                                                            @if (staffAvatarVer.HasValue)
-                                                            {
-                                                                <img src="@Url.Action("Avatar", "Home", new { userId = staff.NguoiDungId, v = staffAvatarVer.Value })"
-                                                                     alt="@staff.TenNguoiDung"
-                                                                     class="rounded-circle object-fit-cover flex-shrink-0 border"
-                                                                     style="width: 26px; height: 26px;" />
-                                                            }
-                                                            else
-                                                            {
-                                                                <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 26px; height: 26px; font-size: 0.75rem;">
-                                                                    @(staff.TenNguoiDung?.Length > 0 ? staff.TenNguoiDung[..1].ToUpper() : "N")
-                                                                </div>
-                                                            }
-                                                            <div class="text-truncate">
-                                                                <div class="fw-semibold text-dark small text-truncate">@staff.TenNguoiDung</div>
-                                                                <small class="text-muted" style="font-size: 0.68rem;">Từ: @staff.TuLuc.ToString("dd/MM") @(staff.DenLuc.HasValue ? $"➔ {staff.DenLuc.Value.ToString("dd/MM")}" : "➔ Nay")</small>
-                                                            </div>
-                                                        </div>
-                                                        @if (isQuanLy && !isChuTrai)
-                                                        {
-                                                            <button type="button" class="btn btn-sm btn-light border text-primary py-0 px-2"
-                                                                    data-bs-toggle="modal" data-bs-target="#handoverModal"
-                                                                    data-id="@staff.PhanCongId" data-user="@staff.TenNguoiDung" data-lo="@batch.MaLo"
-                                                                    title="Bàn giao ca trực"
-                                                                    aria-label="Bàn giao ca trực của @staff.TenNguoiDung tại lô @batch.MaLo">
-                                                                <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
-                                                            </button>
-                                                        }
-                                                    </div>
-                                                }
-                                            </div>
-                                        }
+                                    }
+                                    else
+                                    {
+                                        <div class="roster-empty-slot">
+                                            <i class="bi bi-exclamation-circle text-warning-emphasis me-1" aria-hidden="true"></i>Chưa phân công quản lý
+                                        </div>
+                                    }
+                                </div>
+
+                                <!-- Nhân viên trực tiếp -->
+                                <div>
+                                    <div class="roster-section-title">
+                                        <span><i class="bi bi-people text-success me-1" aria-hidden="true"></i>Nhân viên chăm sóc</span>
+                                        <span class="badge bg-light text-secondary border" style="font-size: 0.68rem;">@batch.NhanVienPhuTrach.Count người</span>
                                     </div>
+                                    @if (!batch.NhanVienPhuTrach.Any())
+                                    {
+                                        <div class="roster-empty-slot">
+                                            Chưa có nhân viên trong ca trực hiện tại.
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="d-flex flex-column gap-2">
+                                            @foreach (var staff in batch.NhanVienPhuTrach)
+                                            {
+                                                var staffAvatarVer = AvatarStore.GetVersion(staff.NguoiDungId);
+                                                <div class="roster-person">
+                                                    <div class="d-flex align-items-center gap-2 min-w-0">
+                                                        @if (staffAvatarVer.HasValue)
+                                                        {
+                                                            <img src="@Url.Action("Avatar", "Home", new { userId = staff.NguoiDungId, v = staffAvatarVer.Value })"
+                                                                 alt="@staff.TenNguoiDung"
+                                                                 class="roster-avatar" />
+                                                        }
+                                                        else
+                                                        {
+                                                            <div class="roster-avatar-fallback roster-avatar-fallback--staff">
+                                                                @(staff.TenNguoiDung?.Length > 0 ? staff.TenNguoiDung[..1].ToUpper() : "N")
+                                                            </div>
+                                                        }
+                                                        <div class="min-w-0">
+                                                            <div class="fw-semibold text-dark small text-truncate">@staff.TenNguoiDung</div>
+                                                            <small class="text-muted d-block" style="font-size: 0.7rem;">
+                                                                @staff.TuLuc.ToString("dd/MM") @(staff.DenLuc.HasValue ? $"→ {staff.DenLuc.Value:dd/MM}" : "→ Nay")
+                                                            </small>
+                                                        </div>
+                                                    </div>
+                                                    @if (isQuanLy && !isChuTrai)
+                                                    {
+                                                        <button type="button" class="btn btn-sm btn-light border text-primary flex-shrink-0"
+                                                                data-bs-toggle="modal" data-bs-target="#handoverModal"
+                                                                data-id="@staff.PhanCongId" data-user="@staff.TenNguoiDung" data-lo="@batch.MaLo"
+                                                                title="Bàn giao ca trực"
+                                                                aria-label="Bàn giao ca trực của @staff.TenNguoiDung tại lô @batch.MaLo">
+                                                            <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                                                        </button>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
                                 </div>
                             </div>
-                        </div>
+                        </article>
                     }
+                </div>
+
+                <div class="card-modern p-4 text-center text-muted d-none" data-roster-empty>
+                    <i class="bi bi-funnel fs-4 d-block mb-1" aria-hidden="true"></i>
+                    Không có lô nuôi nào khớp bộ lọc hiện tại.
                 </div>
             }
         </div>
 
         @if (isChuTrai || isQuanLy)
         {
-            <!-- TAB 2: DANH SÁCH NHÂN SỰ & TẢI CÔNG VIỆC (Mục 6) -->
+            <!-- TAB 2: DANH SÁCH NHÂN SỰ & TẢI CÔNG VIỆC -->
             <div class="tab-pane fade" id="tabWorkload" role="tabpanel" aria-labelledby="workload-tab">
-                <div class="card-modern shadow-sm">
-                    <div class="card-header-modern">
-                        <div>
-                            <span class="eyebrow">CÂN BẰNG TẢI TRANG TRẠI</span>
-                            <h5 class="card-title-modern text-dark">
-                                <i class="bi bi-person-check text-success"></i>
-                                <span>Thống Kê Tải Công Việc Nhân Sự</span>
-                            </h5>
+                <div class="card-modern">
+                    <div class="card-header-modern flex-wrap gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <h2 class="h6 card-title-modern mb-0">
+                                <i class="bi bi-person-check text-success" aria-hidden="true"></i>
+                                <span>Thống kê tải công việc nhân sự</span>
+                            </h2>
+                            <span class="badge bg-light text-secondary border">@totalStaff người</span>
                         </div>
-                        <span class="text-muted small">Dựa trên các phân công đang có hiệu lực</span>
+                        <span class="text-muted small">Tính theo các phân công đang hiệu lực · Chuẩn tối đa 3 lô/người</span>
                     </div>
                     <div class="table-responsive-modern">
-                        <table class="table-farm mb-0">
+                        <table class="table-farm journal-table mb-0">
                             <thead>
                                 <tr>
-                                    <th>HỌ VÀ TÊN / EMAIL</th>
-                                    <th>VAI TRÒ</th>
-                                    <th class="text-center">SỐ LÔ ĐANG PHỤ TRÁCH</th>
-                                    <th>CÁC LÔ ĐANG TRỰC</th>
-                                    <th class="text-center">ĐÁNH GIÁ TẢI</th>
-                                    <th class="text-end">THAO TÁC</th>
+                                    <th>Nhân sự</th>
+                                    <th>Vai trò</th>
+                                    <th class="text-center">Số lô trực</th>
+                                    <th>Các lô đang phụ trách</th>
+                                    <th class="text-center">Đánh giá tải</th>
+                                    <th class="text-end">Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -235,6 +424,8 @@
                                     var workloadInitial = !string.IsNullOrWhiteSpace(staff.HoTen)
                                         ? staff.HoTen.Trim()[..1].ToUpper()
                                         : (!string.IsNullOrWhiteSpace(staff.UserName) ? staff.UserName.Trim()[..1].ToUpper() : "U");
+                                    var isManagerRole = staff.Role == "Quản lý";
+                                    var loadBarPct = Math.Min(100, staff.SoLoDangPhuTrach * 25);
                                     <tr>
                                         <td>
                                             <div class="d-flex align-items-center gap-2">
@@ -242,13 +433,11 @@
                                                 {
                                                     <img src="@Url.Action("Avatar", "Home", new { userId = staff.UserId, v = workloadAvatarVer.Value })"
                                                          alt="@staff.HoTen"
-                                                         class="rounded-circle object-fit-cover flex-shrink-0 border"
-                                                         style="width: 32px; height: 32px;" />
+                                                         class="roster-avatar" />
                                                 }
                                                 else
                                                 {
-                                                    <div class="rounded-circle @(staff.Role == "Quản lý" ? "bg-primary text-white" : "bg-success-subtle text-success") d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
-                                                         style="width: 32px; height: 32px; font-size: 0.8rem;">
+                                                    <div class="roster-avatar-fallback @(isManagerRole ? "roster-avatar-fallback--manager" : "roster-avatar-fallback--staff")">
                                                         @workloadInitial
                                                     </div>
                                                 }
@@ -259,14 +448,17 @@
                                             </div>
                                         </td>
                                         <td>
-                                            <span class="badge @(staff.Role == "Quản lý" ? "bg-primary" : "bg-success") text-white">
+                                            <span class="badge @(isManagerRole ? "bg-primary-subtle text-primary border border-primary-subtle" : "bg-success-subtle text-success border border-success-subtle")">
                                                 @staff.Role
                                             </span>
                                         </td>
                                         <td class="text-center">
-                                            <span class="fw-bold fs-6 @(staff.SoLoDangPhuTrach > 0 ? "text-success" : "text-muted")">
+                                            <span class="fw-bold @(staff.SoLoDangPhuTrach > 3 ? "text-warning-emphasis" : (staff.SoLoDangPhuTrach > 0 ? "text-success" : "text-muted"))">
                                                 @staff.SoLoDangPhuTrach
                                             </span> <span class="text-muted small">lô</span>
+                                            <div class="roster-load-bar" aria-hidden="true">
+                                                <div class="roster-load-fill @(staff.SoLoDangPhuTrach > 3 ? "roster-load-fill--high" : "")" style="width: @loadBarPct%"></div>
+                                            </div>
                                         </td>
                                         <td>
                                             @if (staff.DanhSachMaLo.Any())
@@ -274,7 +466,7 @@
                                                 <div class="d-flex flex-wrap gap-1">
                                                     @foreach (var code in staff.DanhSachMaLo)
                                                     {
-                                                        <span class="badge bg-light text-dark border">@code</span>
+                                                        <span class="badge bg-light text-dark border fw-normal">@code</span>
                                                     }
                                                 </div>
                                             }
@@ -286,20 +478,20 @@
                                         <td class="text-center">
                                             @if (staff.SoLoDangPhuTrach == 0)
                                             {
-                                                <span class="badge bg-light text-muted border">Đang rảnh</span>
+                                                <span class="badge bg-light text-secondary border">Đang rảnh</span>
                                             }
                                             else if (staff.SoLoDangPhuTrach <= 3)
                                             {
-                                                <span class="badge-status active"><i class="bi bi-check-circle"></i> Tải tiêu chuẩn</span>
+                                                <span class="badge-status active"><i class="bi bi-check-circle" aria-hidden="true"></i> Tiêu chuẩn</span>
                                             }
                                             else
                                             {
-                                                <span class="badge-status pending"><i class="bi bi-exclamation-triangle"></i> Tải cao (>3 lô)</span>
+                                                <span class="badge-status pending"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Tải cao (&gt;3 lô)</span>
                                             }
                                         </td>
                                         <td class="text-end">
-                                            <a asp-action="Create" class="btn btn-sm btn-light border text-success">
-                                                <i class="bi bi-plus-circle me-1"></i> Giao lô
+                                            <a asp-action="Create" class="btn btn-sm btn-outline-success">
+                                                <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Giao lô
                                             </a>
                                         </td>
                                     </tr>
@@ -311,37 +503,54 @@
             </div>
         }
 
-        <!-- TAB 3: BẢNG PHÂN CÔNG & LỊCH SỬ (Mục 4 & Mục 8) -->
+        <!-- TAB 3: BẢNG PHÂN CÔNG & LỊCH SỬ -->
         <div class="tab-pane fade" id="tabTable" role="tabpanel" aria-labelledby="table-tab">
-            <!-- Filter Toolbar -->
-            <div class="filter-toolbar mb-3">
-                <div class="search-input-wrapper flex-grow-1" style="max-width: 360px;">
-                    <i class="bi bi-search" aria-hidden="true"></i>
-                    <input type="search" class="form-control" aria-label="Tìm người phụ trách hoặc lô nuôi" placeholder="Tìm người phụ trách, lô nuôi..." data-table-search="tablePhanCong">
+            <div class="card-modern" id="assignmentHistoryCard">
+                <div class="card-header-modern flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <h2 class="h6 card-title-modern mb-0">
+                            <i class="bi bi-journal-text text-success" aria-hidden="true"></i>
+                            <span>Danh sách phân công &amp; lịch sử bàn giao</span>
+                        </h2>
+                        <span class="badge bg-light text-secondary border" data-assign-visible-count>@totalAssignments / @totalAssignments lượt</span>
+                    </div>
                 </div>
-                <div class="d-flex align-items-center gap-2">
-                    <span class="badge bg-success-subtle text-success">Đang hiệu lực: <strong>@activeCount</strong></span>
-                    <span class="badge bg-light text-muted border">Lịch sử kết thúc: <strong>@historyCount</strong></span>
-                </div>
-            </div>
 
-            <!-- Modern Data Table -->
-            <div class="card-modern shadow-sm">
+                <div class="ledger-controls">
+                    <div class="ledger-segment" role="group" aria-label="Lọc bảng phân công theo trạng thái">
+                        <button type="button" class="ledger-segment-btn is-active" data-assign-filter="all" aria-pressed="true">
+                            Tất cả <span class="ledger-segment-count">@totalAssignments</span>
+                        </button>
+                        <button type="button" class="ledger-segment-btn" data-assign-filter="active" aria-pressed="false">
+                            Đang hiệu lực <span class="ledger-segment-count">@activeCount</span>
+                        </button>
+                        <button type="button" class="ledger-segment-btn" data-assign-filter="ended" aria-pressed="false">
+                            Đã kết thúc <span class="ledger-segment-count">@historyCount</span>
+                        </button>
+                    </div>
+
+                    <div class="ledger-search-wrap">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <input type="search" class="form-control form-control-sm ledger-search-input"
+                               data-assign-search
+                               aria-label="Tìm người phụ trách hoặc lô nuôi"
+                               placeholder="Tìm người phụ trách, lô nuôi, chuồng...">
+                    </div>
+                </div>
+
                 <div class="table-responsive-modern">
-                    <table class="table-farm mb-0" id="tablePhanCong">
+                    <table class="table-farm journal-table mb-0" id="tablePhanCong">
                         <thead>
                             <tr>
-                                <th>LÔ NUÔI</th>
-                                <th>CHUỒNG</th>
-                                <th>NGƯỜI PHỤ TRÁCH</th>
-                                <th>VAI TRÒ</th>
-                                <th>BẮT ĐẦU</th>
-                                <th>KẾT THÚC</th>
-                                <th class="text-center">TRẠNG THÁI</th>
-                                <th>GHI CHÚ</th>
+                                <th>Lô nuôi / Chuồng</th>
+                                <th>Người phụ trách</th>
+                                <th>Vai trò</th>
+                                <th>Thời gian trực</th>
+                                <th class="text-center">Trạng thái</th>
+                                <th>Ghi chú</th>
                                 @if (isChuTrai || isQuanLy)
                                 {
-                                    <th class="text-end">THAO TÁC</th>
+                                    <th class="text-end">Thao tác</th>
                                 }
                             </tr>
                         </thead>
@@ -349,58 +558,66 @@
                             @if (!Model.DanhSachPhanCong.Any())
                             {
                                 <tr>
-                                    <td colspan="9" class="text-center py-5 text-muted">
-                                        <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
+                                    <td colspan="@(isChuTrai || isQuanLy ? 7 : 6)" class="text-center py-5 text-muted">
+                                        <i class="bi bi-inbox fs-2 d-block mb-2 text-muted" aria-hidden="true"></i>
                                         Không có dữ liệu phân công nào trong phạm vi quyền hạn của bạn.
                                     </td>
                                 </tr>
                             }
                             @foreach (var item in Model.DanhSachPhanCong)
                             {
-                                <tr>
+                                var historyAvatarVer = AvatarStore.GetVersion(item.NguoiDungId);
+                                var isRowManager = item.VaiTroNguoiDung?.Contains("QUANLY", StringComparison.OrdinalIgnoreCase) == true
+                                    || item.VaiTroNguoiDung?.Contains("Quản lý", StringComparison.OrdinalIgnoreCase) == true;
+                                var historyInitial = !string.IsNullOrWhiteSpace(item.TenNguoiDung)
+                                    ? item.TenNguoiDung.Trim()[..1].ToUpper()
+                                    : "U";
+                                var rowState = item.DangHieuLuc ? "active" : "ended";
+                                var rowSearch = $"{item.MaLo} {item.TenChuong} {item.TenNguoiDung} {item.EmailNguoiDung} {item.GhiChu}".ToLowerInvariant();
+
+                                <tr data-assign-row data-assign-state="@rowState" data-assign-search-text="@rowSearch">
                                     <td>
-                                        <span class="fw-bold text-success">@item.MaLo</span>
+                                        <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@item.LoId" class="fw-bold text-success text-decoration-none d-block">
+                                            @item.MaLo
+                                        </a>
+                                        <small class="text-muted">@item.TenChuong</small>
                                     </td>
-                                    <td>@item.TenChuong</td>
                                     <td>
-                                        @{
-                                            var historyAvatarVer = AvatarStore.GetVersion(item.NguoiDungId);
-                                            var isHistoryManager = item.VaiTroNguoiDung?.Contains("Quản lý") == true;
-                                            var historyInitial = !string.IsNullOrWhiteSpace(item.TenNguoiDung)
-                                                ? item.TenNguoiDung.Trim()[..1].ToUpper()
-                                                : "U";
-                                        }
                                         <div class="d-flex align-items-center gap-2">
                                             @if (historyAvatarVer.HasValue)
                                             {
                                                 <img src="@Url.Action("Avatar", "Home", new { userId = item.NguoiDungId, v = historyAvatarVer.Value })"
                                                      alt="@item.TenNguoiDung"
-                                                     class="rounded-circle object-fit-cover flex-shrink-0 border"
-                                                     style="width: 28px; height: 28px;" />
+                                                     class="roster-avatar" />
                                             }
                                             else
                                             {
-                                                <div class="rounded-circle @(isHistoryManager ? "bg-primary text-white" : "bg-success-subtle text-success") d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
-                                                     style="width: 28px; height: 28px; font-size: 0.75rem;">
+                                                <div class="roster-avatar-fallback @(isRowManager ? "roster-avatar-fallback--manager" : "roster-avatar-fallback--staff")">
                                                     @historyInitial
                                                 </div>
                                             }
                                             <div class="min-w-0">
                                                 <div class="fw-semibold text-dark">@item.TenNguoiDung</div>
-                                                <div class="text-muted small" style="font-size: 0.75rem;">@item.EmailNguoiDung</div>
+                                                <div class="text-muted small" style="font-size: 0.74rem;">@item.EmailNguoiDung</div>
                                             </div>
                                         </div>
                                     </td>
                                     <td>
-                                        <span class="badge bg-light text-dark border">@item.VaiTroNguoiDung</span>
+                                        <span class="badge @(isRowManager ? "bg-primary-subtle text-primary border border-primary-subtle" : "bg-success-subtle text-success border border-success-subtle")">
+                                            @FormatRoleLabel(item.VaiTroNguoiDung)
+                                        </span>
                                     </td>
-                                    <td>@item.TuLuc.ToString("dd/MM/yyyy HH:mm")</td>
-                                    <td>@(item.DenLuc.HasValue ? item.DenLuc.Value.ToString("dd/MM/yyyy HH:mm") : "—")</td>
+                                    <td>
+                                        <div class="small fw-semibold text-dark">@item.TuLuc.ToString("dd/MM/yyyy HH:mm")</div>
+                                        <div class="small text-muted" style="font-size: 0.74rem;">
+                                            @(item.DenLuc.HasValue ? $"Đến {item.DenLuc.Value:dd/MM/yyyy HH:mm}" : "Đến hiện tại")
+                                        </div>
+                                    </td>
                                     <td class="text-center">
                                         @if (item.DangHieuLuc)
                                         {
                                             <span class="badge-status active">
-                                                <i class="bi bi-check-circle"></i> Đang hiệu lực
+                                                <i class="bi bi-check-circle" aria-hidden="true"></i> Hiệu lực
                                             </span>
                                         }
                                         else
@@ -410,7 +627,7 @@
                                             </span>
                                         }
                                     </td>
-                                    <td class="small text-muted" style="max-width: 200px;">
+                                    <td class="small text-muted" style="max-width: 220px;">
                                         @(string.IsNullOrWhiteSpace(item.GhiChu) ? "—" : item.GhiChu)
                                     </td>
                                     @if (isChuTrai || isQuanLy)
@@ -418,8 +635,6 @@
                                         <td class="text-end">
                                             @if (item.DangHieuLuc)
                                             {
-                                                var isRowManager = item.VaiTroNguoiDung?.Contains("QUANLY", StringComparison.OrdinalIgnoreCase) == true
-                                                    || item.VaiTroNguoiDung?.Contains("Quản lý", StringComparison.OrdinalIgnoreCase) == true;
                                                 var canHandoverRow = (isChuTrai && isRowManager) || (isQuanLy && !isChuTrai && !isRowManager);
                                                 var canEndRow = isChuTrai || (isQuanLy && !isRowManager);
                                                 @if (canHandoverRow || canEndRow)
@@ -431,7 +646,7 @@
                                                                     data-bs-toggle="modal" data-bs-target="#handoverModal"
                                                                     data-id="@item.PhanCongId" data-user="@item.TenNguoiDung" data-lo="@item.MaLo"
                                                                     title="Bàn giao trách nhiệm">
-                                                                <i class="bi bi-arrow-left-right me-1"></i> Bàn giao
+                                                                <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>Bàn giao
                                                             </button>
                                                         }
                                                         @if (canEndRow)
@@ -452,6 +667,7 @@
                                             else if (isChuTrai && item.TuLuc > DateTime.Now)
                                             {
                                                 <form asp-action="CancelScheduledAssignment" asp-route-id="@item.PhanCongId" method="post" class="d-inline">
+                                                    @Html.AntiForgeryToken()
                                                     <button type="submit" class="btn btn-sm btn-outline-danger"
                                                             data-review-message="Hủy lịch phân công chưa bắt đầu?">Hủy lịch</button>
                                                 </form>
@@ -460,6 +676,12 @@
                                     }
                                 </tr>
                             }
+                            <tr class="d-none" data-assign-empty>
+                                <td colspan="@(isChuTrai || isQuanLy ? 7 : 6)" class="text-center py-4 text-muted">
+                                    <i class="bi bi-funnel fs-4 d-block mb-1" aria-hidden="true"></i>
+                                    Không có lượt phân công nào khớp bộ lọc hiện tại.
+                                </td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -472,26 +694,26 @@
 @if (isChuTrai || isQuanLy)
 {
     <div class="modal fade" id="handoverModal" tabindex="-1" aria-labelledby="handoverModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 shadow">
                 <form asp-action="Handover" method="post">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="oldPhanCongId" id="modalOldPhanCongId" />
                     <div class="modal-header bg-light">
-                        <h5 class="modal-title fw-bold" id="handoverModalLabel">
-                            <i class="bi bi-arrow-left-right text-success me-2"></i>Bàn Giao Ca Trực / Phụ Trách Lô
-                        </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <h2 class="modal-title h6 fw-bold mb-0" id="handoverModalLabel">
+                            <i class="bi bi-arrow-left-right text-success me-2" aria-hidden="true"></i>Bàn giao ca trực / phụ trách lô
+                        </h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
                     <div class="modal-body">
-                        <div class="p-3 bg-light rounded-3 mb-3 border">
+                        <div class="p-3 bg-light rounded-3 mb-3 border small">
                             <div class="mb-1">Lô nuôi: <strong id="modalBatchName" class="text-success"></strong></div>
                             <div>Người bàn giao hiện tại: <strong id="modalUserName" class="text-dark"></strong></div>
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-semibold text-secondary small">Người tiếp nhận bàn giao (*)</label>
-                            <select name="newNguoiDungId" class="form-select" required>
+                            <label for="handoverNewUser" class="form-label fw-semibold text-secondary small">Người tiếp nhận bàn giao (*)</label>
+                            <select id="handoverNewUser" name="newNguoiDungId" class="form-select" required>
                                 <option value="">@(isChuTrai ? "-- Chọn Quản lý tiếp nhận --" : "-- Chọn Nhân viên tiếp nhận --")</option>
                                 @foreach (var u in availableUsers)
                                 {
@@ -501,17 +723,17 @@
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-semibold text-secondary small">Nội dung / Ghi chú bàn giao</label>
-                            <textarea name="ghiChuBanGiao" rows="3" class="form-control" placeholder="Ghi chú về tình trạng đàn heo khi bàn giao..."></textarea>
+                            <label for="handoverNote" class="form-label fw-semibold text-secondary small">Nội dung / Ghi chú bàn giao</label>
+                            <textarea id="handoverNote" name="ghiChuBanGiao" rows="3" class="form-control" placeholder="Ghi chú về tình trạng đàn heo khi bàn giao..."></textarea>
                         </div>
 
                         <div class="alert alert-light border small text-muted mb-0">
-                            <strong>Nguyên tắc:</strong> Phân công của người hiện tại sẽ chốt thời gian kết thúc ngay bây giờ. Người tiếp nhận sẽ bắt đầu phân công mới ngay lập tức trong một giao dịch an toàn.
+                            <strong>Nguyên tắc:</strong> Phân công của người hiện tại sẽ chốt kết thúc ngay lập tức và kích hoạt phân công mới cho người tiếp nhận trong cùng một giao dịch.
                         </div>
                     </div>
                     <div class="modal-footer bg-light border-0">
-                        <button type="button" class="btn btn-farm-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
-                        <button type="submit" class="btn btn-farm-primary">Xác Nhận Bàn Giao</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy bỏ</button>
+                        <button type="submit" class="btn btn-farm-primary btn-sm">Xác nhận bàn giao</button>
                     </div>
                 </form>
             </div>
@@ -521,18 +743,103 @@
 
 @section Scripts {
     <script>
-        const handoverModal = document.getElementById('handoverModal');
-        if (handoverModal) {
-            handoverModal.addEventListener('show.bs.modal', function (event) {
-                const button = event.relatedTarget;
-                const phanCongId = button.getAttribute('data-id');
-                const userName = button.getAttribute('data-user');
-                const loName = button.getAttribute('data-lo');
+        (function () {
+            if (window.__pigFarmPhanCongBound) return;
+            window.__pigFarmPhanCongBound = true;
 
-                document.getElementById('modalOldPhanCongId').value = phanCongId;
-                document.getElementById('modalUserName').textContent = userName;
-                document.getElementById('modalBatchName').textContent = loName;
+            function applyRosterFilter() {
+                var grid = document.getElementById('rosterGrid');
+                var bar = document.getElementById('rosterFilterBar');
+                if (!grid || !bar) return;
+                var activeBtn = bar.querySelector('[data-roster-filter].is-active');
+                var state = activeBtn ? activeBtn.getAttribute('data-roster-filter') : 'all';
+                var input = bar.querySelector('[data-roster-search]');
+                var keyword = input ? input.value.trim().toLowerCase() : '';
+                var cards = grid.querySelectorAll('[data-roster-card]');
+                var visible = 0;
+
+                cards.forEach(function (card) {
+                    var matchState = state === 'all' || card.getAttribute('data-roster-state') === state;
+                    var matchText = !keyword || (card.getAttribute('data-roster-search-text') || '').indexOf(keyword) !== -1;
+                    var show = matchState && matchText;
+                    card.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+
+                var emptyEl = document.querySelector('[data-roster-empty]');
+                if (emptyEl) emptyEl.classList.toggle('d-none', visible > 0 || cards.length === 0);
+            }
+
+            function applyAssignFilter() {
+                var card = document.getElementById('assignmentHistoryCard');
+                if (!card) return;
+                var activeBtn = card.querySelector('[data-assign-filter].is-active');
+                var state = activeBtn ? activeBtn.getAttribute('data-assign-filter') : 'all';
+                var input = card.querySelector('[data-assign-search]');
+                var keyword = input ? input.value.trim().toLowerCase() : '';
+                var rows = card.querySelectorAll('tr[data-assign-row]');
+                var visible = 0;
+
+                rows.forEach(function (row) {
+                    var matchState = state === 'all' || row.getAttribute('data-assign-state') === state;
+                    var matchText = !keyword || (row.getAttribute('data-assign-search-text') || '').indexOf(keyword) !== -1;
+                    var show = matchState && matchText;
+                    row.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+
+                var emptyRow = card.querySelector('[data-assign-empty]');
+                if (emptyRow) emptyRow.classList.toggle('d-none', visible > 0 || rows.length === 0);
+
+                var counter = card.querySelector('[data-assign-visible-count]');
+                if (counter) counter.textContent = visible + ' / ' + rows.length + ' lượt';
+            }
+
+            document.addEventListener('click', function (e) {
+                var rBtn = e.target.closest('[data-roster-filter]');
+                if (rBtn) {
+                    var bar = document.getElementById('rosterFilterBar');
+                    if (bar) {
+                        bar.querySelectorAll('[data-roster-filter]').forEach(function (b) {
+                            var cur = b === rBtn;
+                            b.classList.toggle('is-active', cur);
+                            b.setAttribute('aria-pressed', cur ? 'true' : 'false');
+                        });
+                        applyRosterFilter();
+                    }
+                    return;
+                }
+
+                var aBtn = e.target.closest('[data-assign-filter]');
+                if (aBtn) {
+                    var card = document.getElementById('assignmentHistoryCard');
+                    if (card) {
+                        card.querySelectorAll('[data-assign-filter]').forEach(function (b) {
+                            var cur = b === aBtn;
+                            b.classList.toggle('is-active', cur);
+                            b.setAttribute('aria-pressed', cur ? 'true' : 'false');
+                        });
+                        applyAssignFilter();
+                    }
+                }
             });
-        }
+
+            document.addEventListener('input', function (e) {
+                if (e.target.closest('[data-roster-search]')) applyRosterFilter();
+                else if (e.target.closest('[data-assign-search]')) applyAssignFilter();
+            });
+
+            document.addEventListener('show.bs.modal', function (event) {
+                if (!event.target || event.target.id !== 'handoverModal') return;
+                var button = event.relatedTarget;
+                if (!button) return;
+                var idEl = document.getElementById('modalOldPhanCongId');
+                var userEl = document.getElementById('modalUserName');
+                var batchEl = document.getElementById('modalBatchName');
+                if (idEl) idEl.value = button.getAttribute('data-id') || '';
+                if (userEl) userEl.textContent = button.getAttribute('data-user') || '';
+                if (batchEl) batchEl.textContent = button.getAttribute('data-lo') || '';
+            });
+        })();
     </script>
 }

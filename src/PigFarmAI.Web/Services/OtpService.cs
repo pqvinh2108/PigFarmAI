@@ -35,13 +35,18 @@ public class OtpService : IOtpService
     {
         var normalizedEmail = email.Trim().ToUpperInvariant();
         ArgumentException.ThrowIfNullOrWhiteSpace(normalizedEmail);
+        return await SendAsync(email, CachePrefix + normalizedEmail, "xác thực OTP");
+    }
+
+    internal async Task<string> SendAsync(string email, string key, string purpose)
+    {
         var otp = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
         var challenge = new Challenge(SHA256.HashData(Encoding.UTF8.GetBytes(otp)));
-        _cache.Set(CachePrefix + normalizedEmail, challenge, OtpLifetime);
+        _cache.Set(key, challenge, OtpLifetime);
         try
         {
-            await _emailSender.SendAsync(email.Trim(), "PigFarmAI – Mã xác thực OTP",
-                $"<p>Mã OTP của bạn là <strong>{otp}</strong>. Nó có hiệu lực trong 5 phút.</p>");
+            await _emailSender.SendAsync(email.Trim(), $"PigFarmAI – Mã {purpose}",
+                $"<p>Mã {purpose} của bạn là <strong>{otp}</strong>. Mã có hiệu lực trong 5 phút. Không chia sẻ mã này với bất kỳ ai.</p>");
         }
         catch
         {
@@ -51,10 +56,12 @@ public class OtpService : IOtpService
         return otp;
     }
 
-    public bool Validate(string email, string otp)
+    public bool Validate(string email, string otp) =>
+        !string.IsNullOrWhiteSpace(email) && Check(CachePrefix + email.Trim().ToUpperInvariant(), otp);
+
+    internal bool Check(string key, string otp)
     {
-        if (string.IsNullOrWhiteSpace(email)
-            || !_cache.TryGetValue<Challenge>(CachePrefix + email.Trim().ToUpperInvariant(), out var challenge)
+        if (!_cache.TryGetValue<Challenge>(key, out var challenge)
             || challenge == null)
             return false;
 

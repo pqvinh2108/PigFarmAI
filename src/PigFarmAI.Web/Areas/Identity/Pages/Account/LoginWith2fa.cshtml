@@ -1,0 +1,90 @@
+@page
+@model PigFarmAI.Web.Areas.Identity.Pages.Account.LoginWith2faModel
+@{ Layout = null; }
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Xác minh đăng nhập · PigFarmAI</title>
+    <link rel="icon" type="image/png" href="~/images/brand/pigfarmai-emblem.png" asp-append-version="true" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/auth.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/farm-visual.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/two-factor.css" asp-append-version="true" />
+</head>
+<body class="farm-identity">
+<main class="auth-page">
+    <div class="auth-slider auth-single-shell">
+        <section class="auth-form-panel auth-panel-signin" aria-label="Xác minh đăng nhập">
+            <div class="auth-panel-inner otp-flow">
+                <div class="auth-brand-inline">
+                    <span class="auth-brand-icon">
+                        <img src="~/images/brand/pigfarmai-emblem.png" class="brand-logo-img" alt="" aria-hidden="true" asp-append-version="true" />
+                    </span>
+                    PigFarm<span>AI</span>
+                </div>
+
+                <div class="eyebrow">ĐĂNG NHẬP · BƯỚC 2/2</div>
+                <h1 class="auth-panel-title">@(Model.Recovery ? "Dùng mã dự phòng" : "Xác minh đăng nhập")</h1>
+                @if (Model.Recovery)
+                {
+                    <p>Nhập một mã chưa sử dụng trong bộ mã dự phòng đã lưu.</p>
+                }
+                else if (Model.Destination != null)
+                {
+                    <p>Kiểm tra hộp thư <strong>@Model.Destination</strong> và nhập mã đăng nhập mới nhất.</p>
+                }
+                <form method="post">
+                    <input type="hidden" asp-for="ReturnUrl" />
+                    <input type="hidden" asp-for="RememberMe" />
+                    <input type="hidden" asp-for="Recovery" />
+                    <div role="alert" asp-validation-summary="All"></div>
+                    @if (Model.Recovery)
+                    {
+                        <label for="code" class="fw-semibold mb-2">Mã dự phòng</label>
+                        <input required class="form-control form-control-lg" id="code" name="code" autocapitalize="off" autocomplete="off" spellcheck="false" />
+                    }
+                    else
+                    {
+                        <partial name="_OtpEntry" model="(Model.Destination != null, Model.Lifetime)" />
+                        <label class="otp-trust">
+                            <input asp-for="Trust" class="form-check-input" />
+                            <span>Tin cậy trình duyệt này trong 30 ngày
+                                <small>Chỉ chọn trên thiết bị cá nhân.</small>
+                            </span>
+                        </label>
+                    }
+                    <button class="btn otp-submit w-100 mt-3">Xác nhận đăng nhập <i class="bi bi-arrow-right"></i></button>
+                    <div class="otp-actions">
+                        @if (!Model.Recovery && Model.Destination != null)
+                        {
+                            <button class="otp-link" name="resend" value="true" formnovalidate data-wait="@Model.WaitSeconds">Gửi lại mã</button>
+                        }
+                        <a class="otp-link" asp-page="./LoginWith2fa" asp-route-recovery="@(!Model.Recovery)" asp-route-returnUrl="@Model.ReturnUrl" asp-route-rememberMe="@Model.RememberMe">@(Model.Recovery ? "Quay lại nhập mã" : "Dùng mã dự phòng")</a>
+                    </div>
+                </form>
+                <a class="otp-link" asp-page="./Login">Quay lại đăng nhập</a>
+            </div>
+        </section>
+        <div class="auth-overlay-wrap" aria-hidden="true">
+            <div class="auth-overlay">
+                <img src="~/images/auth/farm-hero.jpg" alt="" class="farm-photo-bg" asp-append-version="true" />
+                <div class="farm-atmosphere-sheen"></div>
+                <div class="auth-overlay-panel auth-overlay-right">
+                    <div class="auth-editorial-card">
+                        <h2>Giữ mã cho riêng bạn.</h2>
+                        <p>Chỉ nhập mã trên trang đăng nhập PigFarmAI. Đừng gửi mã qua tin nhắn hay đọc mã qua điện thoại.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<script src="~/js/otp-wait.js" asp-append-version="true"></script>
+</body>
+</html>

@@ -5,16 +5,19 @@ namespace PigFarmAI.Web.Models.ViewModels;
 public class SoPhatSinhHistoryItemViewModel
 {
     public long ButToanId { get; set; }
+    public long PhieuCanCuId { get; set; }
     public DateTime GhiSoLuc { get; set; }
     public DateTime PhatSinhLuc { get; set; }
     public string MaPhieu { get; set; } = string.Empty;
     public string LoaiBienDong { get; set; } = string.Empty;
+    public string LoaiGhiNhan { get; set; } = string.Empty;
+    public bool LaButToanDao { get; set; }
     public int BienDong { get; set; }
     public int SoDanSauBienDong { get; set; }
     public string NoiDung { get; set; } = string.Empty;
 }
 
-public record MoLoBatchOption(long LoId, string MaLo, string TenChuong, int SucChua);
+public record MoLoBatchOption(long LoId, string MaLo, string TenChuong, int SucChua, int SoChuong = 1, string ChiTietChuong = "");
 
 public class MoLoCreateViewModel
 {

@@ -27,6 +27,7 @@ public partial class PhieuNghiepVuController : Controller
     private readonly ILivestockMetricService _metricService;
     private readonly IFeedQuotaService _feedQuotaService;
     private readonly IRealtimeNotificationService? _realtimeNotifications;
+    private readonly ILogger<PhieuNghiepVuController>? _logger;
 
     public PhieuNghiepVuController(
         ApplicationDbContext context, 
@@ -35,7 +36,8 @@ public partial class PhieuNghiepVuController : Controller
         ILivestockAuthorizationService authService,
         ILivestockMetricService metricService,
         IFeedQuotaService feedQuotaService,
-        IRealtimeNotificationService? realtimeNotifications = null)
+        IRealtimeNotificationService? realtimeNotifications = null,
+        ILogger<PhieuNghiepVuController>? logger = null)
     {
         _context = context;
         _userManager = userManager;
@@ -44,7 +46,10 @@ public partial class PhieuNghiepVuController : Controller
         _metricService = metricService;
         _feedQuotaService = feedQuotaService;
         _realtimeNotifications = realtimeNotifications;
+        _logger = logger;
     }
+
+    private string? SafeDetailsUrl(long phieuId) => Url?.Action(nameof(Details), new { id = phieuId });
 
     private async Task NotifyBatchStakeholdersAsync(
         long loId,
@@ -60,52 +65,59 @@ public partial class PhieuNghiepVuController : Controller
     {
         if (_realtimeNotifications == null) return;
 
-        var targetUsers = new HashSet<string>(StringComparer.Ordinal);
-        if (!string.IsNullOrWhiteSpace(specificTargetUserId))
-            targetUsers.Add(specificTargetUserId);
-
-        if (notifyAssignedManagers || notifyAssignedStaff)
+        try
         {
-            var now = DateTime.Now;
-            var assignedUserIds = await _context.PhanCongs.AsNoTracking()
-                .Where(p => p.LoId == loId && p.TuLuc <= now && (p.DenLuc == null || p.DenLuc >= now))
-                .Select(p => p.NguoiDungId)
-                .Distinct()
-                .ToListAsync();
+            var targetUsers = new HashSet<string>(StringComparer.Ordinal);
+            if (!string.IsNullOrWhiteSpace(specificTargetUserId))
+                targetUsers.Add(specificTargetUserId);
 
-            if (assignedUserIds.Count > 0)
+            if (notifyAssignedManagers || notifyAssignedStaff)
             {
-                if (notifyAssignedManagers)
+                var now = DateTime.Now;
+                var assignedUserIds = await _context.PhanCongs.AsNoTracking()
+                    .Where(p => p.LoId == loId && p.TuLuc <= now && (p.DenLuc == null || p.DenLuc >= now))
+                    .Select(p => p.NguoiDungId)
+                    .Distinct()
+                    .ToListAsync();
+
+                if (assignedUserIds.Count > 0)
                 {
-                    var managers = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
-                    var managerIds = managers.Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
-                    foreach (var uid in assignedUserIds.Where(id => managerIds.Contains(id)))
-                        targetUsers.Add(uid);
-                }
-                if (notifyAssignedStaff)
-                {
-                    var staff = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
-                    var staffIds = staff.Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
-                    foreach (var uid in assignedUserIds.Where(id => staffIds.Contains(id)))
-                        targetUsers.Add(uid);
+                    if (notifyAssignedManagers)
+                    {
+                        var managers = await _userManager.GetUsersInRoleAsync(AppRoles.QuanLy);
+                        var managerIds = managers.Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
+                        foreach (var uid in assignedUserIds.Where(id => managerIds.Contains(id)))
+                            targetUsers.Add(uid);
+                    }
+                    if (notifyAssignedStaff)
+                    {
+                        var staff = await _userManager.GetUsersInRoleAsync(AppRoles.NhanVien);
+                        var staffIds = staff.Select(u => u.Id).ToHashSet(StringComparer.Ordinal);
+                        foreach (var uid in assignedUserIds.Where(id => staffIds.Contains(id)))
+                            targetUsers.Add(uid);
+                    }
                 }
             }
+
+            string[]? targetRoles = notifyOwners ? [AppRoles.ChuTrai] : null;
+            if (targetUsers.Count == 0 && targetRoles == null) return;
+
+            _realtimeNotifications.Publish(new RealtimeNotificationEvent(
+                Guid.NewGuid().ToString("N"),
+                kind,
+                title,
+                message,
+                url,
+                loId,
+                actorUserId,
+                DateTime.UtcNow,
+                targetUsers.Count > 0 ? targetUsers.ToArray() : null,
+                targetRoles));
         }
-
-        string[]? targetRoles = notifyOwners ? [AppRoles.ChuTrai] : null;
-        if (targetUsers.Count == 0 && targetRoles == null) return;
-
-        _realtimeNotifications.Publish(new RealtimeNotificationEvent(
-            Guid.NewGuid().ToString("N"),
-            kind,
-            title,
-            message,
-            url,
-            loId,
-            actorUserId,
-            DateTime.UtcNow,
-            targetUsers.Count > 0 ? targetUsers.ToArray() : null,
-            targetRoles));
+        catch
+        {
+            // Realtime notification is best-effort and must not fail a committed ticket operation.
+        }
     }
 
     private async Task NotifyStaffFeedResubmissionAsync(PhieuNghiepVu ticket, string actorId)
@@ -114,6 +126,27 @@ public partial class PhieuNghiepVuController : Controller
         await NotifyBatchStakeholdersAsync(ticket.LoId, actorId, "SUBMITTED", "Phiếu cám chờ Quản lý duyệt",
             $"Phiếu {ticket.MaPhieu} đã được gửi chờ duyệt.", Url.Action(nameof(Details), new { id = ticket.PhieuId }),
             notifyAssignedManagers: true);
+    }
+
+    private async Task NotifyTicketApprovedAsync(PhieuNghiepVu ticket, ApplicationUser approver, bool notifyAssignedStaff)
+    {
+        if (_realtimeNotifications == null) return;
+
+        try
+        {
+            var approverName = approver.HoTen ?? approver.UserName ?? "Người duyệt";
+            await NotifyBatchStakeholdersAsync(
+                ticket.LoId, approver.Id, "APPROVED",
+                "Phiếu đã được phê duyệt chính thức",
+                $"{approverName} vừa phê duyệt phiếu {ticket.MaPhieu}.",
+                SafeDetailsUrl(ticket.PhieuId),
+                notifyAssignedStaff: notifyAssignedStaff,
+                specificTargetUserId: ticket.NguoiLapId);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Could not send approval notification for ticket {TicketId}", ticket.PhieuId);
+        }
     }
 
     // GET: PhieuNghiepVu
@@ -476,7 +509,12 @@ public partial class PhieuNghiepVuController : Controller
         }
 
         var orderedBatches = await batches.Include(l => l.Chuongs).OrderBy(l => l.MaLo).ToListAsync();
-        return orderedBatches.Select(l => new MoLoBatchOption(l.LoId, l.MaLo, l.TenCacChuong, l.TongSucChua)).ToList();
+        return orderedBatches.Select(l =>
+        {
+            var orderedBarns = l.Chuongs.OrderBy(c => c.MaChuong).ToList();
+            var breakdown = string.Join(" · ", orderedBarns.Select(c => $"{c.MaChuong} ({c.SucChua:N0} con)"));
+            return new MoLoBatchOption(l.LoId, l.MaLo, l.TenCacChuong, l.TongSucChua, orderedBarns.Count, breakdown);
+        }).ToList();
     }
 
     // POST: PhieuNghiepVu/CreateMoLo
@@ -548,11 +586,13 @@ public partial class PhieuNghiepVuController : Controller
             bool directConfirm = isChuTrai && !isDraft && (submitAction == "confirm" || model.XacNhanNgay);
 
             using var transaction = await _context.Database.BeginTransactionAsync();
+            PhieuNghiepVu? phieu = null;
+            bool committed = false;
             try
             {
                 // Khóa hàng Lô nuôi ở mức SQL Server
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
                 var capacity = await _context.LoNuois
                     .Where(l => l.LoId == lo.LoId && l.DangHoatDong && l.Chuongs.Any() && l.Chuongs.All(c => c.DangHoatDong))
@@ -564,7 +604,7 @@ public partial class PhieuNghiepVuController : Controller
                     throw new InvalidOperationException($"Sức chứa hiện tại của chuồng là {capacity.Value} con.");
                 if (await _context.PhieuNghiepVus.AnyAsync(p => p.LoId == lo.LoId && (p.LoaiPhieu == LoaiPhieuConstants.MoLo || (p.LoaiPhieu == LoaiPhieuConstants.DieuChinh && p.ChiTietGhiNhans.Any(c => c.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan))) && p.TrangThai != TrangThaiPhieuConstants.Huy))
                     throw new InvalidOperationException("Lô đã có phiếu mở đàn. Vui lòng tải lại danh sách.");
-                var phieu = new PhieuNghiepVu
+                phieu = new PhieuNghiepVu
                 {
                     MaPhieu = model.MaPhieu.Trim().ToUpper(),
                     LoId = model.LoId,
@@ -617,9 +657,18 @@ public partial class PhieuNghiepVuController : Controller
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
+                committed = true;
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi trong quá trình tạo phiếu mở đàn: " + ex.Message);
+            }
 
+            if (committed && phieu != null)
+            {
                 var actorName = user.HoTen ?? user.UserName ?? "Nhân sự";
-                var detailsUrl = Url.Action(nameof(Details), new { id = phieu.PhieuId });
+                var detailsUrl = SafeDetailsUrl(phieu.PhieuId);
                 if (directConfirm)
                 {
                     await NotifyBatchStakeholdersAsync(
@@ -646,11 +695,6 @@ public partial class PhieuNghiepVuController : Controller
                         : $"Đã gửi phiếu mở đàn {phieu.MaPhieu} ({model.SoLuongHeo} con) thành công. Phiếu đang ở trạng thái 'Chờ xác nhận' từ Quản lý / Chủ trang trại.");
 
                 return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                ModelState.AddModelError("", "Lỗi trong quá trình tạo phiếu mở đàn: " + ex.Message);
             }
         }
 
@@ -846,11 +890,13 @@ public partial class PhieuNghiepVuController : Controller
         if (ModelState.IsValid && lo != null)
         {
             using var transaction = await _context.Database.BeginTransactionAsync();
+            PhieuNghiepVu? phieu = null;
+            bool committed = false;
             try
             {
                 // Khóa hàng Lô nuôi ở mức SQL Server
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
                 string summaryNote = BuildChamSocSummaryNote(model, isDraft);
                 int currentWeekNum = Math.Clamp((model.PhatSinhLuc.Day - 1) / 7 + 1, 1, 4);
@@ -880,7 +926,7 @@ public partial class PhieuNghiepVuController : Controller
                     }
                 }
 
-                var phieu = new PhieuNghiepVu
+                phieu = new PhieuNghiepVu
                 {
                     MaPhieu = model.MaPhieu.Trim().ToUpper(),
                     LoId = model.LoId,
@@ -948,9 +994,18 @@ public partial class PhieuNghiepVuController : Controller
                         : $"Tạo phiếu chăm sóc {phieu.MaPhieu} và gửi chờ xác nhận.");
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
+                committed = true;
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi trong quá trình tạo phiếu chăm sóc: " + ex.Message);
+            }
 
+            if (committed && phieu != null)
+            {
                 var actorName = user.HoTen ?? user.UserName ?? "Nhân sự";
-                var detailsUrl = Url.Action(nameof(Details), new { id = phieu.PhieuId });
+                var detailsUrl = SafeDetailsUrl(phieu.PhieuId);
                 if (confirmNow)
                 {
                     await NotifyBatchStakeholdersAsync(
@@ -980,11 +1035,6 @@ public partial class PhieuNghiepVuController : Controller
                         : $"Đã gửi phiếu chăm sóc {phieu.MaPhieu} chờ xác nhận.";
 
                 return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                ModelState.AddModelError("", "Lỗi trong quá trình tạo phiếu chăm sóc: " + ex.Message);
             }
         }
 
@@ -1309,10 +1359,13 @@ public partial class PhieuNghiepVuController : Controller
             bool directConfirm = !isDraft && isChuTrai && (submitAction == "confirm" || model.XacNhanNgay);
 
             using var transaction = await _context.Database.BeginTransactionAsync();
+            PhieuNghiepVu? phieu = null;
+            decimal avgWeight = model.TrongLuongBinhQuan;
+            bool committed = false;
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
                 decimal sampleRatio = (!isDraft && model.SoDanHienTai > 0)
                     ? Math.Round((decimal)model.SoConCanMau / model.SoDanHienTai * 100m, 1)
@@ -1321,7 +1374,7 @@ public partial class PhieuNghiepVuController : Controller
                     ? $"[Cảnh báo mẫu nhỏ: chỉ cân {model.SoConCanMau}/{model.SoDanHienTai} con ({sampleRatio}% < 10% tổng đàn)]"
                     : null;
 
-                var phieu = new PhieuNghiepVu
+                phieu = new PhieuNghiepVu
                 {
                     MaPhieu = maPhieuNormalized,
                     LoId = lo.LoId,
@@ -1342,7 +1395,6 @@ public partial class PhieuNghiepVuController : Controller
                     phieu.XacNhanLuc = DateTime.Now;
                 }
 
-                decimal avgWeight = model.TrongLuongBinhQuan;
                 if (model.SoConCanMau > 0 && model.TongKhoiLuongMauKg > 0)
                 {
                     phieu.ChiTietGhiNhans.Add(new ChiTietGhiNhan
@@ -1375,9 +1427,18 @@ public partial class PhieuNghiepVuController : Controller
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
+                committed = true;
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi khi tạo phiếu cân mẫu: " + ex.Message);
+            }
 
+            if (committed && phieu != null)
+            {
                 var actorName = user.HoTen ?? user.UserName ?? "Nhân sự";
-                var detailsUrl = Url.Action(nameof(Details), new { id = phieu.PhieuId });
+                var detailsUrl = SafeDetailsUrl(phieu.PhieuId);
                 if (directConfirm)
                 {
                     await NotifyBatchStakeholdersAsync(
@@ -1404,11 +1465,6 @@ public partial class PhieuNghiepVuController : Controller
                         : $"Đã gửi phiếu cân mẫu {phieu.MaPhieu} thành công. Phiếu đang ở trạng thái 'Chờ xác nhận'.");
 
                 return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                ModelState.AddModelError("", "Lỗi khi tạo phiếu cân mẫu: " + ex.Message);
             }
         }
 
@@ -1538,12 +1594,12 @@ public partial class PhieuNghiepVuController : Controller
         }
 
         // Bắt đầu Transaction nguyên tử với Row Lock trên SQL Server
-        using var transaction = await _context.Database.BeginTransactionAsync();
+        await using (var transaction = await _context.Database.BeginTransactionAsync())
         try
         {
             // Khóa hàng Lô nuôi ở mức SQL Server
             await _context.Database.ExecuteSqlRawAsync(
-                "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
             phieu.TrangThai = TrangThaiPhieuConstants.ChinhThuc;
             phieu.NguoiXacNhanId = user.Id;
@@ -1588,24 +1644,16 @@ public partial class PhieuNghiepVuController : Controller
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
-
-            var approverName = user.HoTen ?? user.UserName ?? "Người duyệt";
-            await NotifyBatchStakeholdersAsync(
-                phieu.LoId, user.Id, "APPROVED",
-                "Phiếu đã được phê duyệt chính thức",
-                $"{approverName} vừa phê duyệt phiếu {phieu.MaPhieu}.",
-                Url.Action(nameof(Details), new { id = phieu.PhieuId }),
-                notifyAssignedStaff: hasWeeklyFeedNote,
-                specificTargetUserId: phieu.NguoiLapId);
-
-            TempData["SuccessMessage"] = $"Đã phê duyệt chính thức phiếu {phieu.MaPhieu}. Số liệu đã được cập nhật an toàn vào Sổ phát sinh.";
         }
         catch (Exception ex)
         {
             await transaction.RollbackAsync();
             TempData["ErrorMessage"] = "Lỗi trong quá trình phê duyệt: " + ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
         }
 
+        TempData["SuccessMessage"] = $"Đã phê duyệt chính thức phiếu {phieu.MaPhieu}. Số liệu đã được cập nhật an toàn vào Sổ phát sinh.";
+        await NotifyTicketApprovedAsync(phieu, user, hasWeeklyFeedNote);
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -1671,11 +1719,11 @@ public partial class PhieuNghiepVuController : Controller
                 continue;
             }
 
-            using var transaction = await _context.Database.BeginTransactionAsync();
+            await using (var transaction = await _context.Database.BeginTransactionAsync())
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 phieu.TrangThai = TrangThaiPhieuConstants.ChinhThuc;
                 phieu.NguoiXacNhanId = user.Id;
@@ -1703,23 +1751,17 @@ public partial class PhieuNghiepVuController : Controller
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
-                approvedCount++;
-
-                var batchApproverName = user.HoTen ?? user.UserName ?? "Người duyệt";
-                await NotifyBatchStakeholdersAsync(
-                    phieu.LoId, user.Id, "APPROVED",
-                    "Phiếu đã được phê duyệt chính thức",
-                    $"{batchApproverName} vừa phê duyệt phiếu {phieu.MaPhieu}.",
-                    Url.Action(nameof(Details), new { id = phieu.PhieuId }),
-                    notifyAssignedStaff: hasWeeklyFeedNote,
-                    specificTargetUserId: phieu.NguoiLapId);
             }
             catch
             {
                 await transaction.RollbackAsync();
                 _context.ChangeTracker.Clear();
                 skippedCount++;
+                continue;
             }
+
+            approvedCount++;
+            await NotifyTicketApprovedAsync(phieu, user, hasWeeklyFeedNote);
         }
 
         if (approvedCount > 0)
@@ -1795,6 +1837,7 @@ public partial class PhieuNghiepVuController : Controller
         }
 
         using var transaction = await _context.Database.BeginTransactionAsync();
+        bool committed = false;
         try
         {
             phieu.TrangThai = TrangThaiPhieuConstants.TraLai;
@@ -1807,22 +1850,26 @@ public partial class PhieuNghiepVuController : Controller
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
+            committed = true;
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+            TempData["ErrorMessage"] = "Lỗi khi trả lại phiếu: " + ex.Message;
+        }
 
+        if (committed)
+        {
             var rejectorName = user.HoTen ?? user.UserName ?? "Người duyệt";
             var rejectReason = string.IsNullOrWhiteSpace(lyDo) ? "" : $" Lý do: {lyDo.Trim()}";
             await NotifyBatchStakeholdersAsync(
                 phieu.LoId, user.Id, "RETURNED",
                 "Phiếu bị trả lại cần chỉnh sửa",
                 $"{rejectorName} đã trả lại phiếu {phieu.MaPhieu}.{rejectReason}",
-                Url.Action(nameof(Details), new { id = phieu.PhieuId }),
+                SafeDetailsUrl(phieu.PhieuId),
                 specificTargetUserId: phieu.NguoiLapId);
 
             TempData["SuccessMessage"] = $"Đã trả lại phiếu {phieu.MaPhieu} cho người lập chỉnh sửa.";
-        }
-        catch (Exception ex)
-        {
-            await transaction.RollbackAsync();
-            TempData["ErrorMessage"] = "Lỗi khi trả lại phiếu: " + ex.Message;
         }
 
         return RedirectToAction(nameof(Details), new { id });
@@ -2042,7 +2089,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
                 var phieu = new PhieuNghiepVu
                 {
@@ -2387,7 +2434,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 bool sendNow = submitAction == "send";
                 phieu.MaPhieu = maPhieuNormalized;
@@ -2532,7 +2579,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 phieu.MaPhieu = maPhieuNormalized;
                 if (sendNow)
@@ -2637,7 +2684,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 bool sendNow = submitAction == "send";
                 phieu.MaPhieu = maPhieuNormalized;
@@ -2746,7 +2793,7 @@ public partial class PhieuNghiepVuController : Controller
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
-                    "SELECT LoId FROM LoNuois WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
+                    "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
                 phieu.MaPhieu = maPhieuNormalized;
                 phieu.PhuongPhap = model.PhuongPhap?.Trim();
@@ -3199,7 +3246,7 @@ public partial class PhieuNghiepVuController : Controller
                 if (existing != null)
                 {
                     await _context.Database.ExecuteSqlInterpolatedAsync(
-                        $"SELECT LoId FROM LoNuois WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {existing.LoId}");
+                        $"SELECT LoId FROM LoNuoi WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {existing.LoId}");
                     await _context.Entry(phieuGoc).ReloadAsync();
                     if (phieuGoc.TrangThai != TrangThaiPhieuConstants.ChinhThuc)
                         throw new InvalidOperationException("Phiếu gốc không còn đủ điều kiện điều chỉnh.");

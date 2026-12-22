@@ -2,6 +2,7 @@
 
 @{
     ViewData["Title"] = "Thêm Chuồng Mới";
+    bool returnToBatch = ViewBag.ReturnToBatch == true;
 }
 
 <div class="page-container py-2">
@@ -20,6 +21,10 @@
                 <div class="card-body-modern p-4">
                     <form asp-action="Create" method="post">
                         @Html.AntiForgeryToken()
+                        @if (returnToBatch)
+                        {
+                            <input type="hidden" name="returnToBatch" value="true" />
+                        }
                         <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small border-0" role="alert"></div>
 
                         <div class="mb-3">
@@ -46,17 +51,27 @@
                         </div>
 
                         <div class="mb-4">
-                            <label asp-for="LoId" class="form-label fw-semibold text-secondary small"></label>
+                            <label asp-for="LoId" class="form-label fw-semibold text-secondary small">Gắn vào lô đang nuôi (không bắt buộc)</label>
                             <select asp-for="LoId" asp-items="ViewBag.BatchOptions" class="form-select">
-                                <option value="">Chưa gắn lô</option>
+                                <option value="">Chưa gắn lô (tạo chuồng trống)</option>
                             </select>
+                            <div class="form-text">Một lô có thể gồm nhiều chuồng. Chọn lô đang nuôi để mở rộng thêm chuồng cho lô đó.</div>
                             <span asp-validation-for="LoId" class="text-danger small"></span>
                         </div>
 
                         <div class="d-flex justify-content-between pt-2 border-top">
-                            <a asp-action="Index" class="btn btn-farm-secondary">
-                                <i class="bi bi-x-circle"></i> Hủy bỏ
-                            </a>
+                            @if (returnToBatch && Model.LoId.HasValue)
+                            {
+                                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@Model.LoId" class="btn btn-farm-secondary">
+                                    <i class="bi bi-arrow-left"></i> Về chi tiết lô
+                                </a>
+                            }
+                            else
+                            {
+                                <a asp-action="Index" class="btn btn-farm-secondary">
+                                    <i class="bi bi-x-circle"></i> Hủy bỏ
+                                </a>
+                            }
                             <button type="submit" class="btn btn-farm-primary px-4">
                                 <i class="bi bi-check2-circle"></i> Lưu Chuồng Mới
                             </button>

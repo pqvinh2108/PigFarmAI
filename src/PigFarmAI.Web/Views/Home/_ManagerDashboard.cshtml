@@ -153,8 +153,22 @@
                                         @b.MaLo
                                     </a>
                                     <small class="text-muted d-block">
-                                        @b.TenChuong · @b.SoConHienTai.ToString("N0") con · @b.SoNgayNuoi ngày
+                                        @b.BarnStocks.Count chuồng · @b.SoConHienTai.ToString("N0")/@b.SucChuaChuong.ToString("N0") con · @b.SoNgayNuoi ngày
                                     </small>
+                                    @if (b.BarnStocks.Count > 0)
+                                    {
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            @foreach (var bs in b.BarnStocks)
+                                            {
+                                                var chipClass = bs.IsOverCapacity
+                                                    ? "bg-danger-subtle text-danger border-danger-subtle"
+                                                    : (bs.Count.HasValue ? "bg-light text-secondary border" : "bg-warning-subtle text-dark border-warning-subtle");
+                                                <span class="badge @chipClass fw-normal" style="font-size: 0.7rem;">
+                                                    @bs.Name: @(bs.Count.HasValue ? $"{bs.Count.Value}/{bs.Capacity}" : $"chưa phân/{bs.Capacity}")
+                                                </span>
+                                            }
+                                        </div>
+                                    }
                                     <div class="d-flex flex-wrap gap-1 mt-1">
                                         @if (b.HanMucCamThangKg.HasValue)
                                         {

@@ -11,5 +11,7 @@ internal static class BatchDeletionGuard
         await db.PhanCongs.AnyAsync(p => p.LoId == loId, ct) ||
         await db.NhatKyNgays.AnyAsync(n => n.LoId == loId, ct) ||
         await db.KyKhoas.AnyAsync(k => k.LoId == loId, ct) ||
-        await db.KeHoachCams.AnyAsync(k => k.LoId == loId, ct);
+        await db.KeHoachCams.AnyAsync(k => k.LoId == loId, ct) ||
+        await db.HoSoTaiChinhLos.AnyAsync(h => h.LoId == loId, ct) ||
+        await db.KhoanChiPhiLos.AnyAsync(k => k.LoId == loId, ct);
 }

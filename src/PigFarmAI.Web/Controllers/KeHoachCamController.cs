@@ -48,7 +48,7 @@ public sealed class KeHoachCamController(
     }
 
     [HttpPost, Authorize(Roles = AppRoles.NhanVien)]
-    public async Task<IActionResult> Propose(long loId, Guid requestId, int tuan, decimal soKg, string? lyDo)
+    public async Task<IActionResult> Propose(long loId, Guid requestId, int tuan, decimal? soKg, string? lyDo)
     {
         if (await authorization.IsAdminRestrictedAsync(User) || !await authorization.CanManageLoAsync(User, loId))
             return Forbid();
@@ -56,14 +56,14 @@ public sealed class KeHoachCamController(
         var today = DateTime.Today;
         var month = new DateTime(today.Year, today.Month, 1);
         if (!ModelState.IsValid || requestId == Guid.Empty || tuan < Math.Min(4, (today.Day - 1) / 7 + 1)
-            || tuan > 4 || soKg is < 0 or > 1000000 || string.IsNullOrWhiteSpace(lyDo) || lyDo.Trim().Length > 500)
+            || tuan > 4 || soKg is null or < 0 or > 1000000 || string.IsNullOrWhiteSpace(lyDo) || lyDo.Trim().Length > 500)
             return BadRequest("Thông tin đề xuất cám tuần không hợp lệ.");
         if (!await db.LoNuois.AnyAsync(l => l.LoId == loId && l.DangHoatDong)) return NotFound();
         if (!await db.DeXuatCamTuans.AnyAsync(p => p.Id == requestId))
         {
             db.DeXuatCamTuans.Add(new DeXuatCamTuan
             {
-                Id = requestId, LoId = loId, Thang = month, Tuan = tuan, SoKg = Math.Round(soKg, 1),
+                Id = requestId, LoId = loId, Thang = month, Tuan = tuan, SoKg = Math.Round(soKg.Value, 1),
                 LyDo = lyDo.Trim(), NguoiGuiId = userId, GuiLuc = DateTime.Now
             });
             try { await db.SaveChangesAsync(); }
@@ -77,7 +77,7 @@ public sealed class KeHoachCamController(
     }
 
     [HttpPost, Authorize(Roles = AppRoles.QuanLy)]
-    public async Task<IActionResult> Review(Guid id, bool approve, decimal soKg)
+    public async Task<IActionResult> Review(Guid id, bool approve, decimal? soKg)
     {
         if (await authorization.IsAdminRestrictedAsync(User)) return Forbid();
         var proposal = await db.DeXuatCamTuans.FindAsync(id);
@@ -90,22 +90,19 @@ public sealed class KeHoachCamController(
         if (proposal.Thang != new DateTime(today.Year, today.Month, 1) ||
             !await db.LoNuois.AnyAsync(l => l.LoId == loId && l.DangHoatDong)) return Conflict();
         if (approve && (!ModelState.IsValid || proposal.Tuan < Math.Min(4, (today.Day - 1) / 7 + 1)
-            || soKg is < 0 or > 1000000)) return BadRequest("Phân bổ cám tuần không hợp lệ.");
+            || soKg is null or < 0 or > 1000000)) return BadRequest("Phân bổ cám tuần không hợp lệ.");
 
         await using var transaction = await db.Database.BeginTransactionAsync();
         proposal.NguoiXetId = userId;
         proposal.XetLuc = DateTime.Now;
         proposal.DaDuyet = approve;
-        proposal.SoKgDuyet = approve ? Math.Round(soKg, 1) : null;
+        proposal.SoKgDuyet = approve ? Math.Round(soKg.GetValueOrDefault(), 1) : null;
         if (approve)
         {
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT KeHoachId FROM KeHoachCams WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId} AND Thang = {proposal.Thang}");
-            var plan = await feed.GetMonthlyQuotaAsync(loId, today.Year, today.Month);
-            decimal[] weeks = [plan?.Week1Kg ?? 0, plan?.Week2Kg ?? 0, plan?.Week3Kg ?? 0, plan?.Week4Kg ?? 0];
-            weeks[proposal.Tuan - 1] = soKg;
-            var result = await feed.SetWeeklyAllocationsAsync(loId, today.Year, today.Month,
-                weeks[0], weeks[1], weeks[2], weeks[3], await ledger.GetCurrentStockAsync(loId),
+                $"SELECT KeHoachId FROM KeHoachCam WITH (UPDLOCK, HOLDLOCK) WHERE LoId = {loId} AND Thang = {proposal.Thang}");
+            var result = await feed.SetProposedWeekAllocationAsync(loId, proposal.Thang, proposal.Tuan,
+                proposal.SoKgDuyet.GetValueOrDefault(), await ledger.GetCurrentStockAsync(loId),
                 userId, User.Identity?.Name ?? "");
             if (!result.Success)
             {

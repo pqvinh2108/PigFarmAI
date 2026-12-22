@@ -40,8 +40,13 @@
                                 <option value="">-- Chọn lô nuôi cần mở đàn --</option>
                                 @foreach (var batch in batches)
                                 {
-                                    <option value="@batch.LoId" data-batch="@batch.MaLo" data-barn="@batch.TenChuong" data-capacity="@batch.SucChua">
-                                        @batch.MaLo · @batch.TenChuong · Có thể nhập @batch.SucChua.ToString("N0") con
+                                    <option value="@batch.LoId"
+                                            data-batch="@batch.MaLo"
+                                            data-barn="@batch.TenChuong"
+                                            data-capacity="@batch.SucChua"
+                                            data-barn-count="@batch.SoChuong"
+                                            data-barn-breakdown="@batch.ChiTietChuong">
+                                        @batch.MaLo · @batch.SoChuong chuồng (@batch.TenChuong) · Tối đa @batch.SucChua.ToString("N0") con
                                     </option>
                                 }
                             </select>
@@ -208,8 +213,12 @@
             }
 
             const formattedCapacity = formatNumber.format(capacity);
+            const barnCount = Number(option.dataset.barnCount) || 1;
+            const breakdown = option.dataset.barnBreakdown;
             countInput.max = capacity;
-            batchInfo.textContent = `${option.dataset.barn} · Có thể nhập tối đa ${formattedCapacity} con.`;
+            batchInfo.textContent = barnCount > 1 && breakdown
+                ? `Lô gồm ${barnCount} chuồng: ${breakdown} · Tổng có thể nhập tối đa ${formattedCapacity} con.`
+                : `${option.dataset.barn} · Có thể nhập tối đa ${formattedCapacity} con.`;
 
             const quantity = countInput.valueAsNumber;
             if (!Number.isInteger(quantity) || quantity < 1) return;

@@ -1,0 +1,663 @@
+@model PigFarmAI.Web.Models.ViewModels.ClosureHistory
+@using System.Globalization
+
+@{
+    ViewData["Title"] = "Lịch sử chốt ngày";
+    var today = DateTime.Today;
+    var viCulture = CultureInfo.GetCultureInfo("vi-VN");
+    var back = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
+
+    string? Link(int page, string? state) => Url.Action("LichSuChotNgay", new
+    {
+        loId = Model.LoId,
+        barnId = Model.BarnId,
+        activeOnly = Model.ActiveOnly,
+        from = Model.From?.ToString("yyyy-MM-dd"),
+        to = Model.To?.ToString("yyyy-MM-dd"),
+        state,
+        page
+    });
+
+    var statuses = new Dictionary<string, string>
+    {
+        [""] = "Tất cả trạng thái",
+        ["overdue"] = "Quá hạn chưa chốt",
+        ["open"] = "Tất cả chưa chốt",
+        ["missing"] = "Chưa có nhật ký",
+        ["closed"] = "Đã chốt đúng ngày",
+        ["late"] = "Đã chốt bù"
+    };
+
+    var currentStatusLabel = statuses.TryGetValue(Model.State ?? "", out var stLbl) ? stLbl : "Tất cả trạng thái";
+    var distinctBarns = Model.Batches
+        .SelectMany(b => b.Chuongs)
+        .DistinctBy(c => c.ChuongId)
+        .OrderBy(c => c.MaChuong)
+        .ToList();
+
+    var activePreset = "custom";
+    if (!Model.From.HasValue && !Model.To.HasValue)
+    {
+        activePreset = "all";
+    }
+    else if (Model.To?.Date == today)
+    {
+        if (Model.From?.Date == today.AddDays(-6)) activePreset = "7d";
+        else if (Model.From?.Date == today.AddDays(-29)) activePreset = "30d";
+        else if (Model.From?.Date == new DateTime(today.Year, today.Month, 1)) activePreset = "month";
+    }
+
+    var dateRangeText = (Model.From, Model.To) switch
+    {
+        ({ } f, { } t) => $"{f:dd/MM/yyyy} – {t:dd/MM/yyyy}",
+        ({ } f, null) => $"Từ {f:dd/MM/yyyy}",
+        (null, { } t) => $"Đến {t:dd/MM/yyyy}",
+        _ => "Toàn bộ thời gian"
+    };
+
+    var totalPages = Math.Max(1, Model.Pages);
+    var startPage = Math.Max(1, Model.Page - 2);
+    var endPage = Math.Min(totalPages, Model.Page + 2);
+}
+
+<link rel="stylesheet" href="~/css/closure-history.css" asp-append-version="true" />
+
+<div class="page-container closure-history">
+    <!-- Header Page Toolbar -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start align-items-md-center mb-3 gap-3">
+        <div>
+            <h1 class="h3 fw-bold mb-1 text-dark d-flex align-items-center gap-2">
+                <i class="bi bi-calendar2-check text-success" aria-hidden="true"></i>
+                <span>Lịch sử chốt ngày</span>
+            </h1>
+            <p class="text-muted small mb-0">
+                Theo dõi tình trạng lập và chốt sổ nhật ký từng ngày của mỗi lô, kể cả các ngày chưa lập nhật ký hoặc quá hạn chốt bù.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a asp-action="Index" class="btn btn-farm-primary btn-sm shadow-sm">
+                <i class="bi bi-card-checklist me-1" aria-hidden="true"></i>Công việc hôm nay
+            </a>
+            <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-collection me-1" aria-hidden="true"></i>Danh sách lô
+            </a>
+        </div>
+    </div>
+
+    <!-- Thanh chuyển tab đồng bộ với NhatKyNgay -->
+    <nav class="journal-tabs mb-3" aria-label="Điều hướng nhật ký ngày">
+        <a asp-action="Index" class="nav-link">
+            <i class="bi bi-card-checklist" aria-hidden="true"></i> Công việc hôm nay
+        </a>
+        <a asp-action="Index" asp-route-tab="history" asp-route-loId="@Model.LoId" class="nav-link">
+            <i class="bi bi-clock-history" aria-hidden="true"></i> Sổ theo dõi lịch sử
+        </a>
+        <a asp-action="LichSuChotNgay" class="nav-link active" aria-current="page">
+            <i class="bi bi-calendar2-check" aria-hidden="true"></i> Lịch sử chốt ngày
+            @if (Model.Overdue > 0)
+            {
+                <span class="badge bg-danger text-white rounded-pill ms-1" style="font-size: 0.68rem;">@Model.Overdue</span>
+            }
+        </a>
+        @if (Model.Owner)
+        {
+            <a asp-action="Index" asp-route-tab="approvals" class="nav-link">
+                <i class="bi bi-journal-check" aria-hidden="true"></i> Lịch sử phiếu
+            </a>
+        }
+    </nav>
+
+    <!-- 4 KPI tổng quan chốt sổ -->
+    <div class="report-kpi-grid mb-3">
+        <article class="report-kpi-card @(Model.Overdue > 0 ? "closure-kpi--alert" : "report-kpi-card--featured")">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Quá hạn chưa chốt</span>
+                <span class="report-kpi-icon @(Model.Overdue > 0 ? "closure-kpi-icon--danger" : "report-kpi-icon--primary")" aria-hidden="true">
+                    <i class="bi @(Model.Overdue > 0 ? "bi-exclamation-octagon" : "bi-shield-check")"></i>
+                </span>
+            </div>
+            <div class="report-kpi-value @(Model.Overdue > 0 ? "text-danger" : "text-success")">
+                @Model.Overdue.ToString("N0")
+                <span class="report-kpi-unit">lượt</span>
+            </div>
+            <div class="report-kpi-meta">
+                @if (Model.Overdue > 0)
+                {
+                    <span>Cần kiểm tra &amp; chốt bù</span>
+                    <a href="@Link(1, "overdue")" class="text-danger fw-semibold text-decoration-none">Lọc ngay &rarr;</a>
+                }
+                else
+                {
+                    <span>Tất cả ngày trước đã chốt đủ</span>
+                    <span class="text-success fw-semibold">Đúng hạn</span>
+                }
+            </div>
+        </article>
+
+        <article class="report-kpi-card">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Kết quả theo bộ lọc</span>
+                <span class="report-kpi-icon report-kpi-icon--info" aria-hidden="true">
+                    <i class="bi bi-list-check"></i>
+                </span>
+            </div>
+            <div class="report-kpi-value">
+                @Model.Total.ToString("N0")
+                <span class="report-kpi-unit">ngày-lô</span>
+            </div>
+            <div class="report-kpi-meta">
+                <span>@currentStatusLabel</span>
+                <span>Trang @Model.Page/@totalPages</span>
+            </div>
+        </article>
+
+        <article class="report-kpi-card">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Khoảng thời gian</span>
+                <span class="report-kpi-icon report-kpi-icon--warning" aria-hidden="true">
+                    <i class="bi bi-calendar-range"></i>
+                </span>
+            </div>
+            <div class="report-kpi-value fs-5 mt-1">
+                @dateRangeText
+            </div>
+            <div class="report-kpi-meta">
+                <span>@(Model.ActiveOnly ? "Chỉ lô đang nuôi" : "Gồm cả lô đã kết thúc")</span>
+                <span>@Model.Batches.Count lô</span>
+            </div>
+        </article>
+
+        <article class="report-kpi-card">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Quyền xử lý chốt bù</span>
+                <span class="report-kpi-icon report-kpi-icon--primary" aria-hidden="true">
+                    <i class="bi @(Model.CanClose ? "bi-person-check" : "bi-eye")"></i>
+                </span>
+            </div>
+            <div class="report-kpi-value fs-5 mt-1">
+                @(Model.CanClose ? "Được phép chốt bù" : "Chế độ chỉ xem")
+            </div>
+            <div class="report-kpi-meta">
+                <span>@(Model.CanClose ? "Chủ trại / Quản lý ca" : "Nhân viên theo dõi")</span>
+                <span>Mỗi dòng = 1 ngày/lô</span>
+            </div>
+        </article>
+    </div>
+
+    <!-- Bộ lọc 2 tầng: Kỳ nhanh + Bộ lọc chi tiết -->
+    <section class="report-filter-card mb-3" aria-label="Bộ lọc lịch sử chốt ngày">
+        <form method="get" asp-action="LichSuChotNgay" id="closureFilterForm" class="w-100">
+            <div class="report-filter-top">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small fw-semibold text-secondary">Kỳ nhanh:</span>
+                    <div class="report-preset-group" role="group" aria-label="Chọn nhanh khoảng ngày">
+                        <button type="button" class="report-preset-btn @(activePreset == "all" ? "is-active" : "")" data-closure-preset="all">Tất cả</button>
+                        <button type="button" class="report-preset-btn @(activePreset == "7d" ? "is-active" : "")" data-closure-preset="7d">7 ngày</button>
+                        <button type="button" class="report-preset-btn @(activePreset == "30d" ? "is-active" : "")" data-closure-preset="30d">30 ngày</button>
+                        <button type="button" class="report-preset-btn @(activePreset == "month" ? "is-active" : "")" data-closure-preset="month">Tháng này</button>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="badge bg-light text-dark border" style="font-variant-numeric: tabular-nums;">
+                        Hiển thị <strong>@Model.Rows.Count</strong> / <strong>@Model.Total</strong> dòng
+                    </span>
+                </div>
+            </div>
+
+            <div class="closure-filter-grid">
+                <div>
+                    <label for="closureFrom" class="report-field-label">Từ ngày</label>
+                    <input id="closureFrom" type="date" name="from" class="form-control form-control-sm"
+                           value="@Model.From?.ToString("yyyy-MM-dd")" max="@today.ToString("yyyy-MM-dd")" />
+                </div>
+
+                <div>
+                    <label for="closureTo" class="report-field-label">Đến ngày</label>
+                    <input id="closureTo" type="date" name="to" class="form-control form-control-sm"
+                           value="@Model.To?.ToString("yyyy-MM-dd")" max="@today.ToString("yyyy-MM-dd")" />
+                </div>
+
+                <div>
+                    <label for="closureLo" class="report-field-label">Lô nuôi</label>
+                    <select id="closureLo" name="loId" class="form-select form-select-sm">
+                        <option value="">Tất cả lô</option>
+                        @foreach (var b in Model.Batches)
+                        {
+                            <option selected="@(b.LoId == Model.LoId)" value="@b.LoId">
+                                @b.MaLo @(!b.DangHoatDong ? "(đã kết thúc)" : "")
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div>
+                    <label for="closureBarn" class="report-field-label">Chuồng</label>
+                    <select id="closureBarn" name="barnId" class="form-select form-select-sm">
+                        <option value="">Tất cả chuồng</option>
+                        @foreach (var barn in distinctBarns)
+                        {
+                            <option selected="@(barn.ChuongId == Model.BarnId)" value="@barn.ChuongId">
+                                @barn.MaChuong · @barn.TenChuong
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div>
+                    <label for="closureState" class="report-field-label">Trạng thái</label>
+                    <select id="closureState" name="state" class="form-select form-select-sm">
+                        @foreach (var pair in statuses)
+                        {
+                            <option selected="@(Model.State == pair.Key)" value="@pair.Key">@pair.Value</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 closure-filter-actions">
+                    <label class="form-check d-inline-flex align-items-center gap-2 mb-0 small fw-semibold text-secondary" for="closureActiveOnly">
+                        <input id="closureActiveOnly" type="checkbox" class="form-check-input mt-0" name="activeOnly" value="true" checked="@Model.ActiveOnly" />
+                        <span>Chỉ lô đang nuôi</span>
+                    </label>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="submit" class="btn btn-sm btn-farm-primary">
+                            <i class="bi bi-funnel me-1" aria-hidden="true"></i>Áp dụng
+                        </button>
+                        <a class="btn btn-sm btn-outline-secondary" asp-action="LichSuChotNgay">Đặt lại</a>
+                    </div>
+                </div>
+            </div>
+        </form>
+        <div asp-validation-summary="All" class="text-danger small mt-2 mb-0" role="alert"></div>
+    </section>
+
+    <!-- Bảng dữ liệu chính -->
+    <section class="card-modern" aria-label="Bảng lịch sử chốt ngày">
+        <div class="card-header-modern flex-wrap gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h2 class="h6 card-title-modern mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-table text-success" aria-hidden="true"></i>
+                    <span>Chi tiết tình trạng chốt sổ theo ngày</span>
+                </h2>
+                <span class="badge bg-light text-secondary border" style="font-variant-numeric: tabular-nums;">@Model.Total kết quả</span>
+            </div>
+
+            <!-- Thanh lọc nhanh trạng thái 1 chạm -->
+            <div class="ledger-segment" role="group" aria-label="Lọc nhanh trạng thái chốt ngày">
+                @foreach (var pair in statuses)
+                {
+                    var isCurrent = (Model.State ?? "") == pair.Key;
+                    var shortLabel = pair.Key switch
+                    {
+                        "" => "Tất cả",
+                        "overdue" => "Quá hạn",
+                        "open" => "Chưa chốt",
+                        "missing" => "Chưa lập",
+                        "closed" => "Đúng ngày",
+                        "late" => "Chốt bù",
+                        _ => pair.Value
+                    };
+                    <a href="@Link(1, pair.Key)"
+                       class="ledger-segment-btn text-decoration-none @(isCurrent ? "is-active" : "")"
+                       aria-current="@(isCurrent ? "page" : null)">
+                        @shortLabel
+                        @if (pair.Key == "overdue" && Model.Overdue > 0)
+                        {
+                            <span class="badge bg-danger text-white rounded-pill ms-1" style="font-size: 0.68rem;">@Model.Overdue</span>
+                        }
+                    </a>
+                }
+            </div>
+        </div>
+
+        <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Danh sách ngày chốt sổ của các lô">
+            <table class="table-farm closure-table mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 140px;">Ngày</th>
+                        <th style="min-width: 180px;">Lô nuôi / Chuồng</th>
+                        <th style="min-width: 245px;">3 cờ kiểm tra ca trực</th>
+                        <th style="width: 175px;">Trạng thái chốt</th>
+                        <th style="width: 185px;">Người chốt / Thời điểm</th>
+                        <th class="text-end" style="width: 145px;">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Rows.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center py-5 text-muted">
+                                <i class="bi bi-calendar2-x fs-2 d-block mb-2 text-muted" aria-hidden="true"></i>
+                                <div class="fw-semibold text-dark mb-1">Không có ngày nào phù hợp với bộ lọc hiện tại</div>
+                                <div class="small mb-3">Thử mở rộng khoảng ngày, bỏ chọn "Chỉ lô đang nuôi" hoặc chuyển sang "Tất cả trạng thái".</div>
+                                <a asp-action="LichSuChotNgay" class="btn btn-sm btn-outline-success">Xem toàn bộ lịch sử chốt ngày</a>
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var row in Model.Rows)
+                    {
+                        var n = row.Journal;
+                        var open = n?.ChotLuc == null;
+                        var isOverdue = open && row.Day < today;
+                        var daysLate = isOverdue ? (today - row.Day.Date).Days : 0;
+                        var dayOfWeek = viCulture.TextInfo.ToTitleCase(row.Day.ToString("dddd", viCulture));
+
+                        var statusClass = isOverdue ? "overdue" : row.Status;
+                        var statusIcon = statusClass switch
+                        {
+                            "closed" => "bi-check-circle-fill",
+                            "late" => "bi-clock-history",
+                            "overdue" => "bi-exclamation-triangle-fill",
+                            "missing" => "bi-dash-circle",
+                            _ => "bi-hourglass-split"
+                        };
+                        var statusLabel = row.Status switch
+                        {
+                            "missing" => isOverdue ? "Quá hạn · Chưa lập" : "Chưa có nhật ký",
+                            "open" => isOverdue ? "Quá hạn chưa chốt" : "Đang mở hôm nay",
+                            "late" => "Đã chốt bù",
+                            _ => "Đã chốt đúng ngày"
+                        };
+
+                        var canManualClose = open && row.Day < today && Model.CanClose && !row.Locked && row.Batch.DangHoatDong;
+
+                        <tr class="@(isOverdue ? "closure-row--overdue" : "")">
+                            <td data-title="Ngày">
+                                <div class="fw-bold text-dark" style="font-variant-numeric: tabular-nums;">@row.Day.ToString("dd/MM/yyyy")</div>
+                                <div class="small text-muted">
+                                    @dayOfWeek
+                                    @if (row.Day == today)
+                                    {
+                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle ms-1" style="font-size: 0.68rem;">Hôm nay</span>
+                                    }
+                                    else if (isOverdue && daysLate > 0)
+                                    {
+                                        <span class="text-danger fw-semibold ms-1">· Trễ @daysLate ngày</span>
+                                    }
+                                </div>
+                            </td>
+
+                            <td data-title="Lô nuôi / Chuồng">
+                                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@row.Batch.LoId" class="table-code">
+                                    @row.Batch.MaLo
+                                </a>
+                                <div class="small text-muted mt-1">@row.Batch.TenCacChuong</div>
+                                @if (!row.Batch.DangHoatDong)
+                                {
+                                    <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.68rem;">Lô đã kết thúc</span>
+                                }
+                            </td>
+
+                            <td data-title="3 cờ kiểm tra">
+                                @if (n != null)
+                                {
+                                    <div class="closure-flags">
+                                        <span class="closure-flag @(n.DaKiemTraCam ? "is-done" : "is-pending")">
+                                            <i class="bi @(n.DaKiemTraCam ? "bi-check-circle-fill" : "bi-circle")" aria-hidden="true"></i>Cám
+                                        </span>
+                                        <span class="closure-flag @(n.DaKiemTraChet ? "is-done" : "is-pending")">
+                                            <i class="bi @(n.DaKiemTraChet ? "bi-check-circle-fill" : "bi-circle")" aria-hidden="true"></i>Heo chết
+                                        </span>
+                                        <span class="closure-flag @(n.DaKiemTraQuanSat ? "is-done" : "is-pending")">
+                                            <i class="bi @(n.DaKiemTraQuanSat ? "bi-check-circle-fill" : "bi-circle")" aria-hidden="true"></i>Sức khỏe
+                                        </span>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(n.GhiChu))
+                                    {
+                                        <div class="closure-note" title="@n.GhiChu">
+                                            <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>@n.GhiChu
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="small text-muted fst-italic">Chưa khởi tạo nhật ký ca trực</span>
+                                }
+                            </td>
+
+                            <td data-title="Trạng thái chốt">
+                                <span class="closure-state @statusClass">
+                                    <i class="bi @statusIcon" aria-hidden="true"></i>
+                                    <span>@statusLabel</span>
+                                </span>
+                                @if (row.Locked)
+                                {
+                                    <div class="small text-warning-emphasis fw-semibold mt-1">
+                                        <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Kỳ @row.Day.ToString("MM/yyyy") đã khóa
+                                    </div>
+                                }
+                            </td>
+
+                            <td data-title="Người chốt">
+                                @if (n?.ChotLuc != null)
+                                {
+                                    <div class="small fw-semibold text-dark">@(n.NguoiChot?.HoTen ?? n.NguoiChot?.UserName ?? "—")</div>
+                                    <div class="small text-muted" style="font-variant-numeric: tabular-nums;">
+                                        @n.ChotLuc.Value.ToString("HH:mm · dd/MM/yyyy")
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">Chưa chốt</span>
+                                }
+                            </td>
+
+                            <td data-title="Thao tác" class="text-end">
+                                @if (canManualClose)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm btn-farm-primary js-open-backdate-close"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modalChotBuNgay"
+                                            data-nhatky-id="@(n?.NhatKyId ?? 0)"
+                                            data-lo-id="@row.Batch.LoId"
+                                            data-ma-lo="@row.Batch.MaLo"
+                                            data-chuong="@row.Batch.TenCacChuong"
+                                            data-ngay-iso="@row.Day.ToString("yyyy-MM-dd")"
+                                            data-ngay-display="@row.Day.ToString("dd/MM/yyyy")"
+                                            data-has-journal="@(n != null ? "1" : "0")">
+                                        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Chốt bù
+                                    </button>
+                                }
+                                else if (open && row.Day == today && row.Batch.DangHoatDong)
+                                {
+                                    <a asp-action="Index" class="btn btn-sm btn-outline-success">
+                                        Mở ca hôm nay
+                                    </a>
+                                }
+                                else if (row.Locked && isOverdue)
+                                {
+                                    <span class="small text-muted">Đã khóa kỳ</span>
+                                }
+                                else
+                                {
+                                    <a asp-action="Index" asp-route-tab="history" asp-route-loId="@row.Batch.LoId"
+                                       class="btn btn-sm btn-outline-secondary">
+                                        Xem sổ lô
+                                    </a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (totalPages > 1)
+        {
+            <nav class="closure-pagination" aria-label="Phân trang lịch sử chốt ngày">
+                <span class="small text-muted" style="font-variant-numeric: tabular-nums;">
+                    Trang <strong>@Model.Page</strong> / <strong>@totalPages</strong> · Tổng <strong>@Model.Total</strong> kết quả
+                </span>
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <a class="btn btn-sm btn-outline-secondary @(Model.Page <= 1 ? "disabled" : "")"
+                       href="@(Model.Page > 1 ? Link(Model.Page - 1, Model.State) : "#")"
+                       aria-disabled="@(Model.Page <= 1 ? "true" : null)">
+                        <i class="bi bi-chevron-left" aria-hidden="true"></i> Trước
+                    </a>
+                    @for (int p = startPage; p <= endPage; p++)
+                    {
+                        <a class="btn btn-sm @(p == Model.Page ? "btn-farm-primary" : "btn-outline-secondary")"
+                           href="@Link(p, Model.State)"
+                           aria-current="@(p == Model.Page ? "page" : null)">
+                            @p
+                        </a>
+                    }
+                    <a class="btn btn-sm btn-outline-secondary @(Model.Page >= totalPages ? "disabled" : "")"
+                       href="@(Model.Page < totalPages ? Link(Model.Page + 1, Model.State) : "#")"
+                       aria-disabled="@(Model.Page >= totalPages ? "true" : null)">
+                        Sau <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </nav>
+        }
+    </section>
+</div>
+
+<!-- Modal Chốt bù thủ công chuyên nghiệp (không làm vỡ layout bảng) -->
+@if (Model.CanClose)
+{
+    <div class="modal fade" id="modalChotBuNgay" tabindex="-1" aria-labelledby="modalChotBuNgayTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <form asp-action="ChotBuThuCong" method="post" id="formChotBuNgay">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" id="cbNhatKyId" value="0" />
+                    <input type="hidden" name="loId" id="cbLoId" value="0" />
+                    <input type="hidden" name="ngay" id="cbNgayIso" value="" />
+                    <input type="hidden" name="returnUrl" value="@back" />
+
+                    <div class="modal-header bg-light">
+                        <h2 class="modal-title h6 fw-bold mb-0 d-flex align-items-center gap-2" id="modalChotBuNgayTitle">
+                            <i class="bi bi-calendar2-check text-success" aria-hidden="true"></i>
+                            <span>Xác nhận chốt bù nhật ký ngày</span>
+                        </h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+
+                    <div class="modal-body">
+                        <div class="p-3 rounded-3 bg-light border mb-3 small">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                <span class="text-muted">Lô nuôi:</span>
+                                <strong class="text-dark" id="cbMaLoLabel">—</strong>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                <span class="text-muted">Chuồng:</span>
+                                <span class="text-dark" id="cbChuongLabel">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                <span class="text-muted">Ngày chốt bù:</span>
+                                <strong class="text-danger" id="cbNgayDisplay">—</strong>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="cbLyDo" class="form-label small fw-semibold">
+                                Lý do chốt bù <span class="text-danger">*</span>
+                            </label>
+                            <textarea id="cbLyDo" name="lyDo" rows="3" required maxlength="500"
+                                      class="form-control form-control-sm"
+                                      placeholder="VD: Ca trực đã kiểm tra thực tế đủ cám, không phát sinh heo chết nhưng quên bấm chốt sổ cuối ngày..."></textarea>
+                        </div>
+
+                        <div class="form-check">
+                            <input id="cbConfirmed" type="checkbox" name="confirmed" value="true" required class="form-check-input" />
+                            <label for="cbConfirmed" class="form-check-label small text-dark" id="cbConfirmText">
+                                Tôi xác nhận đã kiểm tra cám, heo chết và tình trạng sức khỏe đàn của ngày này.
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer bg-light border-0">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                        <button type="submit" class="btn btn-farm-primary btn-sm fw-semibold" id="cbSubmitBtn">
+                            <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Xác nhận chốt bù
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        (function () {
+            if (window.__pigFarmClosureHistoryBound) return;
+            window.__pigFarmClosureHistoryBound = true;
+
+            function formatLocalIsoDate(date) {
+                const y = date.getFullYear();
+                const m = String(date.getMonth() + 1).padStart(2, '0');
+                const d = String(date.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
+
+            document.addEventListener('click', function (event) {
+                const presetBtn = event.target.closest('[data-closure-preset]');
+                if (presetBtn) {
+                    const form = document.getElementById('closureFilterForm');
+                    const fromInput = document.getElementById('closureFrom');
+                    const toInput = document.getElementById('closureTo');
+                    if (!form || !fromInput || !toInput) return;
+
+                    const preset = presetBtn.getAttribute('data-closure-preset');
+                    const now = new Date();
+                    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+                    if (preset === 'all') {
+                        fromInput.value = '';
+                        toInput.value = '';
+                    } else if (preset === '7d') {
+                        const start = new Date(today);
+                        start.setDate(start.getDate() - 6);
+                        fromInput.value = formatLocalIsoDate(start);
+                        toInput.value = formatLocalIsoDate(today);
+                    } else if (preset === '30d') {
+                        const start = new Date(today);
+                        start.setDate(start.getDate() - 29);
+                        fromInput.value = formatLocalIsoDate(start);
+                        toInput.value = formatLocalIsoDate(today);
+                    } else if (preset === 'month') {
+                        const start = new Date(today.getFullYear(), today.getMonth(), 1);
+                        fromInput.value = formatLocalIsoDate(start);
+                        toInput.value = formatLocalIsoDate(today);
+                    }
+                    form.requestSubmit();
+                    return;
+                }
+
+                const closeBtn = event.target.closest('.js-open-backdate-close');
+                if (closeBtn) {
+                    const idEl = document.getElementById('cbNhatKyId');
+                    const loEl = document.getElementById('cbLoId');
+                    const ngayEl = document.getElementById('cbNgayIso');
+                    const maLoLbl = document.getElementById('cbMaLoLabel');
+                    const chuongLbl = document.getElementById('cbChuongLabel');
+                    const ngayLbl = document.getElementById('cbNgayDisplay');
+                    const confirmLbl = document.getElementById('cbConfirmText');
+                    const submitBtn = document.getElementById('cbSubmitBtn');
+                    const lyDoEl = document.getElementById('cbLyDo');
+                    const checkEl = document.getElementById('cbConfirmed');
+                    if (!idEl || !loEl || !ngayEl) return;
+
+                    const ngayDisplay = closeBtn.dataset.ngayDisplay || '';
+                    const hasJournal = closeBtn.dataset.hasJournal === '1';
+
+                    idEl.value = closeBtn.dataset.nhatkyId || '0';
+                    loEl.value = closeBtn.dataset.loId || '0';
+                    ngayEl.value = closeBtn.dataset.ngayIso || '';
+                    if (maLoLbl) maLoLbl.textContent = closeBtn.dataset.maLo || '—';
+                    if (chuongLbl) chuongLbl.textContent = closeBtn.dataset.chuong || '—';
+                    if (ngayLbl) ngayLbl.textContent = ngayDisplay;
+                    if (confirmLbl) confirmLbl.textContent = `Tôi xác nhận đã kiểm tra cám, heo chết và sức khỏe đàn ngày ${ngayDisplay}.`;
+                    if (submitBtn) submitBtn.innerHTML = hasJournal
+                        ? '<i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Xác nhận chốt bù'
+                        : '<i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Tạo nhật ký & chốt bù';
+                    if (lyDoEl) lyDoEl.value = '';
+                    if (checkEl) checkEl.checked = false;
+                }
+            });
+        })();
+    </script>
+}

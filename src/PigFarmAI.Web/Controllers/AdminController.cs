@@ -488,12 +488,14 @@ public partial class AdminController : Controller
     [Authorize(Roles = AppRoles.Admin)]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ToggleUserStatus(string userId)
+    public async Task<IActionResult> ToggleUserStatus(string userId, bool? active)
     {
-        if (string.IsNullOrWhiteSpace(userId)) return BadRequest();
+        if (string.IsNullOrWhiteSpace(userId) || !ModelState.IsValid || !active.HasValue) return BadRequest();
         await using var transaction = await BeginAdminTransactionAsync();
         var targetUser = await _userManager.FindByIdAsync(userId);
         if (targetUser == null) return NotFound();
+
+        if (targetUser.DangHoatDong == active.Value) return RedirectToAction(nameof(Users));
 
         if (targetUser.Id == _userManager.GetUserId(User))
         {
@@ -506,7 +508,7 @@ public partial class AdminController : Controller
             TempData["ErrorMessage"] = "Phải giữ lại ít nhất một quản trị viên đang hoạt động.";
             return RedirectToAction(nameof(Users));
         }
-        targetUser.DangHoatDong = !targetUser.DangHoatDong;
+        targetUser.DangHoatDong = active.Value;
 
         var canceledSchedules = !targetUser.DangHoatDong
             ? await CloseAssignmentsAsync(targetUser.Id, "tài khoản bị tạm khóa")

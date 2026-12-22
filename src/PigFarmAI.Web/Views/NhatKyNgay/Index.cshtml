@@ -16,84 +16,91 @@
     var unclosedYesterdayList = ViewBag.UnclosedYesterdayNhatKys as List<PigFarmAI.Web.Models.Entities.NhatKyNgay> ?? new List<PigFarmAI.Web.Models.Entities.NhatKyNgay>();
     var approvalHistory = ViewBag.ApprovalHistory as LichSuPhieuViewModel;
     bool isHistoryTab = (ViewBag.ActiveTab as string) == "history";
+    int overdue = ViewBag.OverdueCount ?? 0;
+
+    int progressPct = tongLoTheoDoi > 0 ? (int)Math.Round(soLoHoanThanh * 100.0 / tongLoTheoDoi) : 0;
+    int closedTodayCount = dailyChecklist.Count(c => c.DaChotNgay);
+    int readyToCloseCount = dailyChecklist.Count(c => !c.DaChotNgay && c.TyLeHoanThanh >= 100 && !c.PhieuCamChoDuyetId.HasValue);
+    int inProgressCount = dailyChecklist.Count(c => !c.DaChotNgay && (c.TyLeHoanThanh < 100 || c.PhieuCamChoDuyetId.HasValue));
 }
 
 @{
     async Task RenderActions()
     {
-        <div id="journal-actions" data-filter-region class="d-flex flex-wrap gap-2">
+        <div id="journal-actions" data-filter-region class="d-flex flex-wrap align-items-center gap-2">
             @if (isChuTrai || isQuanLy)
             {
                 <form asp-action="ChotNhanhTatCa" method="post" class="d-inline">
                     @Html.AntiForgeryToken()
-                    <button type="submit" class="btn btn-success fw-semibold" title="Tự động chốt tất cả các lô đã đủ 3 cờ kiểm tra và không còn phiếu chờ duyệt hôm nay">
-                        <i class="bi bi-check2-all me-1"></i>Chốt nhanh lô đủ ĐK hôm nay
+                    <button type="submit" class="btn btn-farm-primary btn-sm shadow-sm" title="Tự động chốt tất cả các lô đã đủ 3 cờ kiểm tra và không còn phiếu chờ duyệt hôm nay">
+                        <i class="bi bi-check2-all me-1" aria-hidden="true"></i>Chốt nhanh lô đủ ĐK (@readyToCloseCount)
                     </button>
                 </form>
             }
             @if (selectedLo != null)
             {
-                <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@selectedLo.LoId" class="btn btn-farm-primary">
-                    <i class="bi bi-journal-plus"></i> + Lập Phiếu Chăm Sóc
+                <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@selectedLo.LoId" class="btn btn-outline-success btn-sm fw-semibold">
+                    <i class="bi bi-journal-plus me-1" aria-hidden="true"></i>Lập phiếu chăm sóc
                 </a>
             }
-            <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-farm-secondary">
-                <i class="bi bi-collection"></i> Danh sách lô
+            <a asp-controller="LoNuoi" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-collection me-1" aria-hidden="true"></i>Danh sách lô
             </a>
         </div>
     }
 
     async Task RenderFilters()
     {
-            <div class="filter-toolbar mb-3">
-                <form method="get" data-async-filter class="farm-mobile-filter d-flex flex-wrap align-items-center gap-3 w-100">
-                    <input type="hidden" name="tab" value="history" />
-                    <div class="d-flex align-items-center gap-2">
-                        <label class="small fw-semibold text-secondary mb-0">
-                            <i class="bi bi-filter me-1"></i>Chọn lô xem sổ:
-                        </label>
-                        <select name="loId" class="form-select form-select-sm" style="min-width: 280px;">
-                            @foreach (var l in loList)
-                            {
-                                <option value="@l.LoId" selected="@(selectedLo != null && selectedLo.LoId == l.LoId)">
-                                    @l.MaLo — Chuồng @l.TenCacChuong
-                                </option>
-                            }
-                        </select>
-                    </div>
-                    <div id="journal-filter-summary" data-filter-region class="ms-auto text-muted small">
-                        Hiển thị toàn bộ lịch sử ngày của lô: <strong>@(selectedLo?.MaLo ?? "—")</strong>
-                    </div>
-                    <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Áp dụng</button></noscript>
-                </form>
-            </div>
+        <div class="ledger-toolbar">
+            <form method="get" data-async-filter class="farm-mobile-filter d-flex flex-wrap align-items-center justify-content-between gap-3 w-100">
+                <input type="hidden" name="tab" value="history" />
+                <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+                    <label for="journalLoSelect" class="small fw-semibold text-secondary mb-0">
+                        <i class="bi bi-layers me-1" aria-hidden="true"></i>Lô xem sổ:
+                    </label>
+                    <select id="journalLoSelect" name="loId" class="form-select form-select-sm ledger-batch-select" aria-label="Chọn lô nuôi cần xem lịch sử nhật ký ngày">
+                        @foreach (var l in loList)
+                        {
+                            <option value="@l.LoId" selected="@(selectedLo != null && selectedLo.LoId == l.LoId)">
+                                @l.MaLo — Chuồng @l.TenCacChuong
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div id="journal-filter-summary" data-filter-region class="text-muted small">
+                    Lịch sử ngày của lô: <strong class="text-dark">@(selectedLo?.MaLo ?? "—")</strong>
+                </div>
+                <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Áp dụng</button></noscript>
+            </form>
+        </div>
     }
 
     async Task RenderResults()
     {
-            <div id="journal-filter-results" data-filter-region>
-            <!-- Bảng nhật ký ngày -->
+        <div id="journal-filter-results" data-filter-region>
             <div class="card-modern">
-                <div class="card-header-modern">
-                    <h5 class="card-title-modern">
-                        <i class="bi bi-table text-success"></i>
-                        <span>Lịch Sử Kiểm Tra Từng Ngày (Lô @(selectedLo?.MaLo ?? "—"))</span>
-                    </h5>
-                    <span class="badge bg-light text-muted border">Tổng cộng: @Model.Count() ngày</span>
+                <div class="card-header-modern flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <h2 class="h6 card-title-modern mb-0">
+                            <i class="bi bi-clock-history text-success" aria-hidden="true"></i>
+                            <span>Lịch sử kiểm tra từng ngày · Lô @(selectedLo?.MaLo ?? "—")</span>
+                        </h2>
+                        <span class="badge bg-light text-secondary border">@Model.Count() ngày</span>
+                    </div>
                 </div>
-                <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Sổ theo dõi lịch sử">
-                    <table class="table-farm">
+                <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Sổ theo dõi lịch sử nhật ký ngày">
+                    <table class="table-farm journal-table mb-0">
                         <thead>
                             <tr>
-                                <th style="width: 120px;">NGÀY</th>
-                                <th class="text-center">1. CỜ CÁM CẤP</th>
-                                <th class="text-center">2. CỜ HEO CHẾT</th>
-                                <th class="text-center">3. CỜ QUAN SÁT</th>
-                                <th class="text-center">TRẠNG THÁI CHỐT</th>
-                                <th>GHI CHÚ KIỂM TRA THỰC TẾ</th>
+                                <th style="width: 135px;">Ngày</th>
+                                <th class="text-center">1. Cờ cám cấp</th>
+                                <th class="text-center">2. Cờ heo chết</th>
+                                <th class="text-center">3. Cờ quan sát</th>
+                                <th class="text-center">Trạng thái chốt</th>
+                                <th>Ghi chú kiểm tra</th>
                                 @if (isChuTrai || isQuanLy)
                                 {
-                                    <th class="text-end">THAO TÁC CHỐT</th>
+                                    <th class="text-end">Thao tác chốt</th>
                                 }
                             </tr>
                         </thead>
@@ -101,8 +108,8 @@
                             @if (!Model.Any())
                             {
                                 <tr>
-                                    <td colspan="7" class="text-center py-5 text-muted">
-                                        <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
+                                    <td colspan="@(isChuTrai || isQuanLy ? 7 : 6)" class="text-center py-5 text-muted">
+                                        <i class="bi bi-inbox fs-2 d-block mb-2 text-muted" aria-hidden="true"></i>
                                         Chưa có dữ liệu nhật ký ngày nào cho lô nuôi này.
                                     </td>
                                 </tr>
@@ -110,22 +117,23 @@
                             @foreach (var item in Model)
                             {
                                 bool du3Co = item.DaKiemTraCam && item.DaKiemTraChet && item.DaKiemTraQuanSat;
-                                <tr>
+                                bool isUnclosedPast = !item.DaChot && item.Ngay.Date < DateTime.Today;
+                                <tr class="@(isUnclosedPast ? "journal-row--pending" : "")">
                                     <td>
-                                        <span class="fw-bold text-dark">@item.Ngay.ToString("dd/MM/yyyy")</span>
-                                        @if (!item.DaChot && item.Ngay.Date < DateTime.Today)
+                                        <div class="fw-bold text-dark">@item.Ngay.ToString("dd/MM/yyyy")</div>
+                                        @if (isUnclosedPast)
                                         {
-                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">Chưa chốt ca cũ</span>
+                                            <span class="badge bg-warning-subtle text-dark border border-warning-subtle mt-1" style="font-size: 0.7rem;">Chưa chốt ca cũ</span>
                                         }
                                     </td>
 
                                     <!-- 1. Cờ Cám -->
                                     <td class="text-center">
-                                        <div class="d-flex flex-column align-items-center gap-1">
+                                        <div class="journal-cell-stack">
                                             @if (item.DaKiemTraCam)
                                             {
                                                 <span class="badge-status active">
-                                                    <i class="bi bi-check-circle"></i> Đã kiểm tra
+                                                    <i class="bi bi-check-circle" aria-hidden="true"></i> Đã kiểm tra
                                                 </span>
                                             }
                                             else
@@ -138,7 +146,7 @@
                                                             @Html.AntiForgeryToken()
                                                             <input type="hidden" name="nhatKyId" value="@item.NhatKyId" />
                                                             <input type="hidden" name="loaiKiemTra" value="CAM" />
-                                                            <button type="submit" class="btn btn-sm btn-light border text-primary py-0 px-2" title="Xác nhận đã kiểm tra việc cấp cám">
+                                                            <button type="submit" class="btn btn-light border text-primary journal-mini-btn" title="Xác nhận đã kiểm tra việc cấp cám">
                                                                 Xác nhận
                                                             </button>
                                                         </form>
@@ -149,19 +157,19 @@
                                             @if (item.CoPhieuCamChoDuyet && item.PhieuCamChoDuyetId.HasValue)
                                             {
                                                 <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
-                                                    <span class="badge bg-warning-subtle text-warning-emphasis border" title="Phiếu cám đang chờ duyệt">
-                                                        Chờ duyệt phiếu
+                                                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle" title="Phiếu cám đang chờ duyệt">
+                                                        Chờ duyệt
                                                     </span>
                                                     @if (isQuanLy && !isChuTrai)
                                                     {
                                                         <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@item.PhieuCamChoDuyetId" method="post" class="d-inline">
                                                             @Html.AntiForgeryToken()
-                                                            <button type="submit" class="btn btn-sm btn-success py-0 px-2" title="Duyệt ngay phiếu này">
-                                                                <i class="bi bi-check2-circle"></i> Duyệt
+                                                            <button type="submit" class="btn btn-success journal-mini-btn" title="Duyệt ngay phiếu này">
+                                                                <i class="bi bi-check2-circle" aria-hidden="true"></i> Duyệt
                                                             </button>
                                                         </form>
                                                     }
-                                                    <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@item.PhieuCamChoDuyetId" class="btn btn-sm btn-outline-secondary py-0 px-2">
+                                                    <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@item.PhieuCamChoDuyetId" class="btn btn-outline-secondary journal-mini-btn">
                                                         Xem
                                                     </a>
                                                 </div>
@@ -173,32 +181,32 @@
                                                     <span class="badge-status nhap" title="Bản nháp chưa gửi duyệt">Bản nháp</span>
                                                     @if (!isChuTrai && !isQuanLy)
                                                     {
-                                                        <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@item.PhieuCamNhapId" class="btn btn-sm btn-light border text-primary py-0 px-2" title="Chỉnh sửa và gửi duyệt bản nháp">
+                                                        <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@item.PhieuCamNhapId" class="btn btn-light border text-primary journal-mini-btn" title="Chỉnh sửa và gửi duyệt bản nháp">
                                                             Sửa nháp
                                                         </a>
                                                     }
                                                     else
                                                     {
-                                                        <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@item.PhieuCamNhapId" class="btn btn-sm btn-outline-secondary py-0 px-2">
+                                                        <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@item.PhieuCamNhapId" class="btn btn-outline-secondary journal-mini-btn">
                                                             Xem
                                                         </a>
                                                     }
                                                 </div>
                                             }
 
-                                            <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@item.LoId" asp-route-ngay="@item.Ngay.ToString("yyyy-MM-dd")" class="btn btn-sm btn-light border text-primary py-0 px-2" title="Lập phiếu chăm sóc cấp cám">
-                                                + Lập phiếu cám
+                                            <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@item.LoId" asp-route-ngay="@item.Ngay.ToString("yyyy-MM-dd")" class="btn btn-light border text-primary journal-mini-btn" title="Lập phiếu chăm sóc cấp cám">
+                                                + Phiếu cám
                                             </a>
                                         </div>
                                     </td>
 
                                     <!-- 2. Cờ Chết -->
                                     <td class="text-center">
-                                        <div class="d-flex flex-column align-items-center gap-1">
+                                        <div class="journal-cell-stack">
                                             @if (item.DaKiemTraChet)
                                             {
                                                 <span class="badge-status active">
-                                                    <i class="bi bi-check-circle"></i> Đã kiểm tra
+                                                    <i class="bi bi-check-circle" aria-hidden="true"></i> Đã kiểm tra
                                                 </span>
                                             }
                                             else
@@ -211,28 +219,30 @@
                                                             @Html.AntiForgeryToken()
                                                             <input type="hidden" name="nhatKyId" value="@item.NhatKyId" />
                                                             <input type="hidden" name="loaiKiemTra" value="CHET" />
-                                                            <button type="submit" class="btn btn-sm btn-light border text-danger py-0 px-2" title="Xác nhận không phát sinh heo chết">
-                                                                Không chết
+                                                            <button type="submit" class="btn btn-light border text-danger journal-mini-btn" title="Xác nhận không phát sinh heo chết">
+                                                                0 chết
                                                             </button>
                                                         </form>
                                                     }
                                                 </div>
                                             }
-                                            <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@item.LoId" asp-route-ngay="@item.Ngay.ToString("yyyy-MM-dd")" class="btn btn-sm btn-outline-danger py-0 px-2" title="Báo heo chết cho ngày @item.Ngay.ToString("dd/MM/yyyy")">+ Báo chết</a>
+                                            <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@item.LoId" asp-route-ngay="@item.Ngay.ToString("yyyy-MM-dd")" class="btn btn-outline-danger journal-mini-btn" title="Báo heo chết cho ngày @item.Ngay.ToString("dd/MM/yyyy")">
+                                                + Báo chết
+                                            </a>
                                         </div>
                                     </td>
 
                                     <!-- 3. Cờ Quan Sát -->
                                     <td class="text-center">
-                                        @if (item.DaKiemTraQuanSat)
-                                        {
-                                            <span class="badge-status active">
-                                                <i class="bi bi-check-circle"></i> Đã kiểm tra
-                                            </span>
-                                        }
-                                        else
-                                        {
-                                            <div class="d-inline-flex align-items-center gap-1">
+                                        <div class="journal-cell-stack">
+                                            @if (item.DaKiemTraQuanSat)
+                                            {
+                                                <span class="badge-status active">
+                                                    <i class="bi bi-check-circle" aria-hidden="true"></i> Đã kiểm tra
+                                                </span>
+                                            }
+                                            else
+                                            {
                                                 <span class="badge-status draft">Chưa ghi</span>
                                                 @if (!item.DaChot)
                                                 {
@@ -240,13 +250,13 @@
                                                         @Html.AntiForgeryToken()
                                                         <input type="hidden" name="nhatKyId" value="@item.NhatKyId" />
                                                         <input type="hidden" name="loaiKiemTra" value="QUANSAT" />
-                                                        <button type="submit" class="btn btn-sm btn-light border text-success py-0 px-2" title="Xác nhận đàn heo bình thường">
+                                                        <button type="submit" class="btn btn-light border text-success journal-mini-btn" title="Xác nhận đàn heo bình thường">
                                                             Bình thường
                                                         </button>
                                                     </form>
                                                 }
-                                            </div>
-                                        }
+                                            }
+                                        </div>
                                     </td>
 
                                     <!-- Trạng thái chốt -->
@@ -254,28 +264,25 @@
                                         @if (item.DaChot)
                                         {
                                             <span class="badge-status active">
-                                                <i class="bi bi-lock"></i> Đã chốt ngày
+                                                <i class="bi bi-lock" aria-hidden="true"></i> Đã chốt
                                             </span>
-                                            <div class="small text-muted" style="font-size: 0.75rem;">
-                                                @item.NguoiChot (@(item.ChotLuc.HasValue ? item.ChotLuc.Value.ToString("HH:mm") : ""))
+                                            <div class="small text-muted mt-1" style="font-size: 0.74rem;">
+                                                @item.NguoiChot @(item.ChotLuc.HasValue ? $"({item.ChotLuc.Value:HH:mm})" : "")
                                             </div>
+                                        }
+                                        else if (du3Co)
+                                        {
+                                            <span class="badge-status cho-xac-nhan">
+                                                <i class="bi bi-check2" aria-hidden="true"></i> Đủ 3 cờ
+                                            </span>
                                         }
                                         else
                                         {
-                                            if (du3Co)
-                                            {
-                                                <span class="badge-status cho-xac-nhan">
-                                                    <i class="bi bi-check2"></i> Đủ 3 cờ (Chờ chốt)
-                                                </span>
-                                            }
-                                            else
-                                            {
-                                                <span class="badge bg-light text-muted border">Chưa đủ 3 cờ</span>
-                                            }
+                                            <span class="badge bg-light text-secondary border">Chưa đủ 3 cờ</span>
                                         }
                                     </td>
 
-                                    <td class="small text-muted" style="max-width: 250px;">
+                                    <td class="small text-muted" style="max-width: 240px;">
                                         @(string.IsNullOrWhiteSpace(item.GhiChu) ? "—" : item.GhiChu)
                                     </td>
 
@@ -288,11 +295,12 @@
                                                     @if (item.Ngay.Date < DateTime.Today)
                                                     {
                                                         <details class="text-start">
-                                                            <summary class="btn btn-sm btn-warning text-dark fw-semibold">Chốt bù thủ công</summary>
-                                                            <form asp-action="ChotBuThuCong" asp-route-id="@item.NhatKyId" method="post" class="mt-2">
-                                                                <label for="catch-up-@item.NhatKyId" class="form-label">Lý do chốt bù</label>
-                                                                <textarea id="catch-up-@item.NhatKyId" name="lyDo" class="form-control mb-2" rows="2" maxlength="500" required></textarea>
-                                                                <button type="submit" class="btn btn-sm btn-farm-primary">Xác nhận chốt bù</button>
+                                                            <summary class="btn btn-sm btn-warning text-dark fw-semibold">Chốt bù</summary>
+                                                            <form asp-action="ChotBuThuCong" asp-route-id="@item.NhatKyId" method="post" class="journal-catchup-box">
+                                                                @Html.AntiForgeryToken()
+                                                                <label for="catch-up-@item.NhatKyId" class="form-label small fw-semibold mb-1">Lý do chốt bù</label>
+                                                                <textarea id="catch-up-@item.NhatKyId" name="lyDo" class="form-control form-control-sm mb-2" rows="2" maxlength="500" required placeholder="Nhập lý do kiểm toán..."></textarea>
+                                                                <button type="submit" class="btn btn-sm btn-farm-primary w-100">Xác nhận chốt bù</button>
                                                             </form>
                                                         </details>
                                                     }
@@ -301,14 +309,14 @@
                                                         <form asp-action="ChotNgay" asp-route-id="@item.NhatKyId" method="post" class="d-inline">
                                                             @Html.AntiForgeryToken()
                                                             <button type="submit" class="btn btn-sm btn-farm-primary" title="Chốt hoàn tất ngày này">
-                                                                <i class="bi bi-lock"></i> Chốt Ngày
+                                                                <i class="bi bi-lock me-1" aria-hidden="true"></i>Chốt ngày
                                                             </button>
                                                         </form>
                                                     }
                                                     else if (item.Ngay.Date >= DateTime.Today)
                                                     {
                                                         <button type="button" class="btn btn-sm btn-light border text-muted" disabled title="Cần đủ cả 3 cờ kiểm tra mới được chốt">
-                                                            <i class="bi bi-lock"></i> Chưa đủ 3 cờ
+                                                            <i class="bi bi-lock me-1" aria-hidden="true"></i>Chưa đủ cờ
                                                         </button>
                                                     }
                                                 </div>
@@ -318,8 +326,8 @@
                                                 <form asp-action="BoChotNgay" asp-route-id="@item.NhatKyId" method="post" class="d-inline" data-reopen-day>
                                                     @Html.AntiForgeryToken()
                                                     <input type="hidden" name="lyDo" />
-                                                    <button type="submit" class="btn btn-sm btn-light border text-warning">
-                                                        <i class="bi bi-unlock"></i> Mở Chốt
+                                                    <button type="submit" class="btn btn-sm btn-light border text-warning-emphasis">
+                                                        <i class="bi bi-unlock me-1" aria-hidden="true"></i>Mở chốt
                                                     </button>
                                                 </form>
                                             }
@@ -331,7 +339,7 @@
                     </table>
                 </div>
             </div>
-            </div>
+        </div>
     }
 
     Context.Response.Headers.Vary = "X-PigFarm-Fragment";
@@ -350,41 +358,76 @@
 
 <div class="page-container">
     <!-- Header Page Toolbar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-start align-items-md-center mb-3 gap-3">
         <div>
             <h1 class="h3 fw-bold mb-1 text-dark d-flex align-items-center gap-2">
                 <i class="bi bi-calendar-check text-success" aria-hidden="true"></i>
                 <span>Công Việc Hằng Ngày &amp; Sổ Nhật Ký Lô</span>
             </h1>
             <p class="text-muted small mb-0">
-                Checklist kiểm tra thực tế (Cấp cám, Heo chết, Quan sát lâm sàng, Cân mẫu) &amp; Giám sát tiến độ chốt sổ.
+                Kiểm tra thực tế ca trực (Cấp cám, Heo chết, Quan sát sức khỏe, Cân mẫu) và giám sát tiến độ chốt sổ ngày.
             </p>
         </div>
         @{ await RenderActions(); }
     </div>
 
-    <!-- KPI Summary Row -->
-    <div class="metric-grid mb-4">
-        <article class="metric-card metric-featured">
-            <div class="metric-label">Hôm nay (@DateTime.Today.ToString("dd/MM/yyyy")) <i class="bi bi-calendar-event"></i></div>
-            <div class="metric-value">@soLoHoanThanh/@tongLoTheoDoi<span>lô xong</span></div>
-            <div class="metric-caption">
-                @(tongLoTheoDoi > 0 ? $"Đạt {(soLoHoanThanh * 100 / tongLoTheoDoi)}% tiến độ toàn trại" : "Chưa có lô nuôi phụ trách")
+    <!-- 4 KPI cards thực tế -->
+    <div class="report-kpi-grid mb-3">
+        <article class="report-kpi-card report-kpi-card--featured">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Tiến độ hôm nay (@DateTime.Today.ToString("dd/MM"))</span>
+                <span class="report-kpi-icon report-kpi-icon--primary" aria-hidden="true">
+                    <i class="bi bi-calendar2-check"></i>
+                </span>
+            </div>
+            <div>
+                <div class="report-kpi-value">
+                    @soLoHoanThanh/@tongLoTheoDoi
+                    <span class="report-kpi-unit">lô xong</span>
+                </div>
+                <div class="ledger-capacity-bar" role="progressbar" aria-valuenow="@progressPct" aria-valuemin="0" aria-valuemax="100" aria-label="Tiến độ hoàn thành công việc hôm nay">
+                    <div class="ledger-capacity-fill" style="width: @progressPct%"></div>
+                </div>
+            </div>
+            <div class="report-kpi-meta">
+                <span>Đạt <strong>@progressPct%</strong> tiến độ ca</span>
+                <span>@closedTodayCount đã chốt</span>
             </div>
         </article>
-        <article class="metric-card">
-            <div class="metric-label">Tổng số lô theo dõi <i class="bi bi-collection"></i></div>
-            <div class="metric-value">@tongLoTheoDoi<span>lô</span></div>
-            <div class="metric-caption">Các lô đang hoạt động trong phạm vi phân công</div>
+
+        <article class="report-kpi-card">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Tổng số lô theo dõi</span>
+                <span class="report-kpi-icon" aria-hidden="true">
+                    <i class="bi bi-collection text-success"></i>
+                </span>
+            </div>
+            <div class="report-kpi-value">
+                @tongLoTheoDoi
+                <span class="report-kpi-unit">lô</span>
+            </div>
+            <div class="report-kpi-meta">
+                <span>Đang hoạt động theo phân công</span>
+                <span>@readyToCloseCount chờ chốt</span>
+            </div>
         </article>
-        <article class="metric-card">
-            <div class="metric-label">Phiếu chờ duyệt <i class="bi bi-hourglass-split"></i></div>
-            <div class="metric-value text-warning-emphasis">@soPhieuChoDuyet<span>phiếu</span></div>
-            <div class="metric-caption">
+
+        <article class="report-kpi-card">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Phiếu chờ duyệt</span>
+                <span class="report-kpi-icon report-kpi-icon--warning" aria-hidden="true">
+                    <i class="bi bi-hourglass-split"></i>
+                </span>
+            </div>
+            <div class="report-kpi-value @(soPhieuChoDuyet > 0 ? "text-warning-emphasis" : "")">
+                @soPhieuChoDuyet
+                <span class="report-kpi-unit">phiếu</span>
+            </div>
+            <div class="report-kpi-meta">
                 @if (isChuTrai || isQuanLy)
                 {
                     <a asp-controller="PhieuNghiepVu" asp-action="Index" asp-route-trangThai="CHO_XAC_NHAN" class="text-decoration-none text-primary fw-semibold">
-                        Xem & phê duyệt ngay &rarr;
+                        Xem &amp; duyệt ngay &rarr;
                     </a>
                 }
                 else
@@ -393,70 +436,89 @@
                 }
             </div>
         </article>
-        <article class="metric-card">
-            <div class="metric-label">Ca hôm qua chưa chốt <i class="bi bi-clock-history" aria-hidden="true"></i></div>
-            <div class="metric-value @(unclosedYesterdayList.Any() ? "text-danger" : "text-success")">@unclosedYesterdayList.Count<span>lô</span></div>
-            <div class="metric-caption">
-                @(unclosedYesterdayList.Any() ? "Cần hoàn tất chốt bù trước khi chốt ca hôm nay" : "Tất cả ca ngày hôm qua đã chốt đầy đủ")
+
+        <article class="report-kpi-card">
+            <div class="report-kpi-head">
+                <span class="report-kpi-label">Ngày quá hạn chưa chốt</span>
+                <span class="report-kpi-icon @(overdue > 0 ? "ledger-kpi-icon--danger" : "report-kpi-icon--primary")" aria-hidden="true">
+                    <i class="bi @(overdue > 0 ? "bi-exclamation-triangle" : "bi-check2-circle")"></i>
+                </span>
+            </div>
+            <div class="report-kpi-value @(overdue > 0 ? "text-danger" : "text-success")">
+                @overdue
+                <span class="report-kpi-unit">lượt</span>
+            </div>
+            <div class="report-kpi-meta">
+                <a asp-action="LichSuChotNgay" asp-route-state="overdue" asp-route-activeOnly="true">Xem ngày thiếu của lô đang nuôi →</a>
             </div>
         </article>
     </div>
 
     @if (unclosedYesterdayList.Any())
     {
-        <div class="alert alert-warning border border-warning-subtle shadow-xs rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4" role="alert">
-            <div class="d-flex align-items-center gap-2">
-                <i class="bi bi-exclamation-triangle fs-5 text-warning-emphasis" aria-hidden="true"></i>
+        <div class="journal-yesterday-banner d-flex flex-wrap justify-content-between align-items-center gap-3" role="alert">
+            <div class="d-flex align-items-start gap-2">
+                <i class="bi bi-exclamation-triangle fs-5 text-warning-emphasis mt-1" aria-hidden="true"></i>
                 <div>
-                    <strong class="text-dark">Nhắc việc: Còn @unclosedYesterdayList.Count lô chưa chốt nhật ký ca ngày hôm qua (@DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy"))</strong>
-                    <div class="small text-dark opacity-75">Chọn lô bên dưới để mở Sổ theo dõi lịch sử (Tab 2), tích đủ 3 cờ kiểm tra và bấm <strong>Chốt Ngày</strong>.</div>
+                    <strong class="text-dark">Còn @unclosedYesterdayList.Count lô chưa chốt ca ngày hôm qua (@DateTime.Today.AddDays(-1).ToString("dd/MM/yyyy"))</strong>
+                    <div class="small text-dark opacity-75">Mở sổ lịch sử từng lô bên dưới để hoàn tất 3 cờ kiểm tra và bấm <strong>Chốt ngày</strong>.</div>
                 </div>
             </div>
             <div class="d-flex flex-wrap gap-2">
                 @foreach (var unclosed in unclosedYesterdayList)
                 {
-                    <a asp-action="Index" asp-route-loId="@unclosed.LoId" asp-route-tab="history" class="btn btn-sm btn-warning text-dark fw-semibold shadow-xs">
-                        <i class="bi bi-calendar2-check me-1"></i>Chốt bù lô @(unclosed.LoNuoi?.MaLo ?? $"#{unclosed.LoId}") &rarr;
+                    <a asp-action="Index" asp-route-loId="@unclosed.LoId" asp-route-tab="history" class="btn btn-sm btn-warning text-dark fw-semibold">
+                        <i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>Chốt bù @(unclosed.LoNuoi?.MaLo ?? $"#{unclosed.LoId}") &rarr;
                     </a>
                 }
             </div>
         </div>
     }
 
-    <!-- Navigation Tabs -->
-    <ul class="nav nav-pills mb-4 gap-2" id="nhatKyTabs" role="tablist">
+    <!-- Segmented Navigation Tabs -->
+    <ul class="nav journal-tabs" id="nhatKyTabs" role="tablist">
         @if (approvalHistory != null)
         {
             <li class="nav-item" role="presentation">
-                <a asp-action="Index" class="nav-link px-4 py-2 fw-semibold">
-                    <i class="bi bi-card-checklist me-2"></i>1. Công Việc Hôm Nay (Checklist & Giám Sát)
+                <a asp-action="Index" class="nav-link">
+                    <i class="bi bi-card-checklist" aria-hidden="true"></i>
+                    <span>Công việc hôm nay</span>
+                    <span class="journal-tab-count">@tongLoTheoDoi</span>
                 </a>
             </li>
             <li class="nav-item" role="presentation">
-                <a asp-action="Index" asp-route-tab="history" class="nav-link px-4 py-2 fw-semibold">
-                    <i class="bi bi-clock-history me-2"></i>2. Sổ Theo Dõi Lịch Sử (Theo Từng Lô)
+                <a asp-action="Index" asp-route-tab="history" class="nav-link">
+                    <i class="bi bi-clock-history" aria-hidden="true"></i>
+                    <span>Sổ theo dõi lịch sử</span>
                 </a>
             </li>
         }
         else
         {
-        <li class="nav-item" role="presentation">
-            <button class="nav-link @(!isHistoryTab ? "active" : "") px-4 py-2 fw-semibold" id="tab-checklist-btn" data-bs-toggle="pill" data-bs-target="#tab-checklist" type="button" role="tab">
-                <i class="bi bi-card-checklist me-2"></i>1. Công Việc Hôm Nay (Checklist & Giám Sát)
-            </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link @(isHistoryTab ? "active" : "") px-4 py-2 fw-semibold" id="tab-history-btn" data-bs-toggle="pill" data-bs-target="#tab-history" type="button" role="tab">
-                <i class="bi bi-clock-history me-2"></i>2. Sổ Theo Dõi Lịch Sử (Theo Từng Lô)
-            </button>
-        </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(!isHistoryTab ? "active" : "")" id="tab-checklist-btn" data-bs-toggle="pill" data-bs-target="#tab-checklist" type="button" role="tab">
+                    <i class="bi bi-card-checklist" aria-hidden="true"></i>
+                    <span>Công việc hôm nay</span>
+                    <span class="journal-tab-count">@tongLoTheoDoi</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(isHistoryTab ? "active" : "")" id="tab-history-btn" data-bs-toggle="pill" data-bs-target="#tab-history" type="button" role="tab">
+                    <i class="bi bi-clock-history" aria-hidden="true"></i>
+                    <span>Sổ theo dõi lịch sử</span>
+                </button>
+            </li>
         }
+        <li class="nav-item" role="presentation">
+            <a asp-action="LichSuChotNgay" class="nav-link"><i class="bi bi-calendar2-check"></i> Lịch sử chốt ngày</a>
+        </li>
         @if (isChuTrai)
         {
             <li class="nav-item" role="presentation">
-                <a asp-action="Index" asp-route-tab="approvals" class="nav-link @(approvalHistory != null ? "active" : "") px-4 py-2 fw-semibold"
+                <a asp-action="Index" asp-route-tab="approvals" class="nav-link @(approvalHistory != null ? "active" : "")"
                    aria-current="@(approvalHistory != null ? "page" : null)">
-                    <i class="bi bi-journal-check me-2"></i>3. Lịch sử phiếu
+                    <i class="bi bi-journal-check" aria-hidden="true"></i>
+                    <span>Lịch sử phiếu</span>
                 </a>
             </li>
         }
@@ -468,324 +530,412 @@
     }
     else
     {
-    <!-- Tab Contents -->
-    <div class="tab-content" id="nhatKyTabContent">
-        <!-- ================= TAB 1: CHECKLIST HÔM NAY ================= -->
-        <div class="tab-pane fade @(!isHistoryTab ? "show active" : "")" id="tab-checklist" role="tabpanel">
-            <div class="card-modern">
-                <div class="card-header-modern">
-                    <div class="d-flex align-items-center justify-content-between w-100 flex-wrap gap-2">
+        <div class="tab-content" id="nhatKyTabContent">
+            <!-- ================= TAB 1: CHECKLIST HÔM NAY ================= -->
+            <div class="tab-pane fade @(!isHistoryTab ? "show active" : "")" id="tab-checklist" role="tabpanel">
+                <div class="card-modern" id="checklist-panel">
+                    <div class="card-header-modern flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-2">
-                            <i class="bi bi-check2-square text-success fs-5"></i>
-                            <div>
-                                <h5 class="card-title-modern mb-0">Bảng Kiểm Tra & Tiến Độ Công Việc Hôm Nay</h5>
-                                <small class="text-muted">Ngày @DateTime.Today.ToString("dd/MM/yyyy") — @(isChuTrai ? "Giám sát tiến độ vận hành toàn trang trại trong ngày" : "Áp dụng cho từng lô nuôi phụ trách")</small>
+                            <h2 class="h6 card-title-modern mb-0">
+                                <i class="bi bi-check2-square text-success" aria-hidden="true"></i>
+                                <span>Bảng kiểm tra &amp; tiến độ ca ngày @DateTime.Today.ToString("dd/MM/yyyy")</span>
+                            </h2>
+                            <span class="badge bg-light text-secondary border" data-ck-visible-count>@dailyChecklist.Count / @dailyChecklist.Count lô</span>
+                        </div>
+                        <span class="small text-muted">
+                            @(isChuTrai ? "Giám sát toàn trại · Hoàn thành đủ đầu việc trước khi chốt ca" : "Hoàn thành đủ đầu việc trước khi chốt ca")
+                        </span>
+                    </div>
+
+                    @if (dailyChecklist.Any())
+                    {
+                        <div class="ledger-controls">
+                            <div class="ledger-segment" role="group" aria-label="Lọc trạng thái công việc hôm nay">
+                                <button type="button" class="ledger-segment-btn is-active" data-ck-filter="all" aria-pressed="true">
+                                    Tất cả <span class="ledger-segment-count">@dailyChecklist.Count</span>
+                                </button>
+                                <button type="button" class="ledger-segment-btn" data-ck-filter="pending" aria-pressed="false">
+                                    Chưa xong <span class="ledger-segment-count">@inProgressCount</span>
+                                </button>
+                                <button type="button" class="ledger-segment-btn" data-ck-filter="ready" aria-pressed="false">
+                                    Chờ chốt <span class="ledger-segment-count">@readyToCloseCount</span>
+                                </button>
+                                <button type="button" class="ledger-segment-btn" data-ck-filter="closed" aria-pressed="false">
+                                    Đã chốt <span class="ledger-segment-count">@closedTodayCount</span>
+                                </button>
+                            </div>
+
+                            <div class="ledger-search-wrap">
+                                <i class="bi bi-search" aria-hidden="true"></i>
+                                <input type="search" class="form-control form-control-sm ledger-search-input"
+                                       data-ck-search
+                                       placeholder="Tìm mã lô, chuồng, nhân sự..."
+                                       aria-label="Tìm kiếm lô nuôi trong bảng công việc hôm nay" />
                             </div>
                         </div>
-                        <div class="text-muted small">
-                            Yêu cầu: Hoàn thành đủ các đầu việc trước khi Chốt ca ngày.
-                        </div>
-                    </div>
-                </div>
-                <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Công việc hôm nay">
-                    <table class="table-farm mb-0">
-                        <thead>
-                            <tr>
-                                <th>LÔ NUÔI & SĨ SỐ</th>
-                                <th class="text-center" style="min-width: 150px;">1. CẤP CÁM</th>
-                                <th class="text-center" style="min-width: 150px;">2. HEO CHẾT</th>
-                                <th class="text-center" style="min-width: 150px;">3. QUAN SÁT SỨC KHỎE</th>
-                                <th class="text-center" style="min-width: 130px;">4. CÂN MẪU</th>
-                                <th class="text-center" style="min-width: 140px;">TIẾN ĐỘ</th>
-                                <th class="text-center">TRẠNG THÁI CHỐT</th>
-                                @if (isChuTrai || isQuanLy)
-                                {
-                                    <th class="text-end">THAO TÁC</th>
-                                }
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @if (!dailyChecklist.Any())
-                            {
-                                <tr>
-                                    <td colspan="8" class="text-center py-5 text-muted">
-                                        <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
-                                        Hiện tại chưa có lô nuôi nào đang hoạt động trong danh sách theo dõi của bạn.
-                                    </td>
-                                </tr>
-                            }
-                            @foreach (var ck in dailyChecklist)
-                            {
-                                <tr>
-                                    <td>
-                                        <div class="fw-bold text-dark fs-6">
-                                            <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@ck.LoId" class="text-decoration-none text-dark">
-                                                @ck.MaLo
-                                            </a>
-                                        </div>
-                                        <div class="text-muted small">Chuồng: @ck.TenChuong</div>
-                                        <div class="badge bg-light text-dark border mt-1">Tổng đàn của lô: @ck.SoDanHienTai con</div>
-                                        @if (ck.DaMoDan)
-                                        {
-                                            <div class="mt-1">
-                                                <a asp-controller="KiemDem" asp-action="Create" asp-route-loId="@ck.LoId"
-                                                   class="small" aria-label="Kiểm đếm lô @ck.MaLo">Kiểm đếm thực tế</a>
-                                            </div>
-                                        }
-                                        @if (isChuTrai || isQuanLy)
-                                        {
-                                            <div class="text-muted mt-1" style="font-size: 0.72rem; line-height: 1.3;">
-                                                <div>QL: <strong>@ck.QuanLyPhuTrach</strong></div>
-                                                <div>NV: <span>@ck.NhanVienPhuTrach</span></div>
-                                            </div>
-                                        }
-                                    </td>
+                    }
 
-                                    <!-- 1. Cấp Cám -->
-                                    <td class="text-center">
-                                        @if (ck.DaCapCam)
-                                        {
-                                            <span class="badge-status active d-block mb-1">
-                                                <i class="bi bi-check-circle"></i> @(ck.TrangThaiCam == "DA_CAP" ? "Đã cấp cám" : "Đã kiểm tra cám")
-                                            </span>
-                                            <small class="text-muted fw-bold d-block">
-                                                @(ck.SoKgCamDaCap.HasValue ? ck.SoKgCamDaCap.Value.ToString("N1") : "0")
-                                                @if (ck.DinhMucCamNgayKg > 0)
+                    <div class="table-responsive-modern" tabindex="0" role="region" aria-label="Bảng công việc hằng ngày hôm nay">
+                        <table class="table-farm journal-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Lô nuôi &amp; sĩ số</th>
+                                    <th class="text-center" style="min-width: 155px;">1. Cấp cám</th>
+                                    <th class="text-center" style="min-width: 150px;">2. Heo chết</th>
+                                    <th class="text-center" style="min-width: 150px;">3. Quan sát</th>
+                                    <th class="text-center" style="min-width: 125px;">4. Cân mẫu</th>
+                                    <th class="text-center" style="min-width: 135px;">Tiến độ</th>
+                                    <th class="text-center">Chốt ca</th>
+                                    @if (isChuTrai || isQuanLy)
+                                    {
+                                        <th class="text-end">Thao tác</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!dailyChecklist.Any())
+                                {
+                                    <tr>
+                                        <td colspan="@(isChuTrai || isQuanLy ? 8 : 7)" class="text-center py-5 text-muted">
+                                            <i class="bi bi-inbox fs-2 d-block mb-2 text-muted" aria-hidden="true"></i>
+                                            Hiện chưa có lô nuôi đang hoạt động trong danh sách theo dõi của bạn.
+                                        </td>
+                                    </tr>
+                                }
+                                @foreach (var ck in dailyChecklist)
+                                {
+                                    bool readyToClose = !ck.DaChotNgay && ck.TyLeHoanThanh >= 100 && !ck.PhieuCamChoDuyetId.HasValue;
+                                    var rowState = ck.DaChotNgay ? "closed" : (readyToClose ? "ready" : "pending");
+                                    var rowToneClass = readyToClose
+                                        ? "journal-row--ready"
+                                        : (ck.PhieuCamChoDuyetId.HasValue ? "journal-row--pending" : "");
+                                    var searchBlob = $"{ck.MaLo} {ck.TenChuong} {ck.QuanLyPhuTrach} {ck.NhanVienPhuTrach}".ToLowerInvariant();
+                                    <tr class="@rowToneClass" data-ck-row data-ck-state="@rowState" data-ck-search-text="@searchBlob">
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                <a asp-controller="LoNuoi" asp-action="Details" asp-route-id="@ck.LoId" class="fw-bold text-dark text-decoration-none">
+                                                    @ck.MaLo
+                                                </a>
+                                                <span class="badge bg-light text-dark border">@ck.SoDanHienTai.ToString("N0") con</span>
+                                            </div>
+                                            <div class="text-muted small">@ck.TenChuong</div>
+                                            <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                                                @if (ck.DaMoDan)
                                                 {
-                                                    <span class="fw-normal">/ @ck.DinhMucCamNgayKg.ToString("N1") kg</span>
+                                                    <a asp-controller="KiemDem" asp-action="Create" asp-route-loId="@ck.LoId"
+                                                       class="small text-primary text-decoration-none fw-medium" aria-label="Kiểm đếm lô @ck.MaLo">
+                                                        <i class="bi bi-clipboard2-check me-1" aria-hidden="true"></i>Kiểm đếm
+                                                    </a>
+                                                }
+                                            </div>
+                                            @if (isChuTrai || isQuanLy)
+                                            {
+                                                <div class="text-muted mt-1" style="font-size: 0.72rem; line-height: 1.35;">
+                                                    <span>QL: <strong class="text-dark">@ck.QuanLyPhuTrach</strong></span> ·
+                                                    <span>NV: @ck.NhanVienPhuTrach</span>
+                                                </div>
+                                            }
+                                        </td>
+
+                                        <!-- 1. Cấp Cám -->
+                                        <td class="text-center">
+                                            <div class="journal-cell-stack">
+                                                @if (ck.DaCapCam)
+                                                {
+                                                    <span class="badge-status active">
+                                                        <i class="bi bi-check-circle" aria-hidden="true"></i> @(ck.TrangThaiCam == "DA_CAP" ? "Đã cấp cám" : "Đã kiểm tra")
+                                                    </span>
+                                                    <small class="text-dark fw-semibold">
+                                                        @(ck.SoKgCamDaCap.HasValue ? ck.SoKgCamDaCap.Value.ToString("N1") : "0")@(ck.DinhMucCamNgayKg > 0 ? $" / {ck.DinhMucCamNgayKg:N1} kg" : " kg")
+                                                    </small>
+                                                }
+                                                else if (!ck.PhieuCamChoDuyetId.HasValue && !ck.PhieuCamNhapId.HasValue)
+                                                {
+                                                    <span class="badge-status draft">Chưa cấp cám</span>
+                                                    @if (ck.DinhMucCamNgayKg > 0)
+                                                    {
+                                                        <small class="text-muted">Định mức: @ck.DinhMucCamNgayKg.ToString("N1") kg</small>
+                                                    }
+                                                }
+
+                                                @if (ck.PhieuCamChoDuyetId.HasValue)
+                                                {
+                                                    <span class="badge-status cho-xac-nhan">Chờ duyệt cám</span>
+                                                    @if (ck.SoKgCamTamTinh.HasValue && ck.SoKgCamTamTinh.Value > 0)
+                                                    {
+                                                        <small class="text-muted">@ck.SoKgCamTamTinh.Value.ToString("N1") kg</small>
+                                                    }
+                                                    <div class="d-inline-flex gap-1 flex-wrap justify-content-center">
+                                                        @if (isQuanLy && !isChuTrai)
+                                                        {
+                                                            <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@ck.PhieuCamChoDuyetId" method="post" class="d-inline">
+                                                                @Html.AntiForgeryToken()
+                                                                <button type="submit" class="btn btn-success journal-mini-btn">
+                                                                    <i class="bi bi-check2-circle" aria-hidden="true"></i> Duyệt
+                                                                </button>
+                                                            </form>
+                                                        }
+                                                        <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@ck.PhieuCamChoDuyetId" class="btn btn-outline-secondary journal-mini-btn">
+                                                            Xem
+                                                        </a>
+                                                    </div>
+                                                }
+
+                                                @if (ck.PhieuCamNhapId.HasValue)
+                                                {
+                                                    <span class="badge-status nhap">Đang lưu nháp</span>
+                                                    @if (ck.SoKgCamTamTinh.HasValue && ck.SoKgCamTamTinh.Value > 0 && !ck.PhieuCamChoDuyetId.HasValue)
+                                                    {
+                                                        <small class="text-muted">@ck.SoKgCamTamTinh.Value.ToString("N1") kg</small>
+                                                    }
+                                                    @if (!isChuTrai && !isQuanLy)
+                                                    {
+                                                        <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@ck.PhieuCamNhapId" class="btn btn-outline-primary journal-mini-btn">
+                                                            <i class="bi bi-pencil-square" aria-hidden="true"></i> Sửa &amp; gửi
+                                                        </a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@ck.PhieuCamNhapId" class="btn btn-outline-secondary journal-mini-btn">
+                                                            Xem nháp
+                                                        </a>
+                                                    }
+                                                }
+
+                                                @if (!isChuTrai && !ck.DaChotNgay)
+                                                {
+                                                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@ck.LoId" class="btn btn-outline-primary journal-mini-btn">
+                                                        + Phiếu cám
+                                                    </a>
+                                                }
+                                            </div>
+                                        </td>
+
+                                        <!-- 2. Heo Chết -->
+                                        <td class="text-center">
+                                            <div class="journal-cell-stack">
+                                                @if (ck.DaKiemTraChet)
+                                                {
+                                                    @if (ck.SoConChetTrongNgay > 0)
+                                                    {
+                                                        <span class="badge-status rejected">
+                                                            <i class="bi bi-exclamation-octagon" aria-hidden="true"></i> Chết @ck.SoConChetTrongNgay con
+                                                        </span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge-status active">
+                                                            <i class="bi bi-check-circle" aria-hidden="true"></i> 0 con chết
+                                                        </span>
+                                                    }
                                                 }
                                                 else
                                                 {
-                                                    <span>kg cám</span>
+                                                    <span class="badge-status cho-xac-nhan">Chưa kiểm tra</span>
+                                                    @if (!isChuTrai && !ck.DaChotNgay)
+                                                    {
+                                                        <form asp-action="XacNhanKiemTra" method="post" class="d-inline">
+                                                            @Html.AntiForgeryToken()
+                                                            <input type="hidden" name="nhatKyId" value="@ck.NhatKyId" />
+                                                            <input type="hidden" name="loaiKiemTra" value="CHET" />
+                                                            <button type="submit" class="btn btn-light border text-danger journal-mini-btn">
+                                                                Xác nhận 0 chết
+                                                            </button>
+                                                        </form>
+                                                    }
                                                 }
-                                            </small>
-                                        }
-                                        else if (!ck.PhieuCamChoDuyetId.HasValue && !ck.PhieuCamNhapId.HasValue)
-                                        {
-                                            <span class="badge-status draft d-block mb-1">Chưa cấp cám</span>
-                                            @if (ck.DinhMucCamNgayKg > 0)
-                                            {
-                                                <small class="text-muted d-block mb-1">Định mức: @ck.DinhMucCamNgayKg.ToString("N1") kg</small>
-                                            }
-                                        }
-
-                                        @if (ck.PhieuCamChoDuyetId.HasValue)
-                                        {
-                                            <span class="badge-status cho-xac-nhan d-block mt-1 mb-1">Chờ duyệt cám</span>
-                                            @if (ck.SoKgCamTamTinh.HasValue && ck.SoKgCamTamTinh.Value > 0)
-                                            {
-                                                <small class="text-muted d-block mb-1">@ck.SoKgCamTamTinh.Value.ToString("N1") kg</small>
-                                            }
-                                            <div class="d-inline-flex gap-1 flex-wrap justify-content-center mb-1">
-                                                @if (isQuanLy && !isChuTrai)
+                                                @if (!isChuTrai && !ck.DaChotNgay)
                                                 {
-                                                    <form asp-controller="PhieuNghiepVu" asp-action="Approve" asp-route-id="@ck.PhieuCamChoDuyetId" method="post" class="d-inline">
+                                                    <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@ck.LoId" class="btn btn-outline-danger journal-mini-btn" title="Lập phiếu báo heo chết gửi Quản lý duyệt">
+                                                        + Báo chết
+                                                    </a>
+                                                }
+                                            </div>
+                                        </td>
+
+                                        <!-- 3. Quan Sát -->
+                                        <td class="text-center">
+                                            <div class="journal-cell-stack">
+                                                @if (ck.DaQuanSat)
+                                                {
+                                                    <span class="badge-status active">
+                                                        <i class="bi bi-check-circle" aria-hidden="true"></i> @(ck.TrangThaiQuanSat switch { "CO_GHI_NHAN" => "Có ghi nhận", "BINH_THUONG" => "Bình thường", _ => "Đã quan sát" })
+                                                    </span>
+                                                    @if (!string.IsNullOrWhiteSpace(ck.BieuHienQuanSat))
+                                                    {
+                                                        <small class="text-muted text-truncate" style="max-width: 145px;" title="@ck.BieuHienQuanSat">
+                                                            @ck.BieuHienQuanSat
+                                                        </small>
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge-status draft">Chưa ghi</span>
+                                                    @if (!isChuTrai && !ck.DaChotNgay)
+                                                    {
+                                                        <form asp-action="XacNhanKiemTra" method="post" class="d-inline">
+                                                            @Html.AntiForgeryToken()
+                                                            <input type="hidden" name="nhatKyId" value="@ck.NhatKyId" />
+                                                            <input type="hidden" name="loaiKiemTra" value="QUANSAT" />
+                                                            <button type="submit" class="btn btn-light border text-success journal-mini-btn">
+                                                                Bình thường
+                                                            </button>
+                                                        </form>
+                                                    }
+                                                }
+                                            </div>
+                                        </td>
+
+                                        <!-- 4. Cân Mẫu -->
+                                        <td class="text-center">
+                                            <div class="journal-cell-stack">
+                                                @if (ck.DaCanMauHomNay)
+                                                {
+                                                    <span class="badge-status active">
+                                                        <i class="bi bi-check-circle" aria-hidden="true"></i> Đã cân
+                                                    </span>
+                                                    <small class="text-success fw-semibold">BQ @(ck.TrongLuongMauHomNay.HasValue ? ck.TrongLuongMauHomNay.Value.ToString("N1") : "—") kg</small>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted small">—</span>
+                                                }
+                                            </div>
+                                        </td>
+
+                                        <!-- Tiến độ hoàn thành -->
+                                        <td class="text-center">
+                                            <div class="d-flex align-items-center justify-content-center gap-1 mb-1">
+                                                <strong class="text-dark small">@ck.TyLeHoanThanh%</strong>
+                                                <small class="text-muted">(@ck.SoViecHoanThanh/@ck.TongSoViec)</small>
+                                            </div>
+                                            <div class="journal-progress-track" role="progressbar" aria-valuenow="@ck.TyLeHoanThanh" aria-valuemin="0" aria-valuemax="100" aria-label="Tiến độ lô @ck.MaLo">
+                                                <div class="journal-progress-fill @(ck.TyLeHoanThanh >= 100 ? "bg-success" : (ck.TyLeHoanThanh >= 50 ? "bg-primary" : "bg-warning"))"
+                                                     style="width: @ck.TyLeHoanThanh%; height: 100%;"></div>
+                                            </div>
+                                        </td>
+
+                                        <!-- Trạng thái chốt -->
+                                        <td class="text-center">
+                                            @if (ck.DaChotNgay)
+                                            {
+                                                <span class="badge-status active">
+                                                    <i class="bi bi-lock" aria-hidden="true"></i> Đã chốt
+                                                </span>
+                                                <div class="small text-muted mt-1" style="font-size: 0.72rem;">
+                                                    @ck.NguoiChot @(ck.ChotLuc.HasValue ? $"({ck.ChotLuc.Value:HH:mm})" : "")
+                                                </div>
+                                            }
+                                            else if (ck.TyLeHoanThanh >= 100)
+                                            {
+                                                <span class="badge-status cho-xac-nhan">
+                                                    <i class="bi bi-check2" aria-hidden="true"></i> Chờ chốt
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-light text-secondary border">Đang làm</span>
+                                            }
+                                        </td>
+
+                                        @if (isChuTrai || isQuanLy)
+                                        {
+                                            <td class="text-end">
+                                                @if (!ck.DaChotNgay)
+                                                {
+                                                    <form asp-action="ChotNgay" asp-route-id="@ck.NhatKyId" method="post" class="d-inline">
                                                         @Html.AntiForgeryToken()
-                                                        <button type="submit" class="btn btn-sm btn-success py-0 px-2" style="font-size: 0.75rem;">
-                                                            <i class="bi bi-check2-circle"></i> Duyệt ngay
+                                                        <button type="submit" class="btn btn-sm @(readyToClose ? "btn-farm-primary" : "btn-light border text-muted")"
+                                                                disabled="@(!readyToClose)"
+                                                                title="@(readyToClose ? "Chốt hoàn tất ngày hôm nay" : "Cần hoàn tất đủ đầu việc & duyệt hết phiếu mới được chốt")">
+                                                            <i class="bi bi-lock me-1" aria-hidden="true"></i>@(readyToClose ? "Chốt ngày" : "Chưa đủ ĐK")
                                                         </button>
                                                     </form>
                                                 }
-                                                <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@ck.PhieuCamChoDuyetId" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;">
-                                                    <i class="bi bi-eye"></i> Xem phiếu
-                                                </a>
-                                            </div>
+                                                else
+                                                {
+                                                    <form asp-action="BoChotNgay" asp-route-id="@ck.NhatKyId" method="post" class="d-inline" data-reopen-day>
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="lyDo" />
+                                                        <button type="submit" class="btn btn-sm btn-light border text-warning-emphasis">
+                                                            <i class="bi bi-unlock me-1" aria-hidden="true"></i>Mở chốt
+                                                        </button>
+                                                    </form>
+                                                }
+                                            </td>
                                         }
-
-                                        @if (ck.PhieuCamNhapId.HasValue)
-                                        {
-                                            <span class="badge-status nhap d-block mt-1 mb-1">Đang lưu nháp</span>
-                                            @if (ck.SoKgCamTamTinh.HasValue && ck.SoKgCamTamTinh.Value > 0 && !ck.PhieuCamChoDuyetId.HasValue)
-                                            {
-                                                <small class="text-muted d-block mb-1">@ck.SoKgCamTamTinh.Value.ToString("N1") kg</small>
-                                            }
-                                            @if (!isChuTrai && !isQuanLy)
-                                            {
-                                                <a asp-controller="PhieuNghiepVu" asp-action="Edit" asp-route-id="@ck.PhieuCamNhapId" class="btn btn-sm btn-outline-primary py-0 px-2 d-block mx-auto mb-1" style="font-size: 0.75rem; width: fit-content;">
-                                                    <i class="bi bi-pencil-square"></i> Sửa &amp; Gửi duyệt
-                                                </a>
-                                            }
-                                            else
-                                            {
-                                                <a asp-controller="PhieuNghiepVu" asp-action="Details" asp-route-id="@ck.PhieuCamNhapId" class="btn btn-sm btn-outline-secondary py-0 px-2 d-block mx-auto mb-1" style="font-size: 0.75rem; width: fit-content;">
-                                                    <i class="bi bi-eye"></i> Xem nháp
-                                                </a>
-                                            }
-                                        }
-
-                                        @if (!isChuTrai && !ck.DaChotNgay)
-                                        {
-                                            <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@ck.LoId" class="btn btn-sm btn-outline-primary py-0 px-2 mt-1" style="font-size: 0.75rem;">
-                                                <i class="bi bi-plus-lg"></i> + Lập phiếu cám
-                                            </a>
-                                        }
+                                    </tr>
+                                }
+                                <tr class="d-none" data-ck-empty-filter>
+                                    <td colspan="@(isChuTrai || isQuanLy ? 8 : 7)" class="text-center py-4 text-muted">
+                                        <i class="bi bi-funnel fs-4 d-block mb-1" aria-hidden="true"></i>
+                                        Không có lô nuôi nào khớp bộ lọc hiện tại.
                                     </td>
-
-                                    <!-- 2. Heo Chết -->
-                                    <td class="text-center">
-                                        @if (ck.DaKiemTraChet)
-                                        {
-                                            @if (ck.SoConChetTrongNgay > 0)
-                                            {
-                                                <span class="badge-status rejected d-block mb-1">
-                                                    <i class="bi bi-exclamation-octagon"></i> Có chết (@ck.SoConChetTrongNgay con)
-                                                </span>
-                                            }
-                                            else
-                                            {
-                                                <span class="badge-status active d-block mb-1">
-                                                    <i class="bi bi-check-circle"></i> Đã kiểm tra (0 chết)
-                                                </span>
-                                            }
-                                        }
-                                        else
-                                        {
-                                            <span class="badge-status cho-xac-nhan d-block mb-1">Chưa kiểm tra</span>
-                                            @if (!isChuTrai && !ck.DaChotNgay)
-                                            {
-                                                <form asp-action="XacNhanKiemTra" method="post" class="d-inline mb-1">
-                                                    @Html.AntiForgeryToken()
-                                                    <input type="hidden" name="nhatKyId" value="@ck.NhatKyId" />
-                                                    <input type="hidden" name="loaiKiemTra" value="CHET" />
-                                                    <button type="submit" class="btn btn-sm btn-light border text-danger py-0 px-2" style="font-size: 0.75rem;">
-                                                        Xác nhận 0 con chết
-                                                    </button>
-                                                </form>
-                                            }
-                                        }
-                                        @if (!isChuTrai && !ck.DaChotNgay)
-                                        {
-                                            <div class="mt-1">
-                                                <a asp-controller="PhieuNghiepVu" asp-action="CreateChamSoc" asp-route-loId="@ck.LoId" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size: 0.75rem;" title="Lập phiếu báo heo chết gửi Quản lý duyệt">
-                                                    + Báo chết
-                                                </a>
-                                            </div>
-                                        }
-                                    </td>
-
-                                    <!-- 3. Quan Sát -->
-                                    <td class="text-center">
-                                        @if (ck.DaQuanSat)
-                                        {
-                                            <span class="badge-status active d-block mb-1">
-                                                <i class="bi bi-check-circle"></i> @(ck.TrangThaiQuanSat switch { "CO_GHI_NHAN" => "Có ghi nhận", "BINH_THUONG" => "Bình thường", _ => "Đã quan sát" })
-                                            </span>
-                                            <small class="text-muted d-block text-truncate" style="max-width: 140px;">
-                                                @ck.BieuHienQuanSat
-                                            </small>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge-status draft d-block mb-1">Chưa ghi</span>
-                                            @if (!isChuTrai && !ck.DaChotNgay)
-                                            {
-                                                <form asp-action="XacNhanKiemTra" method="post" class="d-inline">
-                                                    @Html.AntiForgeryToken()
-                                                    <input type="hidden" name="nhatKyId" value="@ck.NhatKyId" />
-                                                    <input type="hidden" name="loaiKiemTra" value="QUANSAT" />
-                                                    <button type="submit" class="btn btn-sm btn-light border text-success py-0 px-2" style="font-size: 0.75rem;">
-                                                        Xác nhận bình thường
-                                                    </button>
-                                                </form>
-                                            }
-                                        }
-                                    </td>
-
-                                    <!-- 4. Cân Mẫu -->
-                                    <td class="text-center">
-                                        @if (ck.DaCanMauHomNay)
-                                        {
-                                            <span class="badge-status active d-block mb-1">
-                                                <i class="bi bi-check-circle"></i> Đã cân mẫu
-                                            </span>
-                                            <small class="text-success fw-bold">BQ: @(ck.TrongLuongMauHomNay.HasValue ? ck.TrongLuongMauHomNay.Value.ToString("N1") : "—") kg</small>
-                                        }
-                                        else
-                                        {
-                                            <span class="text-muted small">Chưa cân mẫu</span>
-                                        }
-                                    </td>
-
-                                    <!-- Tiến độ hoàn thành -->
-                                    <td class="text-center">
-                                        <div class="d-flex align-items-center justify-content-center gap-2 mb-1">
-                                            <strong class="text-dark">@ck.TyLeHoanThanh%</strong>
-                                            <small class="text-muted">(@ck.SoViecHoanThanh/@ck.TongSoViec việc)</small>
-                                        </div>
-                                        <div class="progress" style="height: 6px; width: 100px; margin: 0 auto; border-radius: 999px;">
-                                            <div class="progress-bar @(ck.TyLeHoanThanh >= 100 ? "bg-success" : (ck.TyLeHoanThanh >= 50 ? "bg-primary" : "bg-warning"))"
-                                                 role="progressbar" style="width: @ck.TyLeHoanThanh%;"></div>
-                                        </div>
-                                    </td>
-
-                                    <!-- Trạng thái chốt -->
-                                    <td class="text-center">
-                                        @if (ck.DaChotNgay)
-                                        {
-                                            <span class="badge-status active">
-                                                <i class="bi bi-lock"></i> Đã chốt ngày
-                                            </span>
-                                            <div class="small text-muted" style="font-size: 0.72rem;">
-                                                @ck.NguoiChot (@(ck.ChotLuc.HasValue ? ck.ChotLuc.Value.ToString("HH:mm") : ""))
-                                            </div>
-                                        }
-                                        else
-                                        {
-                                            if (ck.TyLeHoanThanh >= 100)
-                                            {
-                                                <span class="badge-status cho-xac-nhan">
-                                                    <i class="bi bi-check2"></i> Đủ việc (Chờ chốt)
-                                                </span>
-                                            }
-                                            else
-                                            {
-                                                <span class="badge bg-light text-muted border">Đang thực hiện</span>
-                                            }
-                                        }
-                                    </td>
-
-                                    @if (isChuTrai || isQuanLy)
-                                    {
-                                        <td class="text-end">
-                                            @if (!ck.DaChotNgay)
-                                            {
-                                                bool readyToClose = ck.TyLeHoanThanh >= 100 && !ck.PhieuCamChoDuyetId.HasValue;
-                                                <form asp-action="ChotNgay" asp-route-id="@ck.NhatKyId" method="post" class="d-inline">
-                                                    @Html.AntiForgeryToken()
-                                                    <button type="submit" class="btn btn-sm @(readyToClose ? "btn-farm-primary" : "btn-light border text-muted")"
-                                                            disabled="@(!readyToClose)"
-                                                            title="@(readyToClose ? "Chốt hoàn tất ngày hôm nay" : "Cần hoàn tất đủ đầu việc & duyệt hết phiếu mới được chốt")">
-                                                        <i class="bi bi-lock"></i> @(readyToClose ? "Chốt Ngày" : "Chưa đủ ĐK")
-                                                    </button>
-                                                </form>
-                                            }
-                                            else
-                                            {
-                                                <form asp-action="BoChotNgay" asp-route-id="@ck.NhatKyId" method="post" class="d-inline" data-reopen-day>
-                                                    @Html.AntiForgeryToken()
-                                                    <input type="hidden" name="lyDo" />
-                                                    <button type="submit" class="btn btn-sm btn-light border text-warning">
-                                                        <i class="bi bi-unlock"></i> Mở Chốt
-                                                    </button>
-                                                </form>
-                                            }
-                                        </td>
-                                    }
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <!-- ================= TAB 2: SỔ THEO DÕI LỊCH SỬ ================= -->
-        <div class="tab-pane fade @(isHistoryTab ? "show active" : "")" id="tab-history" role="tabpanel">
-            <!-- Filter Toolbar -->
-            @{ await RenderFilters(); }
+            <!-- ================= TAB 2: SỔ THEO DÕI LỊCH SỬ ================= -->
+            <div class="tab-pane fade @(isHistoryTab ? "show active" : "")" id="tab-history" role="tabpanel">
+                @{ await RenderFilters(); }
 
-            @{ await RenderResults(); }
+                @{ await RenderResults(); }
+            </div>
         </div>
-    </div>
     }
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            if (window.__pigFarmJournalBound) return;
+            window.__pigFarmJournalBound = true;
+
+            function applyChecklistFilter(panel) {
+                if (!panel) return;
+                var activeBtn = panel.querySelector('[data-ck-filter].is-active');
+                var state = activeBtn ? activeBtn.getAttribute('data-ck-filter') : 'all';
+                var searchInput = panel.querySelector('[data-ck-search]');
+                var keyword = searchInput ? searchInput.value.trim().toLowerCase() : '';
+                var rows = panel.querySelectorAll('tr[data-ck-row]');
+                var visible = 0;
+
+                rows.forEach(function (row) {
+                    var matchState = state === 'all' || row.getAttribute('data-ck-state') === state;
+                    var matchText = !keyword || (row.getAttribute('data-ck-search-text') || '').indexOf(keyword) !== -1;
+                    var show = matchState && matchText;
+                    row.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+
+                var emptyRow = panel.querySelector('[data-ck-empty-filter]');
+                if (emptyRow) emptyRow.classList.toggle('d-none', visible > 0 || rows.length === 0);
+
+                var counter = panel.querySelector('[data-ck-visible-count]');
+                if (counter) counter.textContent = visible + ' / ' + rows.length + ' lô';
+            }
+
+            document.addEventListener('click', function (e) {
+                var btn = e.target.closest('[data-ck-filter]');
+                if (!btn) return;
+                var panel = btn.closest('#checklist-panel');
+                if (!panel) return;
+                panel.querySelectorAll('[data-ck-filter]').forEach(function (b) {
+                    var isCurrent = b === btn;
+                    b.classList.toggle('is-active', isCurrent);
+                    b.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+                });
+                applyChecklistFilter(panel);
+            });
+
+            document.addEventListener('input', function (e) {
+                var input = e.target.closest('[data-ck-search]');
+                if (!input) return;
+                applyChecklistFilter(input.closest('#checklist-panel'));
+            });
+        })();
+    </script>
+}

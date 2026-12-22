@@ -16,7 +16,8 @@ public enum AiTopic
     Feed = 16,
     Locks = 32,
     Accounts = 64,
-    Report = 128
+    Report = 128,
+    Finance = 256
 }
 
 public sealed record AiQuestionIntent(AiTopic Topics, bool AsksToModify, bool AsksForSecrets, bool IsClearlyOffTopic);
@@ -44,7 +45,9 @@ public static class AiQuestionAnalyzer
         "benh", "sot", "bo an", "cach ly", "an toan sinh hoc", "ve sinh", "khu trung",
         "phan cong", "cong viec", "ca truc", "nhan vien", "quan ly", "chu trai", "ban giao",
         "nhat ky", "phieu", "so phat sinh", "khoa ky", "bao cao", "quy trinh", "he thong",
-        "tai khoan", "vai tro", "xuat chuong", "xuat ban", "mo dan", "mo lo", "kiem dem"
+        "tai khoan", "vai tro", "xuat chuong", "xuat ban", "mo dan", "mo lo", "kiem dem",
+        "doanh thu", "loi nhuan", "loi lo", "chi phi", "tai chinh", "tien giong", "tien cam",
+        "gia thanh", "hoa von", "quyet toan", "tien ban"
     ];
 
     private static readonly string[] OffTopicKeywords =
@@ -72,7 +75,9 @@ public static class AiQuestionAnalyzer
         (AiTopic.Locks, ["khoa ky", "ky khoa", "khoa so", "khoa thang", "da khoa", "chot ky", "ky thang"]),
         (AiTopic.Accounts, ["tai khoan", "vai tro", "nguoi dung", "kich hoat", "vo hieu", "bi khoa", "danh sach quan ly",
             "danh sach nhan vien", "bao nhieu nguoi", "bao nhieu quan ly", "bao nhieu nhan vien", "thanh vien"]),
-        (AiTopic.Report, ["bao cao", "tong hop", "thong ke", "hieu qua", "so sanh", "tong quan", "danh gia"])
+        (AiTopic.Report, ["bao cao", "tong hop", "thong ke", "hieu qua", "so sanh", "tong quan", "danh gia"]),
+        (AiTopic.Finance, ["doanh thu", "loi nhuan", "loi lo", "loi/lo", "chi phi", "tai chinh", "tien giong",
+            "tien cam", "tien thuoc", "tien cong", "gia thanh", "hoa von", "quyet toan", "tien ban", "ty suat"])
     ];
 
     private static readonly string[] ModifyKeywords =
