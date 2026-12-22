@@ -861,8 +861,10 @@ static class HttpWorkflowChecks
                     result.Content.Headers.ContentDisposition?.FileName?.EndsWith(".csv") == true,
                     "CSV button downloads a CSV file");
                 var rows = (await result.Content.ReadAsStringAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-                Check(rows.Length == 2 && rows[0].StartsWith("MaLo,Chuong,") && rows[1].Contains(batch.MaLo) &&
-                    rows[1].Contains("Đã kết thúc") && !rows[1].Contains(other.MaLo), "CSV contains only the scoped closed batch");
+                Check(rows.Length == 2 && rows[0].StartsWith("MaLo,Chuong,") &&
+                    rows[0].Contains(",TonDauKyCon,MoDanCon,HeoChetCon,XuatBanCon,TonHienTaiCon,") &&
+                    rows[1].Contains(batch.MaLo) && rows[1].Contains(",100,0,1,0,99,") &&
+                    rows[1].Contains("Đã kết thúc") && !rows[1].Contains(other.MaLo), "CSV contains only the scoped closed batch with opening and closing balances");
             }
             using (var result = await manager.GetAsync("/BaoCao/ExportExcel" + reportFilter))
             {

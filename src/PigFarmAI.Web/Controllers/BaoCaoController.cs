@@ -133,22 +133,24 @@ public class BaoCaoController(
     [HttpGet]
     public async Task<IActionResult> ExportCsv(string? trangThai, long? loId = null, DateOnly? tuNgay = null, DateOnly? denNgay = null)
     {
-        if (await authorization.IsAdminRestrictedAsync(User)) return View("AccessDeniedLivestock");
+        if (await authorization.IsAdminRestrictedAsync(User)) return Forbid();
 
         if (!ValidateReportDates(tuNgay, denNgay)) return BadRequest("Khoảng ngày không hợp lệ.");
         var model = await BuildReportAsync(trangThai, loId, tuNgay, denNgay);
         var sb = new StringBuilder();
-        sb.AppendLine("MaLo,Chuong,TrangThai,NgayTao,NgayMoDan,SoNgayNuoi,MoDanCon,HeoChetCon,XuatBanCon,TonHienTaiCon,TyLeSongPhanTram,TongCamKg,TongXuatBanKg,TrongLuongBinhQuanXuatKg,TrongLuongGiongBQKg,TrongLuongCanMauGanNhatKg,AdgGramNgay,Fcr,DoanhThuVnd,TongChiPhiVnd,LoiNhuanVnd");
+        sb.AppendLine("MaLo,Chuong,TrangThai,NgayTao,NgayMoDan,SoNgayNuoi,TonDauKyCon,MoDanCon,HeoChetCon,XuatBanCon,TonHienTaiCon,TyLeSongPhanTram,TongCamKg,TongXuatBanKg,TrongLuongBinhQuanXuatKg,TrongLuongGiongBQKg,TrongLuongCanMauGanNhatKg,AdgGramNgay,Fcr,DoanhThuVnd,TongChiPhiVnd,LoiNhuanVnd");
 
         foreach (var item in model.Items)
         {
+            var chuongLabel = string.Join(" - ", new[] { item.MaChuong, item.TenChuong }.Where(s => !string.IsNullOrWhiteSpace(s)));
             sb.AppendLine(string.Join(",",
                 CsvCell(item.MaLo),
-                CsvCell($"{item.MaChuong} - {item.TenChuong}"),
+                CsvCell(chuongLabel),
                 CsvCell(item.DangHoatDong ? "Đang nuôi" : "Đã kết thúc"),
                 CsvCell(item.NgayTao.ToString("yyyy-MM-dd")),
                 CsvCell(item.NgayMoDan?.ToString("yyyy-MM-dd") ?? ""),
                 item.SoNgayNuoi,
+                item.TonDauKy,
                 item.SoMoDan,
                 item.SoChet,
                 item.SoXuatBan,
