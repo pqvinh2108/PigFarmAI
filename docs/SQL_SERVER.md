@@ -1,6 +1,6 @@
 # Tạo và xem database PigFarmAI bằng SQL Server / SSMS
 
-Project hiện có **26 EF Core migrations** (từ `InitialIdentity` đến `VietHoaTenBangVaCot`), quản lý **29 bảng** (7 bảng ASP.NET Core Identity và 22 bảng nghiệp vụ/kiểm toán), **40 quan hệ khóa ngoại (0 khóa ngoại vòng)** cùng các ràng buộc `CHECK`, `UNIQUE`, `ROWVERSION` và cột tính toán. Dùng migrations làm nguồn tạo schema để giữ đúng kiểu dữ liệu, khóa ngoại, chỉ mục và lịch sử EF; không tạo các bảng thủ công.
+Project hiện có **29 EF Core migrations** (từ `InitialIdentity` đến `VietHoaTenBangVaCot`), quản lý **31 bảng** (7 bảng ASP.NET Core Identity và 24 bảng nghiệp vụ/kiểm toán, chưa tính `__EFMigrationsHistory`), **40 quan hệ khóa ngoại (0 khóa ngoại vòng)** cùng các ràng buộc `CHECK`, `UNIQUE`, `ROWVERSION` và cột tính toán. Dùng migrations làm nguồn tạo schema để giữ đúng kiểu dữ liệu, khóa ngoại, chỉ mục và lịch sử EF; không tạo các bảng thủ công.
 
 ## 1. Cài phần mềm trên Windows
 
@@ -60,9 +60,9 @@ Database nằm trên SQL Server; SSMS là công cụ xem/quản lý, không ph�
 | `NhatKyNgay`, `KyKhoa` | `NhatKyId`, `KyId` | Nhật ký theo `(LoId, Ngay)` và khóa kỳ tháng `(LoId, Thang)` (`CHECK DAY(Thang) = 1`) |
 | `KeHoachCam`, `KeHoachCamTuan`, `DeXuatCamTuan` | `KeHoachId`, `(KeHoachId, TuanSo)`, `Id` | Kế hoạch cám tháng, phân bổ 4 tuần (`TuanSo 1..4`) và đề xuất cám tuần |
 | `HoSoTaiChinhLo`, `KhoanChiPhiLo` | `HoSoId`, `ChiPhiId` | Theo dõi tiền giống, doanh thu và chi phí cơ bản theo lô (cột `ThanhTien` tính toán ở SQL) |
-| `LichSuXuLy`, `LoginAuditEvents`, `AiUsageEvents`, `CauHinhHeThong` | `LichSuId` / `Id` | Nhật ký kiểm toán phiếu, đăng nhập, thống kê token AI và cấu hình đơn dòng (`CHECK Id = 1`) |
+| `LichSuXuLy`, `NhatKyDangNhap`, `NhatKySuDungAI`, `CauHinhHeThong` | `LichSuId` / `Id` | Nhật ký kiểm toán phiếu, đăng nhập, thống kê token AI và cấu hình đơn dòng (`CHECK Id = 1`) |
 | `LichSuHoiDapAI`, `NguonHoiDapAI` | `Id`, `(LichSuId, ThuTu)` | Lịch sử hội thoại AI tách theo phạm vi quyền và bản chụp nguồn đối chiếu |
-| `__EFMigrationsHistory` | `MigrationId` | Danh sách 26 migrations đã áp dụng |
+| `__EFMigrationsHistory` | `MigrationId` | Danh sách 29 migrations đã áp dụng |
 
 **Điểm chuẩn hóa 3NF tiêu biểu (đã tách bảng trong migrations):**
 - Tách `ChiTietGhiNhan` theo `(PhieuId, STT)` và `KeHoachCamTuan` theo `(KeHoachId, TuanSo)` để loại bỏ thuộc tính lặp (1NF/2NF).
