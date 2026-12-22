@@ -119,3 +119,33 @@ Mỗi nhiệm vụ tách một nhánh riêng từ `main` mới nhất theo mẫu
 2. Chạy kiểm thử `dotnet run --project tests/PigFarmAI.Checks` xác nhận PASS.
 3. Commit đúng quy ước và đẩy nhánh: `git push -u origin <ten-nhanh>`
 4. Tạo Pull Request vào `main` để thành viên còn lại kiểm tra nhanh và merge.
+
+---
+
+## 7. Phân tách phạm vi file để tránh xung đột Git (Merge Conflict)
+
+Để hai thành viên làm song song không bị ghi đè mã nguồn của nhau, mỗi người chỉ chỉnh sửa trong vùng file mình phụ trách:
+
+### Vùng file của Phạm Quang Vinh *(An không sửa trực tiếp)*
+- **Controllers:** `ChuongController.cs`, `PhanCongController.cs`, `NhatKyNgayController*.cs`, `KhoaKyController.cs`, `AdminController*.cs`, `PhieuNghiepVuController.Attachments.cs`, `PhieuNghiepVuController.QuickFeed.cs`.
+- **Views:** `Views/Chuong/*`, `Views/LoNuoi/*`, `Views/PhanCong/*`, `Views/NhatKyNgay/*`, `Views/KhoaKy/*`, `Areas/Identity/*`.
+- **Services:** `LivestockAuthorizationService.cs`, `PeriodLockService.cs`, `PeriodWriteGuard.cs`, `OtpService.cs`, `StrongPasswordValidator.cs`.
+
+### Vùng file của Nguyễn Tấn An *(Vinh không sửa trực tiếp)*
+- **Database & Scripts:** `Data/ApplicationDbContext.cs`, `Migrations/*`, `scripts/*`, `database-backup/*`, `docs/SQL_SERVER.md`.
+- **Controllers:** `KiemDemController.cs`, `SoPhatSinhController.cs`, `BaoCaoController.cs`, `TaiChinhLoController.cs`, `TroLyAIController.cs`.
+- **Views:** `Views/KiemDem/*`, `Views/SoPhatSinh/*`, `Views/BaoCao/*`, `Views/TaiChinhLo/*`, `Views/TroLyAI/*`.
+- **Services:** `SoPhatSinhService.cs`, `StockTimeline.cs`, `StockReconciliation.cs`, `LivestockMetricService.cs`, `FcrPeriod.cs`, `BaoCaoExport.cs`, `LoNuoiExcelImportService.cs`, `Services/Excel/*`, `Services/AiAssistant/*`, `OpenAiChatService*.cs`.
+- **SQL Tests:** `tests/PigFarmAI.Checks/SqlRegressionChecks.cs`, `CountAndMetricSqlChecks.cs`, `PrioritySqlChecks.cs`, `TaiChinhLoChecks.cs`.
+
+### 3 file dùng chung cần phối hợp trước khi sửa
+1. **`Controllers/PhieuNghiepVuController.cs`:** Vinh sửa nhánh `Approve`/`CreateChamSoc`, An sửa nhánh `CreateDieuChinh`/`CreateCanMau`/`CreateXuatBan` — báo nhau trước khi sửa, merge từng PR một rồi `git pull` trước khi làm tiếp.
+2. **`wwwroot/css/site.css` & `Views/Shared/_Layout.cshtml`:** Chỉ bổ sung block CSS ở cuối file theo comment khu vực riêng, không sửa chéo dòng của nhau.
+3. **`tests/PigFarmAI.Checks/HttpWorkflowChecks.cs` & `BrowserWorkflowChecks.cs`:** Luôn `git pull` nhánh chính mới nhất trước khi thêm/sửa ca kiểm thử và tách PR nhỏ theo từng nhiệm vụ.
+
+### Checklist 5 quy tắc trước khi mở Pull Request (tránh lỗi CI & conflict)
+1. **Chạy đủ 2 lệnh CI ngay trên máy:** `dotnet build PigFarmAI.slnx` (0 lỗi) và `dotnet run --project tests/PigFarmAI.Checks` (100% PASS) trước khi push.
+2. **Không phá chữ ký dùng chung:** Khi cập nhật `ApplicationDbContext`, `Entity`, `ViewModel` hoặc `Service` interface (`ISoPhatSinhService`, `ILivestockAuthorizationService`), báo trước cho người còn lại và ưu tiên dùng tham số mặc định (optional) thay vì sửa/xóa trực tiếp.
+3. **Đồng bộ `main` trước khi tạo PR:** Chạy `git fetch origin` rồi `git merge origin/main` trên nhánh cá nhân và chạy lại kiểm thử để giải quyết xung đột (nếu có) trước khi đẩy lên GitHub.
+4. **Đúng chữ hoa/thường tên file & đường dẫn:** GitHub Actions chạy trên Linux (`ubuntu-latest`) phân biệt hoa/thường, nên tên View, Partial, CSS và hình ảnh phải khớp chính xác từng ký tự.
+5. **1 PR = 1 nhiệm vụ nhỏ & không commit bí mật:** Tuyệt đối không đưa mật khẩu, chuỗi kết nối cá nhân, API Key (`OpenAI`/`Gemini`/`SMTP`) hay thư mục tạm `artifacts/` vào Git (luôn dùng `dotnet user-secrets`).
