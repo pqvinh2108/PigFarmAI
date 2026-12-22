@@ -1323,6 +1323,16 @@ public partial class PhieuNghiepVuController : Controller
             if (!lo.DangHoatDong)
                 ModelState.AddModelError("LoId", "Chỉ được cân mẫu cho lô đang hoạt động.");
 
+            var openedAt = await TicketSemantics.OpeningAtAsync(_context, lo.LoId);
+            if (!openedAt.HasValue)
+            {
+                ModelState.AddModelError("LoId", "Chỉ được cân mẫu cho lô đã mở đàn chính thức.");
+            }
+            else if (model.PhatSinhLuc < openedAt.Value)
+            {
+                ModelState.AddModelError("PhatSinhLuc", $"Thời điểm cân mẫu không được sớm hơn thời điểm mở đàn ({openedAt.Value:dd/MM/yyyy HH:mm}).");
+            }
+
             if (model.PhatSinhLuc > DateTime.Now.AddMinutes(5))
                 ModelState.AddModelError("PhatSinhLuc", "Thời điểm cân mẫu không được ở tương lai.");
 
@@ -2086,12 +2096,14 @@ public partial class PhieuNghiepVuController : Controller
         {
             bool directConfirm = isChuTrai && model.XacNhanNgay;
             using var transaction = await _context.Database.BeginTransactionAsync();
+            PhieuNghiepVu? phieu = null;
+            bool committed = false;
             try
             {
                 await _context.Database.ExecuteSqlRawAsync(
                     "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", lo.LoId);
 
-                var phieu = new PhieuNghiepVu
+                phieu = new PhieuNghiepVu
                 {
                     MaPhieu = maPhieuNormalized,
                     LoId = lo.LoId,
@@ -2139,17 +2151,42 @@ public partial class PhieuNghiepVuController : Controller
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
+                committed = true;
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError("", "Lỗi trong quá trình lập phiếu xuất bán: " + ex.Message);
+            }
+
+            if (committed && phieu != null)
+            {
+                var actorName = user.HoTen ?? user.UserName ?? "Nhân sự";
+                var detailsUrl = SafeDetailsUrl(phieu.PhieuId);
+                if (directConfirm)
+                {
+                    await NotifyBatchStakeholdersAsync(
+                        lo.LoId, user.Id, "APPROVED",
+                        "Đã xác nhận phiếu xuất bán",
+                        $"{actorName} vừa xác nhận phiếu xuất bán {phieu.MaPhieu} (Lô {lo.MaLo}, -{model.SoLuongXuat} con).",
+                        detailsUrl,
+                        notifyAssignedManagers: true, notifyAssignedStaff: true);
+                }
+                else
+                {
+                    await NotifyBatchStakeholdersAsync(
+                        lo.LoId, user.Id, "SUBMITTED",
+                        "Phiếu xuất bán mới chờ duyệt",
+                        $"{actorName} vừa gửi phiếu xuất bán {phieu.MaPhieu} (Lô {lo.MaLo}, {model.SoLuongXuat} con) chờ Chủ trại phê duyệt.",
+                        detailsUrl,
+                        notifyOwners: true);
+                }
 
                 TempData["SuccessMessage"] = directConfirm
                     ? $"Đã xác nhận chính thức phiếu xuất bán {phieu.MaPhieu} (-{model.SoLuongXuat} con)."
                     : $"Đã gửi phiếu xuất bán {phieu.MaPhieu} chờ Chủ trang trại phê duyệt.";
 
                 return RedirectToAction(nameof(Details), new { id = phieu.PhieuId });
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                ModelState.AddModelError("", "Lỗi trong quá trình lập phiếu xuất bán: " + ex.Message);
             }
         }
 

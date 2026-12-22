@@ -262,6 +262,15 @@ public class SoPhatSinhService : ISoPhatSinhService
             count.SoSachTaiKiemDem = await GetStockAtTimeAsync(phieu.LoId, count.PhatSinhLuc);
             count.DoiChieuLuc = count.SoCon == count.SoSachTaiKiemDem ? DateTime.Now : null;
         }
+        if (phieu.LoaiPhieu == LoaiPhieuConstants.CanMau)
+        {
+            var weighRows = phieu.ChiTietGhiNhans.Where(d => d.LoaiGhiNhan == LoaiGhiNhanConstants.CanMau).ToList();
+            if (weighRows.Count == 0 || weighRows.Any(d => (d.SoCon ?? 0) <= 0 || (d.SoKg ?? 0) <= 0))
+                return (false, "Phiếu cân mẫu cần ít nhất một dòng số con và khối lượng mẫu hợp lệ.");
+            var openedAt = await TicketSemantics.OpeningAtAsync(_context, phieu.LoId);
+            if (!openedAt.HasValue || weighRows.Any(d => d.PhatSinhLuc < openedAt.Value || d.PhatSinhLuc > DateTime.Now.AddMinutes(5)))
+                return (false, "Thời điểm cân mẫu phải từ lúc mở đàn đến hiện tại.");
+        }
         var eligibleDetails = phieu.ChiTietGhiNhans
             .Where(ct => ct.LoaiGhiNhan == LoaiGhiNhanConstants.MoDan ||
                          ct.LoaiGhiNhan == LoaiGhiNhanConstants.Chet ||
