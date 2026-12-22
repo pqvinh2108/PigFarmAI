@@ -21,12 +21,13 @@ Tài liệu tổng hợp phân công công việc giữa hai thành viên nhóm 
 | :-: | :--- | :--- | :--- | :--- |
 | 1 | Tài khoản, phân quyền, chuồng/lô, phân công | Bắt buộc | **Phạm Quang Vinh** | Kiểm tra quyền 4 vai trò và phạm vi lô trước & sau bàn giao; xác minh 1 chuồng chỉ thuộc 1 lô đang hoạt động (`BR-01`). |
 | 2 | Phiếu chăm sóc và luồng phê duyệt | Bắt buộc | **Phạm Quang Vinh** | Thử lưu nháp, gửi duyệt, trả phiếu, chặn tự duyệt (nguyên tắc 4 mắt) và chặn duyệt lặp hai lần. |
-| 3 | Chốt nhật ký ngày, sổ phát sinh, khóa kỳ | Bắt buộc | **Phạm Quang Vinh** | Kiểm thử chốt ngày khi còn phiếu chờ hoặc thiếu 3 mục kiểm tra; kiểm thử chặn thao tác ghi vào kỳ đã khóa; đối chiếu sơ đồ CSDL và 3NF. |
+| 3 | Chốt nhật ký ngày, sổ phát sinh, khóa kỳ | Bắt buộc | **Phạm Quang Vinh** | Kiểm thử chốt ngày khi còn phiếu chờ hoặc thiếu 3 mục kiểm tra; kiểm thử chặn thao tác ghi vào kỳ đã khóa. |
 | 4 | Đính kèm chứng từ và tiện ích mở rộng | Có thể bổ sung | **Phạm Quang Vinh** | Rà soát quyền tải lên, xem và xóa tệp đính kèm theo phạm vi lô và trạng thái phiếu. |
-| 5 | Kiểm đếm và phiếu điều chỉnh | Bắt buộc | **Nguyễn Tấn An** | Đối chiếu chênh lệch kiểm đếm (không tự ghi đè tồn đàn) và xác minh bút toán đảo (`ButToanDao`) khớp phiếu gốc. |
-| 6 | Cân mẫu, xuất bán, nhập lô từ Excel | Nên có | **Nguyễn Tấn An** | Kiểm thử vòng đời lô, tính ADG/FCR và xác minh nhập lại file Excel trùng `MaLo` không tạo lô trùng. |
-| 7 | Báo cáo kỹ thuật, tài chính lô và xuất tệp | Bắt buộc / Nên có | **Nguyễn Tấn An** | Đối chiếu số liệu giữa màn hình báo cáo, sổ phát sinh và 3 tệp xuất (Excel/PDF/CSV) ở cùng bộ lọc. |
-| 8 | Trợ lý AI theo quyền và có nguồn kiểm chứng | Nên có | **Nguyễn Tấn An** | Kiểm thử AI với dữ liệu đủ, thiếu dữ liệu, lô ngoài quyền, chế độ chỉ đọc và chuyển dự phòng OpenAI → Gemini. |
+| 5 | Thiết kế CSDL, Migrations, 3NF và Script SQL | Bắt buộc | **Nguyễn Tấn An** | Đối chiếu sơ đồ CSDL, khóa chính/ngoại, phụ thuộc hàm, chuẩn hóa 3NF, kiểm thử `--sql` và quản lý script cài đặt/sao lưu SQL Server (`scripts/`). |
+| 6 | Kiểm đếm và phiếu điều chỉnh | Bắt buộc | **Nguyễn Tấn An** | Đối chiếu chênh lệch kiểm đếm (không tự ghi đè tồn đàn) và xác minh bút toán đảo (`ButToanDao`) khớp phiếu gốc. |
+| 7 | Cân mẫu, xuất bán, nhập lô từ Excel | Nên có | **Nguyễn Tấn An** | Kiểm thử vòng đời lô, tính ADG/FCR và xác minh nhập lại file Excel trùng `MaLo` không tạo lô trùng. |
+| 8 | Báo cáo kỹ thuật, tài chính lô và xuất tệp | Bắt buộc / Nên có | **Nguyễn Tấn An** | Đối chiếu số liệu giữa màn hình báo cáo, sổ phát sinh và 3 tệp xuất (Excel/PDF/CSV) ở cùng bộ lọc. |
+| 9 | Trợ lý AI theo quyền và có nguồn kiểm chứng | Nên có | **Nguyễn Tấn An** | Kiểm thử AI với dữ liệu đủ, thiếu dữ liệu, lô ngoài quyền, chế độ chỉ đọc và chuyển dự phòng OpenAI → Gemini. |
 
 ---
 
@@ -35,8 +36,8 @@ Tài liệu tổng hợp phân công công việc giữa hai thành viên nhóm 
 | Giai đoạn | Người phụ trách | Công việc thực hiện | Đầu ra bàn giao |
 | :--- | :--- | :--- | :--- |
 | **Tuần 8 (Checkpoint 1)** | Cả nhóm | Rà soát mã nguồn, chốt phạm vi MoSCoW, đối chiếu CSDL và sơ đồ thiết kế, thống nhất 3 luồng cốt lõi và chia nhiệm vụ Tuần 9–10. | Báo cáo Tuần 8, bảng phân công nhiệm vụ. |
-| **Tuần 9** | **Phạm Quang Vinh** | Kiểm thử phân quyền theo vai trò/lô trước & sau bàn giao, luồng lập/duyệt/trả/duyệt lặp phiếu chăm sóc, chốt nhật ký ngày, khóa kỳ và đối chiếu CSDL/3NF. | Kết quả chạy `PigFarmAI.Checks` (`--sql`, `--http`, `--browser-only`), mã nguồn đã sửa lỗi. |
-| **Tuần 9** | **Nguyễn Tấn An** | Kiểm thử kiểm đếm, điều chỉnh (bút toán đảo), cân mẫu, xuất bán, nhập Excel; đối chiếu báo cáo với tệp xuất Excel/PDF/CSV; kiểm thử Trợ lý AI đủ/thiếu dữ liệu & ngoài quyền. | Kết quả đối chiếu báo cáo/tệp xuất, dữ liệu mẫu trình diễn, kết quả kiểm thử AI. |
+| **Tuần 9** | **Phạm Quang Vinh** | Kiểm thử phân quyền theo vai trò/lô trước & sau bàn giao, luồng lập/duyệt/trả/duyệt lặp phiếu chăm sóc, chốt nhật ký ngày và khóa kỳ. | Kết quả chạy `PigFarmAI.Checks` (`--http`, `--browser-only`), mã nguồn đã sửa lỗi. |
+| **Tuần 9** | **Nguyễn Tấn An** | Đối chiếu CSDL, khóa chính/ngoại, 3NF, script SQL (`scripts/`) & kiểm thử `--sql`; kiểm thử kiểm đếm, điều chỉnh (bút toán đảo), cân mẫu, xuất bán, nhập Excel; đối chiếu báo cáo/tệp xuất và Trợ lý AI. | Script SQL & kết quả đối chiếu CSDL/3NF, kết quả đối chiếu báo cáo/tệp xuất, dữ liệu mẫu và kết quả kiểm thử AI. |
 | **Tuần 10 (Hoàn thiện)** | **Phạm Quang Vinh & Nguyễn Tấn An** | Chạy lại toàn bộ 3 luồng chính trên cùng một bộ dữ liệu mẫu sau khi sửa lỗi; cập nhật sơ đồ, tài liệu hướng dẫn và chuẩn bị trình diễn Checkpoint 2. | Mã nguồn bàn giao, bảng kết quả kiểm thử, tài liệu cập nhật và kịch bản demo 4 phút. |
 
 ---
@@ -95,13 +96,13 @@ Mỗi nhiệm vụ tách một nhánh riêng từ `main` mới nhất theo mẫu
 | Fix kiểm tra ngày trước chưa chốt & phiếu trả lại (`ChotNgay`) | `fix/vinh-daily-log-lock` | `fix(daily-log): detect missing previous day closure and block pending returned tickets` |
 | Kiểm tra phân quyền 4 vai trò & bàn giao phân công | `feat/vinh-rbac-handover` | `fix(auth): verify role permissions before and after assignment handover` |
 | Rà soát khóa kỳ theo tháng | `test/vinh-period-lock` | `test(period-lock): verify monthly period lock and write guard behavior` |
-| Đối chiếu sơ đồ CSDL, khóa chính/ngoại & 3NF | `docs/vinh-db-3nf-review` | `docs(db): align schema documentation, keys, and 3NF examples with migrations` |
 
 ### Nguyễn Tấn An (`an`)
 
 | Đầu việc | Tên nhánh | Mẫu tên Commit |
 | :--- | :--- | :--- |
 | Khôi phục 5 file `scripts/` (SQL & backup) và kiểm tra | `chore/an-restore-sql-scripts` | `chore(scripts): restore SQL Server setup, backup, and inspection scripts` |
+| Đối chiếu sơ đồ CSDL, khóa chính/ngoại, 3NF & kiểm thử `--sql` | `docs/an-db-3nf-review` | `docs(db): align schema documentation, keys, and 3NF examples with migrations` |
 | Kiểm đếm đối chiếu & phiếu điều chỉnh (bút toán đảo) | `feat/an-count-adjustment` | `feat(ledger): verify stock reconciliation and reversal ledger entries` |
 | Cân mẫu, xuất bán & nhập lô Excel chống trùng | `feat/an-weigh-sale-excel` | `test(excel): verify idempotent batch import and batch lifecycle flows` |
 | Đối chiếu báo cáo kỹ thuật, tài chính lô & xuất tệp | `fix/an-report-exports` | `fix(reports): sync report metrics with Excel, PDF, and CSV exports` |
