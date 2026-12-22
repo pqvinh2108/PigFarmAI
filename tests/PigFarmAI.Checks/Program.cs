@@ -45,6 +45,7 @@ if (args.Contains("--browser")) await HttpWorkflowChecks.RunAsync(withBrowser: t
 if (args.Contains("--browser-only")) await HttpWorkflowChecks.RunAsync(withBrowser: true, browserOnly: true);
 if (args.Contains("--responsive")) await HttpWorkflowChecks.RunAsync(withBrowser: true, browserOnly: true, responsiveOnly: true);
 if (args.Contains("--openai-live")) await OpenAiChecks.RunLiveAsync();
+if (args.Contains("--ai-live")) await AiLiveChecks.RunAsync();
 
 static class Phase2Checks
 {
