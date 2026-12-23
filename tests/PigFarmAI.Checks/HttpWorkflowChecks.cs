@@ -167,8 +167,23 @@ static class HttpWorkflowChecks
             IdentityOk(await users.AddToRoleAsync(replacement, AppRoles.QuanLy));
             db.LoNuois.Add(handoverLot);
             var oldAssignment = new PhanCong { LoNuoi = handoverLot, NguoiDungId = "manager", TuLuc = DateTime.Now.AddDays(-1) };
+            var handoverJournal = new NhatKyNgay { LoNuoi = handoverLot, Ngay = DateTime.Today };
             db.PhanCongs.Add(oldAssignment);
+            db.NhatKyNgays.Add(handoverJournal);
             await db.SaveChangesAsync();
+            using var replacementManager = Client(baseUri);
+            using (var result = await Post(replacementManager, "/Identity/Account/Login", "/Identity/Account/Login", new { Input = "unused" },
+                new() { ["Input.Email"] = replacement.Email!, ["Input.Password"] = password }))
+                Check(IsRedirect(result), "replacement manager logs in before handover permission checks");
+            using (var result = await Post(manager, "/NhatKyNgay", "/NhatKyNgay/XacNhanKiemTra",
+                new { nhatKyId = handoverJournal.NhatKyId, loaiKiemTra = "CHET" }))
+                Check(IsRedirect(result), "currently assigned manager can update the daily journal before handover");
+            using (var denied = await Post(admin, "/PhanCong", "/PhanCong/Handover",
+                new { oldPhanCongId = oldAssignment.PhanCongId, newNguoiDungId = replacement.Id }))
+                Check(Denied(denied), "admin cannot hand over an assignment");
+            using (var denied = await Post(staff, "/PhanCong", "/PhanCong/Handover",
+                new { oldPhanCongId = oldAssignment.PhanCongId, newNguoiDungId = replacement.Id }))
+                Check(Denied(denied), "staff cannot hand over an assignment");
             using (var page = await owner.GetAsync("/PhanCong"))
                 Check(page.IsSuccessStatusCode && (await page.Content.ReadAsStringAsync()).Contains("action=\"/PhanCong/Handover\""),
                     "handover form targets the registered action");
@@ -180,6 +195,12 @@ static class HttpWorkflowChecks
                 .SingleAsync(p => p.LoId == handoverLot.LoId && p.NguoiDungId == replacement.Id);
             Check(closedAssignment.DenLuc == newAssignment.TuLuc && newAssignment.DenLuc == null,
                 "handover ends and starts assignments at the same instant");
+            using (var denied = await Post(manager, "/NhatKyNgay", "/NhatKyNgay/XacNhanKiemTra",
+                new { nhatKyId = handoverJournal.NhatKyId, loaiKiemTra = "QUANSAT" }))
+                Check(Denied(denied), "previous manager cannot update the journal after handover");
+            using (var result = await Post(replacementManager, "/NhatKyNgay", "/NhatKyNgay/XacNhanKiemTra",
+                new { nhatKyId = handoverJournal.NhatKyId, loaiKiemTra = "QUANSAT" }))
+                Check(IsRedirect(result), "replacement manager can update the journal after handover");
 
             const string profile = "/Identity/Account/Manage";
             var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRpgAAAAASUVORK5CYII=");
