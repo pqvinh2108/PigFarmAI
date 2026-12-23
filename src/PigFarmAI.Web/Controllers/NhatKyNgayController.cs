@@ -550,14 +550,21 @@ public class NhatKyNgayController : Controller
         await _context.Entry(nhatKy).ReloadAsync();
         if (nhatKy.ChotLuc.HasValue) return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
         var nextDay = nhatKy.Ngay.AddDays(1);
-        if (await _context.PhieuNghiepVus.AnyAsync(p => p.LoId == nhatKy.LoId && p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan && p.ChiTietGhiNhans.Any(c => c.PhatSinhLuc >= nhatKy.Ngay && c.PhatSinhLuc < nextDay)))
+        if (await _context.PhieuNghiepVus.AnyAsync(p => p.LoId == nhatKy.LoId &&
+            (p.TrangThai == TrangThaiPhieuConstants.ChoXacNhan || p.TrangThai == TrangThaiPhieuConstants.TraLai) &&
+            p.ChiTietGhiNhans.Any(c => c.PhatSinhLuc >= nhatKy.Ngay && c.PhatSinhLuc < nextDay)))
         {
-            TempData["ErrorMessage"] = "Còn phiếu chờ xác nhận trong ngày. Vui lòng xử lý trước khi chốt.";
+            TempData["ErrorMessage"] = "Còn phiếu chờ xác nhận hoặc bị trả lại trong ngày. Vui lòng xử lý trước khi chốt.";
             return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
         }
 
         var prevDay = nhatKy.Ngay.Date.AddDays(-1);
         bool prevDayUnclosed = await _context.NhatKyNgays.AnyAsync(n => n.LoId == nhatKy.LoId && n.Ngay == prevDay && n.ChotLuc == null);
+        if (prevDayUnclosed)
+        {
+            TempData["ErrorMessage"] = $"Không thể chốt ngày {nhatKy.Ngay:dd/MM/yyyy} vì nhật ký ngày trước ({prevDay:dd/MM/yyyy}) chưa được chốt.";
+            return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
+        }
 
         // Kiểm tra điều kiện chốt: Cả 3 cờ kiểm tra phải hoàn tất
         if (!nhatKy.DaKiemTraCam || !nhatKy.DaKiemTraChet || !nhatKy.DaKiemTraQuanSat)
@@ -581,11 +588,6 @@ public class NhatKyNgayController : Controller
             $"{closerName} vừa chốt hoàn tất nhật ký ngày {nhatKy.Ngay:dd/MM/yyyy}.");
 
         TempData["SuccessMessage"] = $"Đã chốt hoàn tất nhật ký ngày {nhatKy.Ngay:dd/MM/yyyy}.";
-        if (prevDayUnclosed)
-        {
-            TempData["WarningMessage"] = $"Lưu ý: Ngày hôm qua ({prevDay:dd/MM/yyyy}) của lô này vẫn chưa chốt. Vui lòng kiểm tra chốt bù trong tab Lịch sử.";
-        }
-
         return RedirectToAction(nameof(Index), new { loId = nhatKy.LoId, tab = nhatKy.Ngay.Date < DateTime.Today ? "history" : null });
     }
 
