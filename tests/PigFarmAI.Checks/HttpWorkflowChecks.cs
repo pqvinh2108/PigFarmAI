@@ -750,6 +750,11 @@ static class HttpWorkflowChecks
 
             var month = DateTime.Today.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
             using (var result = await Post(manager, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month, locked = true, reason = "HTTP test" })) Check(Denied(result), "manager cannot lock periods");
+            var currentMonth = DateTime.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            using (var result = await Post(owner, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month = currentMonth, locked = true, reason = "Current month test" }))
+                Check(IsRedirect(result), "owner cannot lock the current, unfinished month");
+            Check(!await db.KyKhoas.AnyAsync(k => k.LoId == other.LoId && k.Thang == new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)),
+                "attempt to lock the current month creates no period lock");
             using (var result = await Post(owner, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month, locked = true, reason = "HTTP test" })) Check(IsRedirect(result), "owner locks period");
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateMoLo", new { LoId = other.LoId, MaPhieu = "HTTP-LOCKED", SoLuongHeo = 10, PhatSinhLuc = DateTime.ParseExact(month + "-02", "yyyy-MM-dd", CultureInfo.InvariantCulture), RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check((int)result.StatusCode < 500, "locked period form fails without server error");
             Check(!await db.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == "HTTP-LOCKED"), "locked period prevents HTTP write");
