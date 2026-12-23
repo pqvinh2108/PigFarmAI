@@ -162,6 +162,29 @@ static class CountAndMetricSqlChecks
             updatedReport.SoLoTinhFcr == baselineReport.SoLoTinhFcr,
             "farm FCR excludes late feed and feed from lô without a valid FCR");
 
+        var earlyWeigh = new PhieuNghiepVu
+        {
+            MaPhieu = "CAN-MAU-BEFORE-OPENING", LoId = countLoId, NguoiLapId = "owner",
+            LoaiPhieu = "CAN_MAU", TrangThai = "CHINH_THUC",
+            ChiTietGhiNhans = [new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CAN_MAU", SoCon = 5, SoKg = 250m, PhatSinhLuc = countAt.AddDays(-30) }]
+        };
+        var validWeigh = new PhieuNghiepVu
+        {
+            MaPhieu = "CAN-MAU-VALID", LoId = countLoId, NguoiLapId = "owner",
+            LoaiPhieu = "CAN_MAU", TrangThai = "CHINH_THUC",
+            ChiTietGhiNhans = [new ChiTietGhiNhan { STT = 1, LoaiGhiNhan = "CAN_MAU", SoCon = 5, SoKg = 260m, PhatSinhLuc = countAt }]
+        };
+        db.PhieuNghiepVus.AddRange(earlyWeigh, validWeigh);
+        await db.SaveChangesAsync();
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            var (earlyOk, _) = await ledger.PostApprovedPhieuAsync(earlyWeigh.PhieuId, "owner");
+            Check(!earlyOk, "sample weighing before opening date must be rejected");
+            var (validOk, validErr) = await ledger.PostApprovedPhieuAsync(validWeigh.PhieuId, "owner");
+            Check(validOk, validErr ?? "valid sample weighing after opening date must succeed");
+            await tx.CommitAsync();
+        }
+
         Console.WriteLine("PASS: SQL count submission/approval/no balance overwrite/reconciliation and dashboard-report-detail metric consistency");
     }
     private static void Check(bool ok, string message) { if (!ok) throw new Exception("FAIL count/metrics SQL: " + message); }
