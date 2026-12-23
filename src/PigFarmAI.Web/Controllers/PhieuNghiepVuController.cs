@@ -1601,6 +1601,23 @@ public partial class PhieuNghiepVuController : Controller
             await _context.Database.ExecuteSqlRawAsync(
                 "SELECT LoId FROM LoNuoi WITH (UPDLOCK, ROWLOCK) WHERE LoId = {0}", phieu.LoId);
 
+            // Another approval may have completed while this request waited for the batch lock.
+            // Refresh the tracked ticket before changing its status or posting ledger entries.
+            await _context.Entry(phieu).ReloadAsync();
+            if (phieu.TrangThai == TrangThaiPhieuConstants.ChinhThuc)
+            {
+                await transaction.CommitAsync();
+                TempData["SuccessMessage"] = $"Phiếu {phieu.MaPhieu} đã được duyệt trước đó. Không ghi trùng sổ.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            if (phieu.TrangThai != TrangThaiPhieuConstants.ChoXacNhan)
+            {
+                await transaction.RollbackAsync();
+                TempData["ErrorMessage"] = "Trạng thái phiếu đã thay đổi trong lúc duyệt. Vui lòng tải lại trang để kiểm tra.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
             phieu.TrangThai = TrangThaiPhieuConstants.ChinhThuc;
             phieu.NguoiXacNhanId = user.Id;
             phieu.XacNhanLuc = DateTime.Now;

@@ -240,8 +240,23 @@ static class HttpWorkflowChecks
             IdentityOk(await users.AddToRoleAsync(replacement, AppRoles.QuanLy));
             db.LoNuois.Add(handoverLot);
             var oldAssignment = new PhanCong { LoNuoi = handoverLot, NguoiDungId = "manager", TuLuc = DateTime.Now.AddDays(-1) };
+            var handoverJournal = new NhatKyNgay { LoNuoi = handoverLot, Ngay = DateTime.Today };
             db.PhanCongs.Add(oldAssignment);
+            db.NhatKyNgays.Add(handoverJournal);
             await db.SaveChangesAsync();
+            using var replacementManager = Client(baseUri);
+            using (var result = await Post(replacementManager, "/Identity/Account/Login", "/Identity/Account/Login", new { Input = "unused" },
+                new() { ["Input.Email"] = replacement.Email!, ["Input.Password"] = password }))
+                Check(IsRedirect(result), "replacement manager logs in before handover permission checks");
+            using (var result = await Post(manager, "/NhatKyNgay", "/NhatKyNgay/XacNhanKiemTra",
+                new { nhatKyId = handoverJournal.NhatKyId, loaiKiemTra = "CHET" }))
+                Check(IsRedirect(result), "currently assigned manager can update the daily journal before handover");
+            using (var denied = await Post(admin, "/PhanCong", "/PhanCong/Handover",
+                new { oldPhanCongId = oldAssignment.PhanCongId, newNguoiDungId = replacement.Id }))
+                Check(Denied(denied), "admin cannot hand over an assignment");
+            using (var denied = await Post(staff, "/PhanCong", "/PhanCong/Handover",
+                new { oldPhanCongId = oldAssignment.PhanCongId, newNguoiDungId = replacement.Id }))
+                Check(Denied(denied), "staff cannot hand over an assignment");
             using (var page = await owner.GetAsync("/PhanCong"))
                 Check(page.IsSuccessStatusCode && (await page.Content.ReadAsStringAsync()).Contains("action=\"/PhanCong/Handover\""),
                     "handover form targets the registered action");
@@ -253,6 +268,12 @@ static class HttpWorkflowChecks
                 .SingleAsync(p => p.LoId == handoverLot.LoId && p.NguoiDungId == replacement.Id);
             Check(closedAssignment.DenLuc == newAssignment.TuLuc && newAssignment.DenLuc == null,
                 "handover ends and starts assignments at the same instant");
+            using (var denied = await Post(manager, "/NhatKyNgay", "/NhatKyNgay/XacNhanKiemTra",
+                new { nhatKyId = handoverJournal.NhatKyId, loaiKiemTra = "QUANSAT" }))
+                Check(Denied(denied), "previous manager cannot update the journal after handover");
+            using (var result = await Post(replacementManager, "/NhatKyNgay", "/NhatKyNgay/XacNhanKiemTra",
+                new { nhatKyId = handoverJournal.NhatKyId, loaiKiemTra = "QUANSAT" }))
+                Check(IsRedirect(result), "replacement manager can update the journal after handover");
 
             const string profile = "/Identity/Account/Manage";
             var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRpgAAAAASUVORK5CYII=");
@@ -899,6 +920,11 @@ static class HttpWorkflowChecks
 
             var month = DateTime.Today.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
             using (var result = await Post(manager, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month, locked = true, reason = "HTTP test" })) Check(Denied(result), "manager cannot lock periods");
+            var currentMonth = DateTime.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            using (var result = await Post(owner, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month = currentMonth, locked = true, reason = "Current month test" }))
+                Check(IsRedirect(result), "owner cannot lock the current, unfinished month");
+            Check(!await db.KyKhoas.AnyAsync(k => k.LoId == other.LoId && k.Thang == new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)),
+                "attempt to lock the current month creates no period lock");
             using (var result = await Post(owner, "/KhoaKy", "/KhoaKy/SetLock", new { loId = other.LoId, month, locked = true, reason = "HTTP test" })) Check(IsRedirect(result), "owner locks period");
             using (var result = await Post(owner, "/PhieuNghiepVu/CreateMoLo", "/PhieuNghiepVu/CreateMoLo", new { LoId = other.LoId, MaPhieu = "HTTP-LOCKED", SoLuongHeo = 10, PhatSinhLuc = DateTime.ParseExact(month + "-02", "yyyy-MM-dd", CultureInfo.InvariantCulture), RequestKey = Guid.NewGuid(), XacNhanNgay = true })) Check((int)result.StatusCode < 500, "locked period form fails without server error");
             Check(!await db.PhieuNghiepVus.AnyAsync(p => p.MaPhieu == "HTTP-LOCKED"), "locked period prevents HTTP write");
